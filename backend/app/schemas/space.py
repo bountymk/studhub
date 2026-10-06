@@ -5,8 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class SpaceCreate(BaseModel):
-    # временно, пока нет авторизации: потом user_id будет браться из JWT
-    user_id: uuid.UUID
+    # user_id не принимаем от клиента: он берётся из токена
     subject_id: uuid.UUID
     title: str = Field(min_length=1, max_length=200)
 
