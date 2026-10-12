@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthPage } from '@/pages/auth/AuthPage'
-import { HomePage } from '@/pages/home/HomePage'
+import { Home } from '@/pages/home/Home'
 import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
 
 export function App() {
@@ -12,7 +12,7 @@ export function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <HomePage />
+              <Home />
             </ProtectedRoute>
           }
         />

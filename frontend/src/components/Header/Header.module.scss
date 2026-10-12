@@ -1,0 +1,92 @@
+@use '@/shared/styles/variables' as *;
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 60px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(455px, 55%);
+  min-height: 48px;
+  padding: 0 15px;
+  color: $text-muted;
+  background: $input-bg;
+  border: 1px solid $input-border;
+  border-radius: 12px;
+  transition: border-color 160ms ease;
+
+  &:focus-within {
+    border-color: $accent;
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 0;
+    color: $text-primary;
+    background: transparent;
+    border: 0;
+    outline: none;
+
+    &::placeholder {
+      color: $text-muted;
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+  }
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.greeting {
+  color: $text-secondary;
+  white-space: nowrap;
+}
+
+.avatar {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 50%;
+  background: $surface;
+  color: $text-primary;
+  font-size: 17px;
+}
+
+@media (max-width: 600px) {
+  .header {
+    gap: 12px;
+  }
+
+  .search {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .greeting {
+    display: none;
+  }
+
+  .avatar {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+  }
+}
