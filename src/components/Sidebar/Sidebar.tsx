@@ -1,18 +1,11 @@
 import { useRef } from 'react'
-import {
-  Home,
-  LayoutGrid,
-  Box,
-  ChartNoAxesColumnIncreasing,
-  Plus,
-} from 'lucide-react'
+import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
 import styles from './Sidebar.module.scss'
 
 const navigation = [
   { label: 'Главная', icon: Home },
   { label: 'Каталог', icon: LayoutGrid },
   { label: 'Пространства', icon: Box },
-  { label: 'Прогресс', icon: ChartNoAxesColumnIncreasing },
 ]
 
 interface SidebarProps {

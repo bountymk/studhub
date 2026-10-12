@@ -1,3 +1,5 @@
+@use '@/shared/styles/variables' as *;
+
 .header {
   display: flex;
   align-items: center;
@@ -13,27 +15,27 @@
   width: min(455px, 55%);
   min-height: 48px;
   padding: 0 15px;
-  color: var(--text-muted);
-  background: var(--input-bg);
-  border: 1px solid var(--border);
+  color: $text-muted;
+  background: $input-bg;
+  border: 1px solid $input-border;
   border-radius: 12px;
   transition: border-color 160ms ease;
 
   &:focus-within {
-    border-color: #3974dc;
+    border-color: $accent;
   }
 
   input {
     width: 100%;
     min-width: 0;
     padding: 10px 0;
-    color: var(--text-primary);
+    color: $text-primary;
     background: transparent;
     border: 0;
     outline: none;
 
     &::placeholder {
-      color: #777581;
+      color: $text-muted;
     }
 
     &:focus-visible {
@@ -53,7 +55,7 @@
 }
 
 .greeting {
-  color: #c6c4cc;
+  color: $text-secondary;
   white-space: nowrap;
 }
 
@@ -63,8 +65,8 @@
   height: 46px;
   place-items: center;
   border-radius: 50%;
-  background: #292831;
-  color: #f3f4f6;
+  background: $surface;
+  color: $text-primary;
   font-size: 17px;
 }
 

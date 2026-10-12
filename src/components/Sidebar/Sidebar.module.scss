@@ -1,3 +1,5 @@
+@use '@/shared/styles/variables' as *;
+
 .sidebar {
   width: 260px;
   flex: 0 0 260px;
@@ -5,8 +7,8 @@
   display: flex;
   flex-direction: column;
   padding: 28px 18px 24px;
-  background: var(--sidebar);
-  border-right: 1px solid var(--border);
+  background: $bg-sidebar;
+  border-right: 1px solid $input-border;
 }
 
 .logo {
@@ -15,13 +17,14 @@
   padding: 0;
   border: 0;
   background: none;
+  color: $text-primary;
   font-size: 29px;
   font-weight: 800;
   letter-spacing: -1.1px;
   cursor: pointer;
 
   span:last-child {
-    color: #3974dc;
+    color: $accent;
   }
 }
 
@@ -38,7 +41,7 @@
   width: 100%;
   min-height: 48px;
   padding: 0 15px;
-  color: #96939f;
+  color: $text-secondary;
   background: transparent;
   border: 0;
   border-radius: 11px;
@@ -49,17 +52,17 @@
     color 160ms ease;
 
   &:hover {
-    color: var(--text-primary);
-    background: var(--surface-hover);
+    color: $text-primary;
+    background: $surface-hover;
   }
 }
 
 .active {
-  color: #38bdf8;
+  color: $accent;
   background: linear-gradient(
     110deg,
-    rgb(56 189 248 / 13%),
-    rgb(56 189 248 / 5%)
+    rgb(18 52 153 / 13%),
+    rgb(18 52 153 / 5%)
   );
 
   &::before {
@@ -69,7 +72,7 @@
     left: -18px;
     width: 4px;
     border-radius: 0 5px 5px 0;
-    background: #38bdf8;
+    background: $accent;
     content: '';
   }
 }
@@ -89,13 +92,13 @@
   padding: 10px 12px;
   border: 0;
   border-radius: 11px;
-  background: var(--accent);
+  background: $accent;
   color: white;
   cursor: pointer;
   transition: background 160ms ease;
 
   &:hover {
-    background: var(--accent-hover);
+    background: $accent-hover;
   }
 }
 
@@ -119,6 +122,7 @@
     font-size: 13px;
   }
 }
+
 @media (max-width: 600px) {
   .sidebar {
     position: relative;

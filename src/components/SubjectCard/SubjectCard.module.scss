@@ -1,7 +1,6 @@
-.card {
-  --subject-color: #a78bfa;
-  --subject-rgb: 124, 58, 237;
+@use '@/shared/styles/variables' as *;
 
+.card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -10,63 +9,10 @@
   min-height: 190px;
   padding: 16px;
   overflow: hidden;
-  border: 1px solid rgb(var(--subject-rgb), 0.35);
   border-radius: 16px;
-  background:
-    radial-gradient(
-      ellipse at 40% 0%,
-      rgb(var(--subject-rgb), 0.32),
-      transparent 72%
-    ),
-    linear-gradient(160deg, #25212d, #1a1a22 85%);
   transition:
     transform 180ms ease,
     border-color 180ms ease;
-}
-
-.card:hover {
-  border-color: rgb(var(--subject-rgb), 0.7);
-}
-
-.math {
-  --subject-color: #c4a2ff;
-  --subject-rgb: 124, 58, 237;
-}
-
-.computer {
-  --subject-color: #38d5dc;
-  --subject-rgb: 13, 148, 136;
-
-  background:
-    radial-gradient(ellipse at 40% 0%, rgb(13 148 136 / 35%), transparent 72%),
-    linear-gradient(160deg, #1c2b2d, #1a1a22 85%);
-}
-
-.biology {
-  --subject-color: #5ee08c;
-  --subject-rgb: 5, 150, 105;
-
-  background:
-    radial-gradient(ellipse at 40% 0%, rgb(5 150 105 / 35%), transparent 72%),
-    linear-gradient(160deg, #202e27, #1a1a22 85%);
-}
-
-.physics {
-  --subject-color: #60a5fa;
-  --subject-rgb: 37, 99, 235;
-
-  background:
-    radial-gradient(ellipse at 40% 0%, rgb(37 99 235 / 35%), transparent 72%),
-    linear-gradient(160deg, #1d2739, #1a1a22 85%);
-}
-
-.english {
-  --subject-color: #f87171;
-  --subject-rgb: 220, 38, 38;
-
-  background:
-    radial-gradient(ellipse at 40% 0%, rgb(220 38 38 / 30%), transparent 72%),
-    linear-gradient(160deg, #342223, #1a1a22 85%);
 }
 
 .cardMain {
@@ -91,17 +37,14 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  color: var(--subject-color);
-  border: 1px solid rgb(var(--subject-rgb), 0.35);
   border-radius: 13px;
-  background: rgb(var(--subject-rgb), 0.18);
 }
 
 .title {
   display: block;
   width: 100%;
   min-width: 0;
-  color: var(--text-primary, #f3f4f6);
+  color: $text-primary;
   font-size: 16px;
   line-height: 1.45;
   font-weight: 500;
@@ -115,7 +58,7 @@
   gap: 6px;
   min-width: 0;
   margin-top: 16px;
-  color: var(--text-secondary, #9ca3af);
+  color: $text-secondary;
   font-size: 13px;
 }
 
@@ -131,7 +74,6 @@
   height: 7px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--subject-color);
 }
 
 .more {
@@ -143,18 +85,157 @@
   padding: 0;
   border: 0;
   border-radius: 7px;
-  color: var(--subject-color);
-  background: rgb(var(--subject-rgb), 0.16);
   cursor: pointer;
 }
 
-.more:hover {
-  background: rgb(var(--subject-rgb), 0.3);
+.math {
+  border: 1px solid rgb(124 58 237 / 35%);
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(124 58 237 / 32%), transparent 72%),
+    linear-gradient(160deg, #25212d, #1a1a22 85%);
+
+  &:hover {
+    border-color: rgb(124 58 237 / 70%);
+  }
+
+  .iconBox {
+    color: $subject-math-icon;
+    border: 1px solid rgb(124 58 237 / 35%);
+    background: rgb(124 58 237 / 18%);
+  }
+
+  .dot {
+    background: $subject-math-icon;
+  }
+
+  .more {
+    color: $subject-math-icon;
+    background: rgb(124 58 237 / 16%);
+
+    &:hover {
+      background: rgb(124 58 237 / 30%);
+    }
+  }
 }
 
-.card button:focus-visible {
-  outline: 2px solid var(--subject-color);
-  outline-offset: 3px;
+.computer {
+  border: 1px solid rgb(13 148 136 / 35%);
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(13 148 136 / 35%), transparent 72%),
+    linear-gradient(160deg, #1c2b2d, #1a1a22 85%);
+
+  &:hover {
+    border-color: rgb(13 148 136 / 70%);
+  }
+
+  .iconBox {
+    color: $subject-computer-icon;
+    border: 1px solid rgb(13 148 136 / 35%);
+    background: rgb(13 148 136 / 18%);
+  }
+
+  .dot {
+    background: $subject-computer-icon;
+  }
+
+  .more {
+    color: $subject-computer-icon;
+    background: rgb(13 148 136 / 16%);
+
+    &:hover {
+      background: rgb(13 148 136 / 30%);
+    }
+  }
+}
+
+.biology {
+  border: 1px solid rgb(5 150 105 / 35%);
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(5 150 105 / 35%), transparent 72%),
+    linear-gradient(160deg, #202e27, #1a1a22 85%);
+
+  &:hover {
+    border-color: rgb(5 150 105 / 70%);
+  }
+
+  .iconBox {
+    color: $subject-biology-icon;
+    border: 1px solid rgb(5 150 105 / 35%);
+    background: rgb(5 150 105 / 18%);
+  }
+
+  .dot {
+    background: $subject-biology-icon;
+  }
+
+  .more {
+    color: $subject-biology-icon;
+    background: rgb(5 150 105 / 16%);
+
+    &:hover {
+      background: rgb(5 150 105 / 30%);
+    }
+  }
+}
+
+.physics {
+  border: 1px solid rgb(37 99 235 / 35%);
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(37 99 235 / 35%), transparent 72%),
+    linear-gradient(160deg, #1d2739, #1a1a22 85%);
+
+  &:hover {
+    border-color: rgb(37 99 235 / 70%);
+  }
+
+  .iconBox {
+    color: $subject-physics-icon;
+    border: 1px solid rgb(37 99 235 / 35%);
+    background: rgb(37 99 235 / 18%);
+  }
+
+  .dot {
+    background: $subject-physics-icon;
+  }
+
+  .more {
+    color: $subject-physics-icon;
+    background: rgb(37 99 235 / 16%);
+
+    &:hover {
+      background: rgb(37 99 235 / 30%);
+    }
+  }
+}
+
+.english {
+  border: 1px solid rgb(220 38 38 / 35%);
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(220 38 38 / 30%), transparent 72%),
+    linear-gradient(160deg, #342223, #1a1a22 85%);
+
+  &:hover {
+    border-color: rgb(220 38 38 / 70%);
+  }
+
+  .iconBox {
+    color: $subject-english-icon;
+    border: 1px solid rgb(220 38 38 / 35%);
+    background: rgb(220 38 38 / 18%);
+  }
+
+  .dot {
+    background: $subject-english-icon;
+  }
+
+  .more {
+    color: $subject-english-icon;
+    background: rgb(220 38 38 / 16%);
+
+    &:hover {
+      background: rgb(220 38 38 / 30%);
+    }
+  }
 }
 
 @media (max-width: 600px) {

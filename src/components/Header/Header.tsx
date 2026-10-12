@@ -22,7 +22,7 @@ export function Header({ search, onSearchChange }: HeaderProps) {
       </label>
 
       <button className={styles.profile} aria-label="Профиль пользователя Иван">
-        <span className={styles.greeting}>Привет, Иван, 👋</span>
+        <span className={styles.greeting}>Привет, Иван</span>
         <span className={styles.avatar}>ИИ</span>
       </button>
     </header>
