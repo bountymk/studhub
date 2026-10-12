@@ -1,0 +1,221 @@
+-- Структура БД StudyHub (выгружено из рабочей базы: pg_dump --schema-only).
+-- Выполняется автоматически при первом запуске контейнера db (docker compose).
+--
+-- PostgreSQL database dump
+--
+
+
+-- Dumped from database version 18.6
+-- Dumped by pg_dump version 18.6
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET transaction_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: material; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.material (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    space_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    title text NOT NULL,
+    file_url text,
+    file_type text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: space; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.space (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    title text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: subject; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.subject (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL
+);
+
+
+--
+-- Name: summary; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.summary (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    material_id uuid NOT NULL,
+    content text NOT NULL,
+    length text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: test; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.test (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    space_id uuid NOT NULL,
+    material_id uuid NOT NULL,
+    title text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: test_attempt; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.test_attempt (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    test_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    score numeric(5,2),
+    completed_at timestamp with time zone
+);
+
+
+--
+-- Name: material material_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.material
+    ADD CONSTRAINT material_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: space space_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space
+    ADD CONSTRAINT space_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: subject subject_name_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.subject
+    ADD CONSTRAINT subject_name_key UNIQUE (name);
+
+
+--
+-- Name: subject subject_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.subject
+    ADD CONSTRAINT subject_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: summary summary_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.summary
+    ADD CONSTRAINT summary_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: test_attempt test_attempt_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test_attempt
+    ADD CONSTRAINT test_attempt_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: test test_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test
+    ADD CONSTRAINT test_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: material material_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.material
+    ADD CONSTRAINT material_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE CASCADE;
+
+
+--
+-- Name: material material_subject_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.material
+    ADD CONSTRAINT material_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES public.subject(id);
+
+
+--
+-- Name: space space_subject_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space
+    ADD CONSTRAINT space_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES public.subject(id);
+
+
+--
+-- Name: summary summary_material_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.summary
+    ADD CONSTRAINT summary_material_id_fkey FOREIGN KEY (material_id) REFERENCES public.material(id) ON DELETE CASCADE;
+
+
+--
+-- Name: test_attempt test_attempt_test_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test_attempt
+    ADD CONSTRAINT test_attempt_test_id_fkey FOREIGN KEY (test_id) REFERENCES public.test(id) ON DELETE CASCADE;
+
+
+--
+-- Name: test test_material_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test
+    ADD CONSTRAINT test_material_id_fkey FOREIGN KEY (material_id) REFERENCES public.material(id) ON DELETE CASCADE;
+
+
+--
+-- Name: test test_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test
+    ADD CONSTRAINT test_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE CASCADE;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+

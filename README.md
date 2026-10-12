@@ -80,6 +80,34 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 
 Авторизация: заголовок `Authorization: Bearer <access_token из Supabase>`. Без токена или с неверным токеном ответ `401`. Полная документация с примерами: `/docs` (Swagger) на запущенном сервере.
 
+## Быстрый запуск через Docker
+
+Поднимает всё сразу: PostgreSQL с нашими таблицами, бэкенд и фронт. Нужен Docker Desktop (статус **Engine running**). Python, Node.js и PostgreSQL ставить не нужно.
+
+1. В корне проекта создать `.env` из шаблона и заполнить (`POSTGRES_PASSWORD` любой, ключи Supabase те же, что для бэкенда):
+   ```
+   Copy-Item .env.example .env
+   ```
+2. Собрать и запустить:
+   ```
+   docker compose up --build -d
+   ```
+3. Открыть http://localhost:5173 (фронт), http://localhost:8000/docs (бэкенд).
+
+| Сервис | Адрес снаружи | Что внутри |
+|---|---|---|
+| `frontend` | http://localhost:5173 | собранный фронт, раздаёт nginx |
+| `backend` | http://localhost:8000 | FastAPI |
+| `db` | `localhost:5433` (пользователь `postgres`, база `studyhub`) | PostgreSQL 18, отдельный от локального на 5432 |
+
+Полезные команды:
+- `docker compose ps`: что запущено; `docker compose logs -f backend`: логи бэкенда.
+- `docker compose down`: остановить (данные базы сохраняются).
+- `docker compose down -v`: остановить и удалить базу; при следующем запуске она создастся заново.
+- После изменения кода: `docker compose up --build -d`.
+
+База в Docker создаётся из `db/init/` (`01_schema.sql`: структура таблиц, `02_seed_subjects.sql`: стартовые предметы) только при первом запуске. Если меняется структура таблиц, нужно обновить `01_schema.sql` и пересоздать базу (`docker compose down -v`).
+
 ## Как запустить бэкенд локально
 
 Все команды из папки `backend/` (PowerShell):

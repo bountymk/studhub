@@ -1,0 +1,50 @@
+# Запуск всего проекта: docker compose up --build
+# Значения переменных берутся из .env в корне (шаблон: .env.example).
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: studyhub
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+      # схема и стартовые предметы применяются только при первом создании базы
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      # 5433 снаружи, чтобы не конфликтовать с локальным PostgreSQL на 5432
+      - '5433:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d studyhub']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@db:5432/studyhub
+      SUPABASE_URL: ${SUPABASE_URL:?задайте SUPABASE_URL в .env}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - '8000:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_SUPABASE_URL: ${SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?задайте SUPABASE_PUBLISHABLE_KEY в .env}
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - '5173:80'
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
