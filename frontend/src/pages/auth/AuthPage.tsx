@@ -12,6 +12,7 @@ import {
 } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { useNavigate } from 'react-router-dom'
+import { supabase } from '@/shared/api/supabase'
 
 type Tab = 'login' | 'register'
 
@@ -31,13 +32,42 @@ export function AuthPage() {
     defaultValues: { email: '', password: '', confirmPassword: '' },
   })
 
-  const onLogin = (data: LoginForm) => {
-    console.log('login', data)
+  // ошибки показываем через существующие подписи под полями (error у Input)
+  const onLogin = async ({ email, password }: LoginForm) => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
+    if (error) {
+      loginForm.setError('password', {
+        message:
+          error.code === 'email_not_confirmed'
+            ? 'Почта не подтверждена, проверьте письмо'
+            : 'Неверная почта или пароль',
+      })
+      return
+    }
     navigate('/')
   }
 
-  const onRegister = (data: RegisterForm) => {
-    console.log('register', data)
+  const onRegister = async ({ email, password }: RegisterForm) => {
+    const { data, error } = await supabase.auth.signUp({ email, password })
+    if (error) {
+      registerForm.setError('email', {
+        message:
+          error.code === 'user_already_exists'
+            ? 'Пользователь с такой почтой уже есть'
+            : 'Не удалось зарегистрироваться',
+      })
+      return
+    }
+    if (!data.session) {
+      // в Supabase включено подтверждение почты: сессии ещё нет
+      registerForm.setError('email', {
+        message: 'Подтвердите почту по ссылке из письма, затем войдите',
+      })
+      return
+    }
     navigate('/')
   }
 

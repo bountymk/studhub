@@ -22,7 +22,7 @@
 
 - **Backend:** Python, FastAPI, SQLAlchemy (ORM), PostgreSQL. Код в папке `backend/`.
 - **Авторизация:** Supabase Auth. Регистрация и вход идут на стороне фронта через Supabase, бэкенд только проверяет JWT и берёт `sub` как `user_id`. Токены подписаны асимметрично (ES256), бэкенд проверяет их по публичным ключам проекта (JWKS: `SUPABASE_URL/auth/v1/.well-known/jwks.json`), общий JWT secret не используется. Паролей в нашей БД нет.
-- **Frontend:** React, TypeScript, Vite. Стили: SCSS-модули или Tailwind (уточняется).
+- **Frontend:** React, TypeScript, Vite, SCSS-модули, react-router, react-hook-form + zod, `@supabase/supabase-js`. Код в папке `frontend/`.
 - **ML:** FastAPI, Pydantic, pypdf, python-docx, Celery + Redis, DeepSeek API через OpenAI SDK. Генерация асинхронная: бэкенд хранит состояние задания (`job_id`), фронт опрашивает статус через бэкенд.
 - **Деплой:** Railway (предварительно).
 
@@ -37,7 +37,7 @@
 
 **Не входит в MVP:** анализ слабых тем, ежедневный стрик, статистика пользователя, варианты тренировок, интеграции, PWA, тёмная тема.
 
-**Открытые вопросы:** рейтинг материалов указан и в MVP, и вне его (уточняется у PO); выбор стилей фронта (SCSS-модули или Tailwind).
+**Открытые вопросы:** рейтинг материалов указан и в MVP, и вне его (уточняется у PO).
 
 ## План (8 недель)
 
@@ -120,6 +120,25 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 **Получить токен тестового пользователя:** `python scripts\get_token.py`. В Swagger (`/docs`) нажать **Authorize** и вставить токен.
 
 **Автотесты:** `python -m pytest`. Тесты с БД работают в транзакции и откатывают изменения, в базе ничего не остаётся. Живые тесты с Supabase пропускаются, если нет сети или данных тестового пользователя.
+
+## Как запустить фронтенд локально
+
+Нужен Node.js (LTS). Команды из папки `frontend/`:
+
+1. Создать `.env.local` из шаблона и заполнить (`VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` те же, что `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` в `backend/.env`):
+   ```
+   Copy-Item .env.example .env.local
+   ```
+2. Поставить зависимости и запустить:
+   ```
+   npm install
+   npm run dev
+   ```
+3. Открыть http://localhost:5173 (именно `localhost`, а не `127.0.0.1`: бэкенд разрешает CORS для `http://localhost:5173`). Без входа откроется страница `/auth`, после входа главная.
+
+Бэкенд должен быть запущен (см. выше). Проверки кода: `npm run lint`, `npm run build`, форматирование `npm run format`.
+
+**Как устроена авторизация на фронте:** вход и регистрация идут напрямую в Supabase (`src/shared/api/supabase.ts`), сессия хранится в браузере. Запросы к бэкенду делаются через `api()` из `src/shared/api/http.ts`: он сам добавляет `Authorization: Bearer <токен>`, а при ответе 401 выходит из аккаунта и отправляет на `/auth`. Закрытые страницы оборачиваются в `ProtectedRoute` (`src/shared/auth/`).
 
 ## Правила
 
