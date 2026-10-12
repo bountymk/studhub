@@ -1,0 +1,73 @@
+@use '@/shared/styles/variables' as *;
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: $sp-2;
+  border: none;
+  border-radius: $radius-md;
+  font-weight: 500;
+  transition:
+    background-color 0.15s,
+    opacity 0.15s;
+  white-space: nowrap;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.primary {
+  background-color: $accent;
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background-color: $accent-hover;
+  }
+
+  &:active:not(:disabled) {
+    background-color: $accent-active;
+  }
+}
+
+.secondary {
+  background-color: $surface;
+  color: $text-primary;
+
+  &:hover:not(:disabled) {
+    background-color: $input-border;
+  }
+}
+
+.ghost {
+  background-color: transparent;
+  color: $text-primary;
+
+  &:hover:not(:disabled) {
+    background-color: $surface;
+  }
+}
+
+.sm {
+  height: 32px;
+  padding: 0 $sp-3;
+  font-size: 13px;
+}
+
+.md {
+  height: 40px;
+  padding: 0 $sp-4;
+  font-size: 14px;
+}
+
+.lg {
+  height: 48px;
+  padding: 0 $sp-5;
+  font-size: 15px;
+}
+
+.fullWidth {
+  width: 100%;
+}
