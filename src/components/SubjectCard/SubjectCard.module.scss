@@ -1,0 +1,185 @@
+.card {
+  --subject-color: #a78bfa;
+  --subject-rgb: 124, 58, 237;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: 190px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--subject-rgb), 0.35);
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      ellipse at 40% 0%,
+      rgb(var(--subject-rgb), 0.32),
+      transparent 72%
+    ),
+    linear-gradient(160deg, #25212d, #1a1a22 85%);
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease;
+}
+
+.card:hover {
+  border-color: rgb(var(--subject-rgb), 0.7);
+}
+
+.math {
+  --subject-color: #c4a2ff;
+  --subject-rgb: 124, 58, 237;
+}
+
+.computer {
+  --subject-color: #38d5dc;
+  --subject-rgb: 13, 148, 136;
+
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(13 148 136 / 35%), transparent 72%),
+    linear-gradient(160deg, #1c2b2d, #1a1a22 85%);
+}
+
+.biology {
+  --subject-color: #5ee08c;
+  --subject-rgb: 5, 150, 105;
+
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(5 150 105 / 35%), transparent 72%),
+    linear-gradient(160deg, #202e27, #1a1a22 85%);
+}
+
+.physics {
+  --subject-color: #60a5fa;
+  --subject-rgb: 37, 99, 235;
+
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(37 99 235 / 35%), transparent 72%),
+    linear-gradient(160deg, #1d2739, #1a1a22 85%);
+}
+
+.english {
+  --subject-color: #f87171;
+  --subject-rgb: 220, 38, 38;
+
+  background:
+    radial-gradient(ellipse at 40% 0%, rgb(220 38 38 / 30%), transparent 72%),
+    linear-gradient(160deg, #342223, #1a1a22 85%);
+}
+
+.cardMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.iconBox {
+  display: grid;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: var(--subject-color);
+  border: 1px solid rgb(var(--subject-rgb), 0.35);
+  border-radius: 13px;
+  background: rgb(var(--subject-rgb), 0.18);
+}
+
+.title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary, #f3f4f6);
+  font-size: 16px;
+  line-height: 1.45;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 16px;
+  color: var(--text-secondary, #9ca3af);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--subject-color);
+}
+
+.more {
+  display: grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--subject-color);
+  background: rgb(var(--subject-rgb), 0.16);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: rgb(var(--subject-rgb), 0.3);
+}
+
+.card button:focus-visible {
+  outline: 2px solid var(--subject-color);
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .card {
+    min-height: 170px;
+    padding: 13px;
+  }
+
+  .title {
+    font-size: 14px;
+  }
+
+  .footer {
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .card {
+    min-height: 150px;
+    padding: 14px;
+  }
+
+  .title {
+    font-size: 15px;
+  }
+}
