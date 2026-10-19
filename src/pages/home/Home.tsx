@@ -8,7 +8,6 @@ import type { Subject, Summary } from '../../data/dashboard'
 import styles from './Home.module.scss'
 
 export function Home() {
-  const [activePage, setActivePage] = useState('Главная')
   const [search, setSearch] = useState('')
 
   const normalizedSearch = search.trim().toLocaleLowerCase('ru')
@@ -52,52 +51,39 @@ export function Home() {
 
   return (
     <div className={styles.dashboard}>
-      <Sidebar activePage={activePage} onNavigate={setActivePage} />
+      <Sidebar />
 
       <main className={styles.main}>
         <Header search={search} onSearchChange={setSearch} />
 
         <div className={styles.content}>
-          {activePage === 'Главная' ? (
-            <>
-              <section className={styles.subjectSection}>
-                <h1 className={styles.sectionTitle}>
-                  Ваши предметные пространства
-                </h1>
+          <section className={styles.subjectSection}>
+            <h1 className={styles.sectionTitle}>
+              Ваши предметные пространства
+            </h1>
 
-                <div className={styles.subjectGrid}>
-                  {filteredSubjects.map((subject) => (
-                    <SubjectCard
-                      key={subject.id}
-                      subject={subject}
-                      onOpen={handleOpenSubject}
-                    />
-                  ))}
-                </div>
+            <div className={styles.subjectGrid}>
+              {filteredSubjects.map((subject) => (
+                <SubjectCard
+                  key={subject.id}
+                  subject={subject}
+                  onOpen={handleOpenSubject}
+                />
+              ))}
+            </div>
 
-                {filteredSubjects.length === 0 && (
-                  <p className={styles.empty}>
-                    Предметные пространства не найдены.
-                  </p>
-                )}
-              </section>
+            {filteredSubjects.length === 0 && (
+              <p className={styles.empty}>
+                Предметные пространства не найдены.
+              </p>
+            )}
+          </section>
 
-              <RecentSummaries
-                items={filteredSummaries}
-                onPreview={handlePreview}
-                onShare={handleShare}
-              />
-            </>
-          ) : (
-            <section className={styles.placeholder}>
-              <h1>{activePage}</h1>
-              <p>Раздел «{activePage}» будет реализован отдельно.</p>
-
-              <button onClick={() => setActivePage('Главная')}>
-                Вернуться на главную
-              </button>
-            </section>
-          )}
+          <RecentSummaries
+            items={filteredSummaries}
+            onPreview={handlePreview}
+            onShare={handleShare}
+          />
         </div>
       </main>
     </div>

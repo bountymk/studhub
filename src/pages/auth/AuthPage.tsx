@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useNavigate } from 'react-router-dom'
+import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
-import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
+import { Modal } from '@/shared/ui/Modal'
 import {
   loginSchema,
   registerSchema,
@@ -11,7 +13,6 @@ import {
   type RegisterForm,
 } from './authSchema'
 import styles from './AuthPage.module.scss'
-import { useNavigate } from 'react-router-dom'
 
 type Tab = 'login' | 'register'
 
@@ -20,6 +21,10 @@ export function AuthPage() {
 
   const [tab, setTab] = useState<Tab>('login')
   const [showPassword, setShowPassword] = useState(false)
+
+  // Состояния для модалки
+  const [isNameModalOpen, setIsNameModalOpen] = useState(false)
+  const [newName, setNewName] = useState('')
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -33,11 +38,20 @@ export function AuthPage() {
 
   const onLogin = (data: LoginForm) => {
     console.log('login', data)
+    // Пока нет реального бэка, просто пускаем
     navigate('/')
   }
 
   const onRegister = (data: RegisterForm) => {
     console.log('register', data)
+    // Вместо редиректа открываем модалку
+    setIsNameModalOpen(true)
+  }
+
+  const handleSaveName = () => {
+    if (!newName.trim()) return
+    localStorage.setItem('userName', newName.trim())
+    setIsNameModalOpen(false)
     navigate('/')
   }
 
@@ -152,6 +166,29 @@ export function AuthPage() {
           </form>
         )}
       </div>
+
+      <Modal
+        isOpen={isNameModalOpen}
+        title="Как вас зовут?"
+        onClose={() => setIsNameModalOpen(false)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <Input
+            type="text"
+            placeholder="Ваше имя"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <Button
+            onClick={handleSaveName}
+            size="lg"
+            fullWidth
+            disabled={!newName.trim()}
+          >
+            Сохранить
+          </Button>
+        </div>
+      </Modal>
     </div>
   )
 }
