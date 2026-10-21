@@ -49,11 +49,12 @@ def test_users_see_only_their_spaces(db_client, subject_id):
     db_client.post("/spaces", json={"subject_id": subject_id, "title": "Alice 2"}, headers=auth_header(alice))
     db_client.post("/spaces", json={"subject_id": subject_id, "title": "Bob 1"}, headers=auth_header(bob))
 
-    alice_titles = [s["title"] for s in db_client.get("/spaces", headers=auth_header(alice)).json()]
-    bob_titles = [s["title"] for s in db_client.get("/spaces", headers=auth_header(bob)).json()]
+    # порядок не важен: у пространств из одной транзакции одинаковый created_at
+    alice_titles = {s["title"] for s in db_client.get("/spaces", headers=auth_header(alice)).json()}
+    bob_titles = {s["title"] for s in db_client.get("/spaces", headers=auth_header(bob)).json()}
 
-    assert alice_titles == ["Alice 1", "Alice 2"]
-    assert bob_titles == ["Bob 1"]
+    assert alice_titles == {"Alice 1", "Alice 2"}
+    assert bob_titles == {"Bob 1"}
 
 
 def test_unknown_subject(db_client):
@@ -61,5 +62,83 @@ def test_unknown_subject(db_client):
         "/spaces",
         json={"subject_id": str(uuid.uuid4()), "title": "x"},
         headers=auth_header(make_token()),
+    )
+    assert resp.status_code == 404
+
+
+def _create_space(client, subject_id, token, title="Матан"):
+    resp = client.post("/spaces", json={"subject_id": subject_id, "title": title}, headers=auth_header(token))
+    assert resp.status_code == 201
+    return resp.json()["id"]
+
+
+def test_space_by_id_requires_auth(db_client, subject_id):
+    space_id = _create_space(db_client, subject_id, make_token())
+    assert db_client.get(f"/spaces/{space_id}").status_code == 401
+    assert db_client.patch(f"/spaces/{space_id}", json={"title": "x"}).status_code == 401
+    assert db_client.delete(f"/spaces/{space_id}").status_code == 401
+
+
+def test_owner_gets_updates_and_deletes_space(db_client, db_session, subject_id):
+    owner = make_token(uuid.uuid4())
+    space_id = _create_space(db_client, subject_id, owner)
+
+    resp = db_client.get(f"/spaces/{space_id}", headers=auth_header(owner))
+    assert resp.status_code == 200
+    assert resp.json()["title"] == "Матан"
+
+    other_subject = Subject(name=f"test-subject-{uuid.uuid4()}")
+    db_session.add(other_subject)
+    db_session.flush()
+    resp = db_client.patch(
+        f"/spaces/{space_id}",
+        json={"title": "Матан, 2 семестр", "subject_id": str(other_subject.id)},
+        headers=auth_header(owner),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["title"] == "Матан, 2 семестр"
+    assert resp.json()["subject_id"] == str(other_subject.id)
+
+    # без subject_id меняется только название
+    resp = db_client.patch(f"/spaces/{space_id}", json={"title": "Итог"}, headers=auth_header(owner))
+    assert resp.status_code == 200
+    assert resp.json()["subject_id"] == str(other_subject.id)
+
+    resp = db_client.delete(f"/spaces/{space_id}", headers=auth_header(owner))
+    assert resp.status_code == 204
+    assert resp.content == b""
+    assert db_client.get(f"/spaces/{space_id}", headers=auth_header(owner)).status_code == 404
+
+
+def test_foreign_space_is_not_found(db_client, subject_id):
+    owner, stranger = make_token(uuid.uuid4()), make_token(uuid.uuid4())
+    space_id = _create_space(db_client, subject_id, owner)
+
+    assert db_client.get(f"/spaces/{space_id}", headers=auth_header(stranger)).status_code == 404
+    resp = db_client.patch(f"/spaces/{space_id}", json={"title": "Взлом"}, headers=auth_header(stranger))
+    assert resp.status_code == 404
+    assert db_client.delete(f"/spaces/{space_id}", headers=auth_header(stranger)).status_code == 404
+
+    # у владельца ничего не изменилось
+    resp = db_client.get(f"/spaces/{space_id}", headers=auth_header(owner))
+    assert resp.status_code == 200
+    assert resp.json()["title"] == "Матан"
+
+
+def test_unknown_space_id(db_client):
+    token, missing = make_token(), uuid.uuid4()
+    assert db_client.get(f"/spaces/{missing}", headers=auth_header(token)).status_code == 404
+    assert db_client.patch(f"/spaces/{missing}", json={"title": "x"}, headers=auth_header(token)).status_code == 404
+    assert db_client.delete(f"/spaces/{missing}", headers=auth_header(token)).status_code == 404
+
+
+def test_update_validation(db_client, subject_id):
+    owner = make_token(uuid.uuid4())
+    space_id = _create_space(db_client, subject_id, owner)
+
+    resp = db_client.patch(f"/spaces/{space_id}", json={"title": ""}, headers=auth_header(owner))
+    assert resp.status_code == 422
+    resp = db_client.patch(
+        f"/spaces/{space_id}", json={"subject_id": str(uuid.uuid4())}, headers=auth_header(owner)
     )
     assert resp.status_code == 404

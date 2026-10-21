@@ -10,6 +10,12 @@ class SpaceCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
+class SpaceUpdate(BaseModel):
+    # все поля необязательные: меняется только то, что передано; user_id не принимаем
+    subject_id: uuid.UUID | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class SpaceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
