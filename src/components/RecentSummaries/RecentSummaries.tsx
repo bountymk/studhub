@@ -15,7 +15,7 @@ export function RecentSummaries({
 }: RecentSummariesProps) {
   return (
     <section className={styles.section}>
-      <h2 className={styles.heading}>Последние ИИ-выжимки</h2>
+      <h2 className={styles.heading}>Последние учебные материалы</h2>
 
       <div className={styles.tableWrapper}>
         <table className={styles.table}>
