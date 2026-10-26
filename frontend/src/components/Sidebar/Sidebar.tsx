@@ -1,23 +1,25 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
+import { UploadModal } from '@/shared/ui/UploadModal'
 import styles from './Sidebar.module.scss'
 
 const navigation = [
-  { label: 'Главная', icon: Home },
-  { label: 'Каталог', icon: LayoutGrid },
-  { label: 'Пространства', icon: Box },
+  { label: 'Главная', path: '/', icon: Home },
+  { label: 'Каталог', path: '/catalog', icon: LayoutGrid },
+  { label: 'Пространства', path: '/spaces', icon: Box },
 ]
 
-interface SidebarProps {
-  activePage: string
-  onNavigate: (page: string) => void
-}
-
-export function Sidebar({ activePage, onNavigate }: SidebarProps) {
+export function Sidebar() {
+  const navigate = useNavigate()
+  const location = useLocation()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
+
   function handleFiles(files: FileList | null) {
-    if (!files) return
+    if (!files || files.length === 0) return
 
     const allowedExtensions = /\.(pdf|docx|txt)$/i
 
@@ -30,15 +32,16 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
       return
     }
 
-    // Здесь можно вызвать API загрузки файлов.
-    console.log('Выбраны файлы:', validFiles)
+    // Берем только первый файл для модалки
+    setSelectedFile(validFiles[0])
+    setIsUploadModalOpen(true)
   }
 
   return (
     <aside className={styles.sidebar}>
       <button
         className={styles.logo}
-        onClick={() => onNavigate('Главная')}
+        onClick={() => navigate('/')}
         aria-label="STUDHUB — главная"
       >
         <span>STUD</span>
@@ -46,14 +49,14 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
       </button>
 
       <nav className={styles.navigation} aria-label="Основная навигация">
-        {navigation.map(({ label, icon: Icon }) => (
+        {navigation.map(({ label, path, icon: Icon }) => (
           <button
             key={label}
             className={`${styles.navItem} ${
-              activePage === label ? styles.active : ''
+              location.pathname === path ? styles.active : ''
             }`}
-            onClick={() => onNavigate(label)}
-            aria-current={activePage === label ? 'page' : undefined}
+            onClick={() => navigate(path)}
+            aria-current={location.pathname === path ? 'page' : undefined}
           >
             <Icon size={22} strokeWidth={1.7} />
             <span>{label}</span>
@@ -81,6 +84,12 @@ export function Sidebar({ activePage, onNavigate }: SidebarProps) {
         <Plus size={21} />
         <span>Загрузить материал</span>
       </button>
+
+      <UploadModal
+        isOpen={isUploadModalOpen}
+        file={selectedFile}
+        onClose={() => setIsUploadModalOpen(false)}
+      />
     </aside>
   )
 }

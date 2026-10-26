@@ -1,0 +1,287 @@
+@use '@/shared/styles/variables' as *;
+
+.dashboard {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background: $bg-base;
+}
+
+.main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  width: 0;
+  padding: 24px 30px 32px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+  padding-top: 32px;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: $text-primary;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filter {
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: $surface;
+  color: $text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+
+  &:hover {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+.filterActive {
+  color: $text-primary;
+}
+
+/* Общие цвета и градиенты для тегов (используются и в фильтрах, и в списке) */
+.math {
+  background: linear-gradient(
+    160deg,
+    rgb(124 58 237 / 35%),
+    rgb(124 58 237 / 15%)
+  );
+  border: 1px solid rgb(124 58 237 / 35%);
+  color: $subject-math-icon;
+
+  &.filterActive {
+    background: linear-gradient(
+      160deg,
+      rgb(124 58 237 / 50%),
+      rgb(124 58 237 / 25%)
+    );
+    border-color: $subject-math;
+  }
+}
+
+.computer {
+  background: linear-gradient(
+    160deg,
+    rgb(13 148 136 / 35%),
+    rgb(13 148 136 / 15%)
+  );
+  border: 1px solid rgb(13 148 136 / 35%);
+  color: $subject-computer-icon;
+
+  &.filterActive {
+    background: linear-gradient(
+      160deg,
+      rgb(13 148 136 / 50%),
+      rgb(13 148 136 / 25%)
+    );
+    border-color: $subject-computer;
+  }
+}
+
+.biology {
+  background: linear-gradient(
+    160deg,
+    rgb(5 150 105 / 35%),
+    rgb(5 150 105 / 15%)
+  );
+  border: 1px solid rgb(5 150 105 / 35%);
+  color: $subject-biology-icon;
+
+  &.filterActive {
+    background: linear-gradient(
+      160deg,
+      rgb(5 150 105 / 50%),
+      rgb(5 150 105 / 25%)
+    );
+    border-color: $subject-biology;
+  }
+}
+
+.physics {
+  background: linear-gradient(
+    160deg,
+    rgb(37 99 235 / 35%),
+    rgb(37 99 235 / 15%)
+  );
+  border: 1px solid rgb(37 99 235 / 35%);
+  color: $subject-physics-icon;
+
+  &.filterActive {
+    background: linear-gradient(
+      160deg,
+      rgb(37 99 235 / 50%),
+      rgb(37 99 235 / 25%)
+    );
+    border-color: $subject-physics;
+  }
+}
+
+.english {
+  background: linear-gradient(
+    160deg,
+    rgb(220 38 38 / 35%),
+    rgb(220 38 38 / 15%)
+  );
+  border: 1px solid rgb(220 38 38 / 35%);
+  color: $subject-english-icon;
+
+  &.filterActive {
+    background: linear-gradient(
+      160deg,
+      rgb(220 38 38 / 50%),
+      rgb(220 38 38 / 25%)
+    );
+    border-color: $subject-english;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: $surface;
+  transition: background 150ms ease;
+
+  &:hover {
+    background: $surface-hover;
+  }
+}
+
+.format {
+  flex: 0 0 48px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.pdf {
+  color: #f87171;
+}
+
+.docx {
+  color: #60a5fa;
+}
+
+.txt {
+  color: $text-secondary;
+}
+
+.author {
+  flex: 0 0 100px;
+  color: $text-secondary;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: $text-primary;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subjectTag {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pages {
+  flex: 0 0 100px;
+  color: $text-secondary;
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.addButton {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: $accent;
+  color: #fff;
+  cursor: pointer;
+  transition: background 150ms ease;
+
+  &:hover {
+    background: $accent-hover;
+  }
+}
+
+.empty {
+  padding: 24px;
+  color: $text-secondary;
+  text-align: center;
+}
+
+@media (max-width: 1000px) {
+  .main {
+    padding: 20px;
+  }
+
+  .author,
+  .pages {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard {
+    flex-direction: column;
+  }
+
+  .main {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .content {
+    padding-top: 24px;
+  }
+}

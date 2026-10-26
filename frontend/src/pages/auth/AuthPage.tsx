@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useNavigate } from 'react-router-dom'
+import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
-import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
+import { Modal } from '@/shared/ui/Modal'
 import {
   loginSchema,
   registerSchema,
@@ -11,7 +13,6 @@ import {
   type RegisterForm,
 } from './authSchema'
 import styles from './AuthPage.module.scss'
-import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/shared/api/supabase'
 
 type Tab = 'login' | 'register'
@@ -21,6 +22,13 @@ export function AuthPage() {
 
   const [tab, setTab] = useState<Tab>('login')
   const [showPassword, setShowPassword] = useState(false)
+
+  // успех регистрации показываем отдельно от ошибок (ошибки — красные подписи под полями)
+  const [registerSuccess, setRegisterSuccess] = useState<string | null>(null)
+
+  // Состояния для модалки
+  const [isNameModalOpen, setIsNameModalOpen] = useState(false)
+  const [newName, setNewName] = useState('')
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -51,6 +59,7 @@ export function AuthPage() {
   }
 
   const onRegister = async ({ email, password }: RegisterForm) => {
+    setRegisterSuccess(null)
     const { data, error } = await supabase.auth.signUp({ email, password })
     if (error) {
       registerForm.setError('email', {
@@ -62,12 +71,18 @@ export function AuthPage() {
       return
     }
     if (!data.session) {
-      // в Supabase включено подтверждение почты: сессии ещё нет
-      registerForm.setError('email', {
-        message: 'Подтвердите почту по ссылке из письма, затем войдите',
-      })
+      // в Supabase включено подтверждение почты: это успех, сессия появится после письма
+      setRegisterSuccess('Письмо отправлено. Подтвердите почту, затем войдите.')
       return
     }
+    // вход выполнен сразу: спрашиваем имя, потом на главную
+    setIsNameModalOpen(true)
+  }
+
+  const handleSaveName = () => {
+    if (!newName.trim()) return
+    localStorage.setItem('userName', newName.trim())
+    setIsNameModalOpen(false)
     navigate('/')
   }
 
@@ -176,12 +191,41 @@ export function AuthPage() {
               {...registerForm.register('confirmPassword')}
             />
 
+            {registerSuccess && (
+              <p className={styles.success} role="status">
+                {registerSuccess}
+              </p>
+            )}
+
             <Button type="submit" size="lg" fullWidth>
               Зарегистрироваться
             </Button>
           </form>
         )}
       </div>
+
+      <Modal
+        isOpen={isNameModalOpen}
+        title="Как вас зовут?"
+        onClose={() => setIsNameModalOpen(false)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <Input
+            type="text"
+            placeholder="Ваше имя"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+          <Button
+            onClick={handleSaveName}
+            size="lg"
+            fullWidth
+            disabled={!newName.trim()}
+          >
+            Сохранить
+          </Button>
+        </div>
+      </Modal>
     </div>
   )
 }

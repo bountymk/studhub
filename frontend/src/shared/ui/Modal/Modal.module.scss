@@ -1,0 +1,30 @@
+@use '@/shared/styles/variables' as *;
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $sp-5;
+  background: rgb(0 0 0 / 60%);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+}
+
+.modal {
+  width: 100%;
+  max-width: 400px;
+  padding: $sp-5;
+  border: 1px solid $input-border;
+  border-radius: $radius-lg;
+  background: $surface;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 40%);
+}
+
+.title {
+  margin: 0 0 $sp-4;
+  color: $text-primary;
+  font-size: 18px;
+  font-weight: 600;
+}

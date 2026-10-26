@@ -1,3 +1,4 @@
+@use 'sass:color';
 @use '@/shared/styles/variables' as *;
 
 .page {
@@ -74,6 +75,15 @@
   &:hover {
     color: $text-primary;
   }
+}
+
+.success {
+  color: color.adjust($success, $lightness: 20%);
+  background-color: color.change($success, $alpha: 0.12);
+  border: 1px solid color.change($success, $alpha: 0.4);
+  border-radius: $radius-md;
+  padding: $sp-3 $sp-4;
+  font-size: 13px;
 }
 
 .eyeButton {

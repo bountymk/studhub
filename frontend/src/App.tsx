@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthPage } from '@/pages/auth/AuthPage'
 import { Home } from '@/pages/home/Home'
+import { CatalogPage } from '@/pages/catalog/CatalogPage'
+import { SpacesPage } from '@/pages/spaces/SpacesPage'
 import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
 
 export function App() {
@@ -13,6 +15,22 @@ export function App() {
           element={
             <ProtectedRoute>
               <Home />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/catalog"
+          element={
+            <ProtectedRoute>
+              <CatalogPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/spaces"
+          element={
+            <ProtectedRoute>
+              <SpacesPage />
             </ProtectedRoute>
           }
         />
