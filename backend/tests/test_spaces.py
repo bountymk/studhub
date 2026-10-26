@@ -30,6 +30,7 @@ def test_create_space_uses_user_from_token(db_client, subject_id):
     )
     assert resp.status_code == 201
     assert resp.json()["user_id"] == str(user_id)
+    assert resp.json()["is_public"] is False
 
 
 def test_user_id_in_body_is_ignored(db_client, subject_id):
@@ -142,3 +143,20 @@ def test_update_validation(db_client, subject_id):
         f"/spaces/{space_id}", json={"subject_id": str(uuid.uuid4())}, headers=auth_header(owner)
     )
     assert resp.status_code == 404
+
+
+def test_is_public_can_be_set_and_changed(db_client, subject_id):
+    owner = make_token(uuid.uuid4())
+    resp = db_client.post(
+        "/spaces",
+        json={"subject_id": subject_id, "title": "Открытое", "is_public": True},
+        headers=auth_header(owner),
+    )
+    assert resp.status_code == 201
+    assert resp.json()["is_public"] is True
+    space_id = resp.json()["id"]
+
+    resp = db_client.patch(f"/spaces/{space_id}", json={"is_public": False}, headers=auth_header(owner))
+    assert resp.status_code == 200
+    assert resp.json()["is_public"] is False
+    assert resp.json()["title"] == "Открытое"

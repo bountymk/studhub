@@ -57,7 +57,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 | Таблица | Колонки |
 |---|---|
 | `subject` | id, name |
-| `space` | id, user_id, subject_id, title, created_at |
+| `space` | id, user_id, subject_id, title, created_at, is_public (по умолчанию `false`) |
 | `material` | id, space_id, subject_id, user_id (автор), title, file_url, file_type, created_at |
 | `summary` | id, material_id, content, length, created_at |
 | `test` | id, space_id, material_id, title, created_at |
@@ -76,9 +76,9 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 | GET | `/auth/me` | да | `user_id` и `email` из токена |
 | GET | `/subjects` | нет | список предметов |
 | GET | `/spaces` | да | пространства текущего пользователя |
-| POST | `/spaces` | да | создать пространство: `{"subject_id": "...", "title": "..."}` |
+| POST | `/spaces` | да | создать пространство: `{"subject_id": "...", "title": "...", "is_public": false}`, `is_public` необязательный |
 | GET | `/spaces/{space_id}` | да | одно своё пространство |
-| PATCH | `/spaces/{space_id}` | да | изменить пространство: `{"title": "...", "subject_id": "..."}`, оба поля необязательные |
+| PATCH | `/spaces/{space_id}` | да | изменить пространство: `{"title": "...", "subject_id": "...", "is_public": true}`, все поля необязательные |
 | DELETE | `/spaces/{space_id}` | да | удалить пространство (вместе с его материалами и тестами), ответ `204` |
 
 Авторизация: заголовок `Authorization: Bearer <access_token из Supabase>`. Без токена или с неверным токеном ответ `401`. Пространствами управляет только владелец: чужое или несуществующее пространство даёт `404`. Полная документация с примерами: `/docs` (Swagger) на запущенном сервере.

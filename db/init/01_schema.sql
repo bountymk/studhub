@@ -49,7 +49,8 @@ CREATE TABLE public.space (
     user_id uuid NOT NULL,
     subject_id uuid NOT NULL,
     title text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_public boolean DEFAULT false NOT NULL
 );
 
 

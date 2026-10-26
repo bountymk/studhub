@@ -28,7 +28,9 @@ def create_space(
 ):
     if db.get(Subject, payload.subject_id) is None:
         raise HTTPException(status_code=404, detail="Предмет не найден")
-    space = Space(user_id=user.id, subject_id=payload.subject_id, title=payload.title)
+    space = Space(
+        user_id=user.id, subject_id=payload.subject_id, title=payload.title, is_public=payload.is_public
+    )
     db.add(space)
     db.commit()
     db.refresh(space)
@@ -59,6 +61,8 @@ def update_space(
         space.subject_id = payload.subject_id
     if payload.title is not None:
         space.title = payload.title
+    if payload.is_public is not None:
+        space.is_public = payload.is_public
     db.commit()
     db.refresh(space)
     return space
