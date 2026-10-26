@@ -160,3 +160,47 @@ def test_is_public_can_be_set_and_changed(db_client, subject_id):
     assert resp.status_code == 200
     assert resp.json()["is_public"] is False
     assert resp.json()["title"] == "Открытое"
+
+
+def test_public_spaces_require_auth(db_client):
+    assert db_client.get("/spaces/public").status_code == 401
+
+
+def test_public_list_shows_only_public_spaces(db_client, subject_id):
+    author, reader = make_token(uuid.uuid4()), make_token(uuid.uuid4())
+    public = db_client.post(
+        "/spaces",
+        json={"subject_id": subject_id, "title": "Публичное", "is_public": True},
+        headers=auth_header(author),
+    ).json()["id"]
+    private = _create_space(db_client, subject_id, author, title="Приватное")
+
+    resp = db_client.get("/spaces/public", headers=auth_header(reader))
+    assert resp.status_code == 200
+    ids = {s["id"] for s in resp.json()}
+    assert public in ids
+    assert private not in ids
+    assert all(s["is_public"] for s in resp.json())
+
+
+def _public_ids(client, token):
+    return {s["id"] for s in client.get("/spaces/public", headers=auth_header(token)).json()}
+
+
+def test_owner_can_publish_space(db_client, subject_id):
+    owner, reader = make_token(uuid.uuid4()), make_token(uuid.uuid4())
+    space_id = _create_space(db_client, subject_id, owner)
+
+    assert space_id not in _public_ids(db_client, reader)
+    resp = db_client.patch(f"/spaces/{space_id}", json={"is_public": True}, headers=auth_header(owner))
+    assert resp.status_code == 200
+    assert space_id in _public_ids(db_client, reader)
+
+
+def test_stranger_cannot_change_is_public(db_client, subject_id):
+    owner, stranger = make_token(uuid.uuid4()), make_token(uuid.uuid4())
+    space_id = _create_space(db_client, subject_id, owner)
+
+    resp = db_client.patch(f"/spaces/{space_id}", json={"is_public": True}, headers=auth_header(stranger))
+    assert resp.status_code == 404
+    assert db_client.get(f"/spaces/{space_id}", headers=auth_header(owner)).json()["is_public"] is False

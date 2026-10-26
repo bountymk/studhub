@@ -42,6 +42,12 @@ def list_spaces(user: CurrentUser = Depends(get_current_user), db: Session = Dep
     return db.scalars(select(Space).where(Space.user_id == user.id).order_by(Space.created_at)).all()
 
 
+# объявлен выше /{space_id}, иначе "public" примется за space_id
+@router.get("/public", response_model=list[SpaceRead], dependencies=[Depends(get_current_user)])
+def list_public_spaces(db: Session = Depends(get_db)):
+    return db.scalars(select(Space).where(Space.is_public.is_(True)).order_by(Space.created_at)).all()
+
+
 @router.get("/{space_id}", response_model=SpaceRead)
 def get_space(space_id: uuid.UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     return _get_own_space(space_id, user, db)
