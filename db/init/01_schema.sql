@@ -55,6 +55,18 @@ CREATE TABLE public.space (
 
 
 --
+-- Name: space_subscription; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.space_subscription (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    space_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: subject; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -120,6 +132,22 @@ ALTER TABLE ONLY public.space
 
 
 --
+-- Name: space_subscription space_subscription_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space_subscription
+    ADD CONSTRAINT space_subscription_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: space_subscription space_subscription_user_id_space_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space_subscription
+    ADD CONSTRAINT space_subscription_user_id_space_id_key UNIQUE (user_id, space_id);
+
+
+--
 -- Name: subject subject_name_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -181,6 +209,14 @@ ALTER TABLE ONLY public.material
 
 ALTER TABLE ONLY public.space
     ADD CONSTRAINT space_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES public.subject(id);
+
+
+--
+-- Name: space_subscription space_subscription_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.space_subscription
+    ADD CONSTRAINT space_subscription_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE CASCADE;
 
 
 --

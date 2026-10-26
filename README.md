@@ -62,6 +62,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 | `summary` | id, material_id, content, length, created_at |
 | `test` | id, space_id, material_id, title, created_at |
 | `test_attempt` | id, test_id, user_id, score, completed_at |
+| `space_subscription` | id, user_id, space_id, created_at; пара (user_id, space_id) уникальна, при удалении пространства подписки удаляются |
 
 Все `id` типа UUID, генерируются базой. `user_id` это UUID пользователя из Supabase Auth, отдельной таблицы пользователей нет.
 
@@ -81,6 +82,9 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 | GET | `/spaces/{space_id}` | да | одно своё пространство |
 | PATCH | `/spaces/{space_id}` | да | изменить пространство: `{"title": "...", "subject_id": "...", "is_public": true}`, все поля необязательные |
 | DELETE | `/spaces/{space_id}` | да | удалить пространство (вместе с его материалами и тестами), ответ `204` |
+| GET | `/spaces/subscribed` | да | публичные пространства, на которые я подписан |
+| POST | `/spaces/{space_id}/subscription` | да | добавить чужое публичное пространство в свой список, ответ `201`; приватное или несуществующее `404`, своё `400`, повторно `409` |
+| DELETE | `/spaces/{space_id}/subscription` | да | убрать пространство из своего списка, ответ `204`; подписки нет `404` |
 
 Авторизация: заголовок `Authorization: Bearer <access_token из Supabase>`. Без токена или с неверным токеном ответ `401`. Пространствами управляет только владелец: чужое или несуществующее пространство даёт `404`. Чужие публичные пространства видны только в списке `/spaces/public`. Полная документация с примерами: `/docs` (Swagger) на запущенном сервере.
 
