@@ -4,22 +4,28 @@ import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
 import { subjects, type Subject } from '@/data/dashboard'
+import { type PublicSpace } from '@/data/publicSpaces'
 import { CreateSpace, type CreateSpaceData } from './CreateSpace'
+import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
 
 export function SpacesPage() {
   const [search, setSearch] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
+
+  // Состояние для всех пространств
+  const [allSpaces, setAllSpaces] = useState<Subject[]>(subjects)
 
   const filteredSubjects = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
 
-    if (!normalizedSearch) return subjects
+    if (!normalizedSearch) return allSpaces
 
-    return subjects.filter((subject) =>
+    return allSpaces.filter((subject) =>
       subject.title.toLocaleLowerCase('ru').includes(normalizedSearch)
     )
-  }, [search])
+  }, [search, allSpaces])
 
   function handleOpenSubject(subject: Subject) {
     window.alert(`Открытие пространства «${subject.title}»`)
@@ -33,6 +39,31 @@ export function SpacesPage() {
     )
 
     console.log('Новое пространство:', data)
+  }
+
+  function handleAddPublicSpace(space: PublicSpace) {
+    const isAlreadyAdded = allSpaces.some((s) => s.title === space.title)
+
+    if (isAlreadyAdded) {
+      window.alert('Это пространство уже добавлено!')
+      return
+    }
+
+    // Ищем базовый предмет, чтобы взять его иконку и цвет
+    const baseSubject = subjects.find((s) => s.title === space.subject)
+
+    // Если не нашли (на всякий случай), берем дефолтную иконку Globe
+    const IconToUse = baseSubject ? baseSubject.icon : Globe
+
+    const newSubject: Subject = {
+      id: Date.now().toString(),
+      title: space.title,
+      icon: IconToUse,
+      filesCount: space.files,
+      theme: space.theme as Subject['theme'], // цвет берем из данных публичного пространства
+    }
+
+    setAllSpaces((prev) => [...prev, newSubject])
   }
 
   return (
@@ -63,9 +94,7 @@ export function SpacesPage() {
             <button
               type="button"
               className={styles.actionCard}
-              onClick={() => {
-                window.alert('Добавление публичного пространства')
-              }}
+              onClick={() => setIsAddPublicModalOpen(true)}
             >
               <div className={styles.actionIcon}>
                 <Globe size={24} />
@@ -96,6 +125,12 @@ export function SpacesPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={handleCreateSpace}
+      />
+
+      <AddPublicSpace
+        isOpen={isAddPublicModalOpen}
+        onClose={() => setIsAddPublicModalOpen(false)}
+        onAdd={handleAddPublicSpace}
       />
     </div>
   )
