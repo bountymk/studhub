@@ -238,6 +238,52 @@
   }
 }
 
+.menuWrapper {
+  position: relative;
+}
+
+.dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  padding: 6px;
+  background: $surface;
+  border: 1px solid $input-border;
+  border-radius: $radius-sm;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+  z-index: 10;
+}
+
+.dropdownItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: rgb(255 255 255);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease;
+
+  &:hover {
+    background: rgb(18 52 153 / 15%);
+  }
+}
+
+.dropdownItemDanger {
+  color: $danger;
+
+  &:hover {
+    background: rgb(220 38 38 / 15%);
+  }
+}
+
 @media (max-width: 600px) {
   .card {
     min-height: 170px;

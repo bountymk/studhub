@@ -49,10 +49,7 @@ export function SpacesPage() {
       return
     }
 
-    // Ищем базовый предмет, чтобы взять его иконку и цвет
     const baseSubject = subjects.find((s) => s.title === space.subject)
-
-    // Если не нашли (на всякий случай), берем дефолтную иконку Globe
     const IconToUse = baseSubject ? baseSubject.icon : Globe
 
     const newSubject: Subject = {
@@ -60,10 +57,25 @@ export function SpacesPage() {
       title: space.title,
       icon: IconToUse,
       filesCount: space.files,
-      theme: space.theme as Subject['theme'], // цвет берем из данных публичного пространства
+      theme: space.theme as Subject['theme'],
     }
 
     setAllSpaces((prev) => [...prev, newSubject])
+  }
+
+  function handleDeleteSpace(id: string) {
+    if (window.confirm('Вы уверены, что хотите удалить это пространство?')) {
+      setAllSpaces((prev) => prev.filter((space) => space.id !== id))
+    }
+  }
+
+  // Новая функция переименования
+  function handleRenameSpace(id: string, newTitle: string) {
+    setAllSpaces((prev) =>
+      prev.map((space) =>
+        space.id === id ? { ...space, title: newTitle } : space
+      )
+    )
   }
 
   return (
@@ -110,6 +122,8 @@ export function SpacesPage() {
                 key={subject.id}
                 subject={subject}
                 onOpen={handleOpenSubject}
+                onDelete={handleDeleteSpace}
+                onRename={handleRenameSpace}
               />
             ))}
           </div>

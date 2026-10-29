@@ -207,17 +207,17 @@
 .addButton {
   flex-shrink: 0;
   padding: 8px 16px;
-  background: $accent;
-  color: #fff;
+  background: transparent;
+  color: $text-primary;
   font-size: 13px;
   font-weight: 500;
-  border: none;
+  border: 1px solid;
   border-radius: $radius-sm;
   cursor: pointer;
   transition: background-color 150ms ease;
 
   &:hover {
-    background: $accent-hover;
+    background: rgb(255 255 255 / 10%);
   }
 }
 
@@ -243,7 +243,7 @@
   }
 }
 
-/* Градиенты для карточек */
+/* Градиенты для карточек и стили кнопок */
 .math {
   background: linear-gradient(
     160deg,
@@ -255,6 +255,14 @@
   .subjectTag {
     background: rgb(124 58 237 / 30%);
     color: $subject-math-icon;
+  }
+
+  .addButton {
+    border-color: $subject-math;
+    color: $subject-math-icon;
+    &:hover {
+      background: rgb(124 58 237 / 20%);
+    }
   }
 }
 
@@ -270,6 +278,14 @@
     background: rgb(13 148 136 / 30%);
     color: $subject-computer-icon;
   }
+
+  .addButton {
+    border-color: $subject-computer;
+    color: $subject-computer-icon;
+    &:hover {
+      background: rgb(13 148 136 / 20%);
+    }
+  }
 }
 
 .biology {
@@ -283,6 +299,14 @@
   .subjectTag {
     background: rgb(5 150 105 / 30%);
     color: $subject-biology-icon;
+  }
+
+  .addButton {
+    border-color: $subject-biology;
+    color: $subject-biology-icon;
+    &:hover {
+      background: rgb(5 150 105 / 20%);
+    }
   }
 }
 
@@ -298,6 +322,14 @@
     background: rgb(37 99 235 / 30%);
     color: $subject-physics-icon;
   }
+
+  .addButton {
+    border-color: $subject-physics;
+    color: $subject-physics-icon;
+    &:hover {
+      background: rgb(37 99 235 / 20%);
+    }
+  }
 }
 
 .english {
@@ -311,5 +343,13 @@
   .subjectTag {
     background: rgb(220 38 38 / 30%);
     color: $subject-english-icon;
+  }
+
+  .addButton {
+    border-color: $subject-english;
+    color: $subject-english-icon;
+    &:hover {
+      background: rgb(220 38 38 / 20%);
+    }
   }
 }
