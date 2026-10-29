@@ -95,7 +95,10 @@ export function SubjectCard({
                   onClick={handleDelete}
                 >
                   <Trash2 size={16} />
-                  Удалить пространство
+                  {/* Логика: если isOwn !== false (то есть true или undefined) - "Удалить", иначе "Отписаться" */}
+                  {subject.isOwn !== false
+                    ? 'Удалить пространство'
+                    : 'Отписаться'}
                 </button>
               </div>
             )}

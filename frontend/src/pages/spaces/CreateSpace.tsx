@@ -50,7 +50,6 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
     }
 
     document.addEventListener('keydown', handleKeyDown)
-
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
     }
@@ -61,12 +60,10 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
   const selectedSubject = subjectOptions.find(
     (option) => option.value === subject
   )
-
   const SubjectIcon = selectedSubject?.Icon ?? Atom
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     const trimmedName = name.trim()
 
     if (!trimmedName) {
@@ -74,12 +71,7 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
       return
     }
 
-    onCreate({
-      name: trimmedName,
-      subject,
-      visibility,
-    })
-
+    onCreate({ name: trimmedName, subject, visibility })
     onClose()
   }
 
@@ -99,12 +91,11 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
       >
         <header className={styles.header}>
           <h2 id="create-space-title">Создание пространства</h2>
-
           <button
             type="button"
             className={styles.closeButton}
             onClick={onClose}
-            aria-label="Закрыть окно"
+            aria-label="Закрыть"
           >
             <X size={19} />
           </button>
@@ -115,20 +106,14 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
             <label htmlFor="space-name" className={styles.label}>
               Название пространства
             </label>
-
             <input
               id="space-name"
-              className={`${styles.nameInput} ${
-                error ? styles.inputError : ''
-              }`}
+              className={`${styles.nameInput} ${error ? styles.inputError : ''}`}
               type="text"
               value={name}
               onChange={(event) => {
                 setName(event.target.value)
-
-                if (error) {
-                  setError('')
-                }
+                if (error) setError('')
               }}
               placeholder="Введите название"
               maxLength={80}
@@ -136,7 +121,6 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
               aria-invalid={Boolean(error)}
               aria-describedby={error ? 'space-name-error' : undefined}
             />
-
             {error && (
               <span id="space-name-error" className={styles.error} role="alert">
                 {error}
@@ -149,89 +133,63 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
               Тег предмета
             </label>
 
-            <div className={styles.selectWrapper}>
-              <span className={styles.subjectIcon}>
-                <SubjectIcon size={17} />
-              </span>
+            <div className={styles.subjectRow}>
+              <div className={styles.selectWrapper}>
+                <span className={styles.subjectIcon}>
+                  <SubjectIcon size={17} />
+                </span>
+                <select
+                  id="space-subject"
+                  className={styles.subjectSelect}
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                >
+                  {subjectOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.value}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className={styles.selectArrow}
+                  size={16}
+                  aria-hidden="true"
+                />
+              </div>
 
-              <select
-                id="space-subject"
-                className={styles.subjectSelect}
-                value={subject}
-                onChange={(event) => {
-                  setSubject(event.target.value)
-                }}
-              >
-                {subjectOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.value}
-                  </option>
-                ))}
-              </select>
+              <div className={styles.toggleWrapper}>
+                <LockKeyhole
+                  size={18}
+                  className={
+                    visibility === 'private'
+                      ? styles.lockActive
+                      : styles.lockInactive
+                  }
+                />
 
-              <ChevronDown
-                className={styles.selectArrow}
-                size={16}
-                aria-hidden="true"
-              />
+                <button
+                  type="button"
+                  className={`${styles.toggle} ${visibility === 'private' ? styles.togglePrivate : styles.togglePublic}`}
+                  onClick={() =>
+                    setVisibility((v) =>
+                      v === 'private' ? 'public' : 'private'
+                    )
+                  }
+                  aria-label="Переключить видимость"
+                >
+                  <span className={styles.toggleThumb} />
+                </button>
+
+                <LockKeyholeOpen
+                  size={18}
+                  className={
+                    visibility === 'public'
+                      ? styles.lockActive
+                      : styles.lockInactive
+                  }
+                />
+              </div>
             </div>
-          </div>
-
-          <div className={styles.visibilityOptions}>
-            <button
-              type="button"
-              className={`${styles.visibilityCard} ${
-                visibility === 'private' ? styles.selected : ''
-              }`}
-              aria-pressed={visibility === 'private'}
-              onClick={() => setVisibility('private')}
-            >
-              <div className={styles.cardHeader}>
-                <span className={styles.lockBox}>
-                  <LockKeyhole size={19} />
-                </span>
-
-                <span className={styles.cardTitle}>Приватное</span>
-
-                <span className={styles.radio}>
-                  {visibility === 'private' && (
-                    <span className={styles.radioDot} />
-                  )}
-                </span>
-              </div>
-
-              <p className={styles.description}>
-                Пространство видно только вам; никто не может скопировать
-                материалы, выжимки и тесты
-              </p>
-            </button>
-
-            <button
-              type="button"
-              className={`${styles.visibilityCard} ${
-                visibility === 'public' ? styles.selected : ''
-              }`}
-              aria-pressed={visibility === 'public'}
-              onClick={() => setVisibility('public')}
-            >
-              <div className={styles.cardHeader}>
-                <span className={styles.lockBox}>
-                  <LockKeyholeOpen size={19} />
-                </span>
-
-                <span className={styles.cardTitle}>Публичное</span>
-
-                <span className={styles.radio}>
-                  {visibility === 'public' && (
-                    <span className={styles.radioDot} />
-                  )}
-                </span>
-              </div>
-
-              <p className={styles.description}>
-                Доступно для поиска и копирования другим студентам
-              </p>
-            </button>
           </div>
 
           <footer className={styles.footer}>
@@ -242,7 +200,6 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
             >
               Отмена
             </button>
-
             <button type="submit" className={styles.createButton}>
               Создать пространство
             </button>

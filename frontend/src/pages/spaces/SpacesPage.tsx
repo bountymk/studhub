@@ -58,14 +58,21 @@ export function SpacesPage() {
       icon: IconToUse,
       filesCount: space.files,
       theme: space.theme as Subject['theme'],
+      isOwn: false,
     }
 
     setAllSpaces((prev) => [...prev, newSubject])
   }
 
   function handleDeleteSpace(id: string) {
-    if (window.confirm('Вы уверены, что хотите удалить это пространство?')) {
-      setAllSpaces((prev) => prev.filter((space) => space.id !== id))
+    const space = allSpaces.find((s) => s.id === id)
+    const confirmText =
+      space?.isOwn !== false
+        ? 'Вы уверены, что хотите удалить это пространство?'
+        : 'Вы уверены, что хотите отписаться от этого пространства?'
+
+    if (window.confirm(confirmText)) {
+      setAllSpaces((prev) => prev.filter((s) => s.id !== id))
     }
   }
 

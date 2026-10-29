@@ -7,6 +7,7 @@ export interface Subject {
   filesCount: number
   icon: LucideIcon
   theme: 'math' | 'computer' | 'biology' | 'physics' | 'english'
+  isOwn?: boolean
 }
 
 export interface Summary {
