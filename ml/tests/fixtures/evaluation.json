@@ -1,0 +1,84 @@
+[
+  {
+    "id": "docker-txt-ru",
+    "file": "documents/docker.txt",
+    "topic_terms": [
+      "docker",
+      "контейнер"
+    ],
+    "key_terms": [
+      "volume",
+      "localhost",
+      "compose"
+    ]
+  },
+  {
+    "id": "sql-txt-ru",
+    "file": "documents/sql.txt",
+    "topic_terms": [
+      "sql",
+      "индекс",
+      "баз"
+    ],
+    "key_terms": [
+      "индекс",
+      "select",
+      "insert"
+    ]
+  },
+  {
+    "id": "transactions-docx-ru",
+    "file": "documents/transactions.docx",
+    "topic_terms": [
+      "транзакц",
+      "acid"
+    ],
+    "key_terms": [
+      "acid",
+      "атомар",
+      "изоляц"
+    ]
+  },
+  {
+    "id": "testing-docx-ru",
+    "file": "documents/testing.docx",
+    "topic_terms": [
+      "тест",
+      "провер"
+    ],
+    "key_terms": [
+      "unit",
+      "интеграц",
+      "регрес"
+    ]
+  },
+  {
+    "id": "networks-pdf-en",
+    "file": "documents/networks.pdf",
+    "topic_terms": [
+      "tcp",
+      "udp",
+      "протокол",
+      "сет"
+    ],
+    "key_terms": [
+      "tcp",
+      "udp",
+      "достав"
+    ]
+  },
+  {
+    "id": "search-pdf-en",
+    "file": "documents/search.pdf",
+    "topic_terms": [
+      "поиск",
+      "search",
+      "алгоритм"
+    ],
+    "key_terms": [
+      "бинар",
+      "отсорт",
+      "логариф"
+    ]
+  }
+]

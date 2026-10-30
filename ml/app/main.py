@@ -1,7 +1,11 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
+from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.core.config import get_settings
+from app.core.errors import MLServiceError
 
 
 def create_app() -> FastAPI:
@@ -9,9 +13,25 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
-        description="Каркас ML-сервиса. Реализована только проверка запуска /health.",
+        description="ML-сервис StudyHub: обработка документов, выжимка и тема.",
     )
     application.include_router(health_router)
+    application.include_router(documents_router)
+
+    @application.exception_handler(MLServiceError)
+    async def service_error(request: Request, exc: MLServiceError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": exc.code, "message": exc.message}},
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"error": {"code": "invalid_request", "message": "Проверьте поля запроса."}},
+        )
+
     return application
 
 

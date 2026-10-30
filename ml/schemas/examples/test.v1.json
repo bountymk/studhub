@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "id": "81622e53-9477-4f12-a164-06aa8b7c58a6",
+  "metadata": {
+    "material_id": "3e8cc602-e164-41d1-aa11-c3f377631e72",
+    "title": "Основы Docker",
+    "language": "ru",
+    "created_at": "2026-10-30T08:00:00Z",
+    "generation": {
+      "kind": "practice_test",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "pipeline_version": "1.0.0",
+      "prompt_version": "example-v1",
+      "parameters": {"difficulty": "basic"}
+    },
+    "extensions": {}
+  },
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "prompt": "На что указывает localhost внутри контейнера?",
+      "options": [
+        {"id": "a", "text": "На сам контейнер"},
+        {"id": "b", "text": "На соседний сервис базы данных"}
+      ],
+      "correct_answer_ids": ["a"],
+      "explanation": "У контейнера своё сетевое пространство имён. Соседний сервис доступен по имени сервиса.",
+      "points": 1,
+      "extensions": {}
+    },
+    {
+      "id": "q2",
+      "type": "multiple",
+      "prompt": "Какие утверждения о Docker верны?",
+      "options": [
+        {"id": "a", "text": "Volume позволяет сохранять данные при пересоздании контейнера"},
+        {"id": "b", "text": "Сервисы Compose могут обращаться друг к другу по имени в общей сети"},
+        {"id": "c", "text": "localhost всегда указывает на базу данных"}
+      ],
+      "correct_answer_ids": ["a", "b"],
+      "explanation": "Volume хранится отдельно от контейнера, а Compose предоставляет разрешение имён сервисов.",
+      "points": 2,
+      "extensions": {"studyhub.difficulty": "basic"}
+    }
+  ],
+  "extensions": {}
+}

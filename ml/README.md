@@ -1,141 +1,166 @@
 # StudyHub ML
 
-Заготовка ML-части проекта StudyHub — сервиса подготовки
-к экзаменам по загруженным учебным материалам. ML Lead: Дамир Дарзиманов.
+ML-сервис StudyHub для извлечения текста учебного документа, определения темы
+и получения краткой выжимки через DeepSeek. Здесь же определён версионируемый
+контракт теста для передачи результатов генерации в Backend.
 
-Основа взята из описания проекта в предоставленных ветках
-`backend-skeleton`, `feature-init`, `feature-frontend-auth`, `feature-docker`.
-Структура согласована со стеком проекта: Python, FastAPI, Pydantic,
-pypdf, python-docx, Celery + Redis и DeepSeek через OpenAI SDK.
+## Реализовано
 
-## Что готово
+- JSON Schema Draft 2020-12 теста: метаданные, вопросы single/multiple,
+  варианты, правильные ответы, объяснения, расширения и версии.
+- Проверка структуры через jsonschema и семантических связей через Pydantic.
+- Извлечение текста PDF, DOCX (включая таблицы), TXT.
+- Выжимка short/medium/detailed с заданным максимумом слов и главной темой.
+- Обработка всего длинного документа по частям с иерархическим объединением.
+- Python-функция, HTTP API, CLI, опциональное атомарное сохранение JSON.
+- Обработка пустых/повреждённых файлов, сканов, лимитов и ошибок модели.
+- Unit-тесты без сети, шесть искусственных тестовых документов, команда live-оценки.
+- FastAPI /health и /docs, Docker, CI, заготовка Celery + Redis.
 
-- Структура модулей и места для будущей реализации с TODO.
-- Запуск FastAPI, `GET /health`, Swagger `/docs`.
-- Конфигурация через `.env`, шаблон переменных окружения.
-- Конфигурация Celery и Docker Compose с необязательным worker-профилем.
-- Зависимости, Ruff, smoke-тесты и шаблон GitHub Actions.
-
-Парсинг документов, выделение тем, генерация конспектов и тестов, API заданий
-пока не реализованы. Файлы этих модулей содержат только описание назначения.
-Запуск каркаса не вызывает модель и не требует ключа DeepSeek.
-
-## Структура
-
-```text
-app/
-  main.py                 # точка входа FastAPI
-  api/health.py           # проверка запуска
-  core/config.py          # настройки из .env
-  core/celery_app.py      # конфигурация очереди
-  parsers/                # PDF, DOCX, TXT — TODO
-  providers/deepseek.py   # адаптер LLM — TODO
-  services/               # темы, конспекты, тесты — TODO
-  schemas/                # будущие Pydantic-схемы
-  tasks/generation.py     # фоновые задачи — TODO
-tests/                    # проверки каркаса
-docs/                     # архитектура и план интеграции
-data/                     # локальные материалы, исключены из Git
-artifacts/                # локальные результаты, исключены из Git
-.github/workflows/ci.yml  # шаблон проверок для отдельного репозитория на GitHub
-```
+Согласование контракта с Backend и метрик с ML-лидом подтверждено пользователем
+30 октября 2026 года. Проверка качества реального DeepSeek ожидает ключа API.
+Полное состояние AC/DoD: [docs/acceptance-status.md](docs/acceptance-status.md).
 
 ## Локальный запуск (PowerShell)
 
-Нужен Python 3.10 или новее. Сначала перейдите в каталог `ml/`;
-все команды ниже выполняются из него.
+Нужен Python 3.10 или новее. Команды выполняются из каталога `ml/` общего репозитория.
 Активация виртуального окружения не обязательна.
 
-```powershell
+~~~powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+~~~
+
+Если .env уже существует, сохраните его настройки. Заполните в нём
+DEEPSEEK_API_KEY. Без ключа доступны парсинг, /health, схемы и unit-тесты.
+
+~~~powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
-```
+~~~
 
 - Swagger: http://localhost:8001/docs
 - Проверка запуска: http://localhost:8001/health
+- Анализ документа: POST http://localhost:8001/v1/documents/analyze
 
-```json
-{"status": "ok", "service": "studyhub-ml"}
-```
+/health проверяет запуск HTTP-приложения, не доступность модели или Redis.
+Основной Backend обычно использует порт 8000, поэтому ML запускается на 8001.
 
-Порт 8001 выбран рядом с существующими портами бэкенда (8000)
-и фронтенда (5173). `/health` проверяет только запуск HTTP-приложения.
+## Выжимка документа
 
-Когда понадобятся библиотеки для ML и очереди:
+~~~powershell
+.\.venv\Scripts\python.exe -m app.cli data/lecture.pdf --length short --max-words 100 --output-dir artifacts/analyses
+~~~
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-```
+Возможные длины: short (до 100 слов), medium (до 250), detailed (до 500).
+Параметр --max-words переопределяет максимум. Язык по умолчанию — русский.
+Без --output-dir результат печатается как JSON.
 
-`pyproject.toml` — единый источник зависимостей. `requirements*.txt`
-устанавливают его наборы. Версии ограничены диапазонами; полный lock-файл
-следует зафиксировать после выбора рабочего окружения команды.
+HTTP-запрос:
 
-## Docker
+~~~powershell
+curl.exe -X POST http://localhost:8001/v1/documents/analyze -F "file=@data/lecture.pdf" -F "length=short"
+~~~
 
-Для запуска только API не нужны `.env`, ключ модели и Redis:
+Python-интерфейс, коды ошибок, лимиты и сохранение:
+[docs/document-analysis.md](docs/document-analysis.md).
 
-```powershell
-docker compose up --build -d
-```
+## Схема теста
 
-Поднять также Redis и заготовку worker:
+- [JSON-схема](schemas/test.v1.schema.json)
+- [Пример](schemas/examples/test.v1.json)
+- [Спецификация и вопросы к Backend](docs/test-format.md)
 
-```powershell
-docker compose --profile worker up --build -d
-```
+Модели Pydantic — источник структуры схем. Сохранённые JSON Schema проверяются
+на расхождение в CI:
 
-Worker подключается к Redis, но пользовательские задачи ещё не зарегистрированы.
-Образ использует Python 3.12 и запускается от непривилегированного пользователя.
-Redis доступен только внутри Docker-сети. ML API опубликован на `localhost:8001`.
-Переменные очереди заданы в Compose; настройки будущей модели пока не передаются
-контейнерам. Их нужно будет добавить при реализации адаптера.
+~~~powershell
+.\.venv\Scripts\python.exe -m app.schemas.export --check
+~~~
 
-```powershell
-docker compose --profile worker logs -f
-docker compose --profile worker down
-```
-
-Для локального Celery потребуется отдельно запущенный Redis и зависимости `[ml]`.
-Worker рекомендуется запускать в Docker или Linux/WSL.
+Для обновления схем после изменения моделей запустите эту команду без --check.
+Генерация самих вопросов моделью остаётся следующей задачей: сейчас реализован
+контракт их представления и валидации.
 
 ## Проверки
 
-```powershell
+~~~powershell
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe -m pytest
-```
+.\.venv\Scripts\python.exe -m app.evaluate --mode parse --output artifacts/parse-evaluation.json
+~~~
 
-Шаблон `.github/workflows/ci.yml` предназначен для отдельного репозитория
-на GitHub и проверяет Python 3.10 и 3.12. В «Сфера Код» этот файл автоматически
-не запускается; CI платформы пока не настроен. Локальные проверки доступны
-через команды выше.
-Тесты каркаса не обращаются к DeepSeek, Redis, Supabase или PostgreSQL.
+Тесты не обращаются к DeepSeek, Redis, Supabase или PostgreSQL.
+Режим parse проверяет реальные файлы выборки, но не качество выжимки.
 
-## Следующие шаги
+После настройки ключа выполните live-оценку:
 
-1. Согласовать с бэкендом контракт заданий и способ передачи материала.
-2. Реализовать парсеры и схемы результатов, добавить тестовые документы.
-3. Добавить разбиение на темы и фрагменты текста.
-4. Подключить DeepSeek, генерацию конспектов и тестов, валидацию ответа модели.
-5. Добавить Celery-задачи, статусы, лимиты, обработку ошибок и тесты интеграции.
+~~~powershell
+.\.venv\Scripts\python.exe -m app.evaluate --mode live --output artifacts/deepseek-evaluation.json
+~~~
 
-Границы ответственности: [docs/architecture.md](docs/architecture.md).
-Черновик будущей интеграции: [docs/integration.md](docs/integration.md).
+Эта команда отправляет текст тестовых документов в DeepSeek. Результаты и поля
+ручной проверки сохраняются локально. Предложенные метрики и ограничения:
+[docs/evaluation.md](docs/evaluation.md).
 
-## Работа с Git
+## Docker
 
-Секреты хранить в `.env`. Учебные материалы и результаты генерации
-не коммитить. Для задач использовать ветки `feature/ml-…` или принятый
-в команде формат. В командном репозитории каркас находится в каталоге `ml/`,
-в ветке `ml-skeleton`.
+Для /health не нужен ключ:
+
+~~~powershell
+docker compose up --build -d
+~~~
+
+Compose читает DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL и DEEPSEEK_MODEL из .env.
+После изменения этих настроек пересоздайте контейнер API. Остальные настройки
+можно передать переменными окружения контейнера.
+
+Необязательная инфраструктура будущих фоновых заданий:
+
+~~~powershell
+docker compose --profile worker up --build -d
+~~~
+
+Worker подключается к Redis, пользовательские Celery-задачи пока не реализованы.
+Сейчас анализ вызывается через Python-функцию или ожидающий HTTP-метод.
+Образ использует Python 3.12 и непривилегированного пользователя.
+API опубликован на localhost:8001; Redis доступен только внутри Docker-сети.
+
+## Структура
+
+~~~text
+app/
+  api/                    # health и загрузка документа
+  core/                   # настройки, ошибки, инфраструктура очереди
+  parsers/                # PDF / DOCX / TXT -> нормализованный текст
+  providers/deepseek.py    # JSON-ответы DeepSeek через OpenAI SDK
+  schemas/                # модели контрактов и экспорт JSON Schema
+  services/               # обработка, выжимка, опциональное сохранение
+  cli.py                  # анализ одного файла
+  evaluate.py             # проверка выборки: parse / live
+schemas/                  # зафиксированные схемы и искусственные примеры
+tests/                    # unit-тесты и fixtures
+scripts/                  # воспроизведение тестовых документов
+docs/                     # спецификации, интеграция, метрики и статус DoD
+data/                     # локальные материалы; исключены из Git
+artifacts/                # локальные результаты; исключены из Git
+~~~
+
+pyproject.toml — источник зависимостей. requirements.txt устанавливает основной
+сервис и инфраструктуру [ml], requirements-dev.txt добавляет инструменты разработки.
+CI запускается на Python 3.10 и 3.12.
+
+Секреты храните в .env. Исходные пользовательские документы и результаты
+генерации не включайте в Git. В tests/fixtures находятся только искусственные
+материалы для воспроизводимых проверок.
+
+Архитектура: [docs/architecture.md](docs/architecture.md).
+Интеграция: [docs/integration.md](docs/integration.md).
 
 ## Документация библиотек
 
-- [FastAPI: загрузка файлов](https://fastapi.tiangolo.com/tutorial/request-files/)
-- [Celery: конфигурация](https://docs.celeryq.dev/en/stable/userguide/configuration.html)
-- [OpenAI: Python SDK](https://developers.openai.com/api/docs/libraries)
-- [DeepSeek: JSON Output](https://api-docs.deepseek.com/guides/json_mode/)
+- [DeepSeek JSON Output](https://api-docs.deepseek.com/guides/json_mode/)
+- [Pydantic JSON Schema](https://docs.pydantic.dev/latest/concepts/json_schema/)
+- [pypdf: извлечение текста](https://pypdf.readthedocs.io/en/stable/user/extract-text.html)
+- [python-docx: порядок абзацев и таблиц](https://python-docx.readthedocs.io/en/latest/api/document.html)
