@@ -1,88 +1,149 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Plus, Globe } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
-import { subjects, type Subject } from '@/data/dashboard'
-import { type PublicSpace } from '@/data/publicSpaces'
-import { CreateSpace, type CreateSpaceData } from './CreateSpace'
+import type { Subject } from '@/data/dashboard'
+import {
+  createSpace,
+  deleteSpace,
+  getMySpaces,
+  getSubjects,
+  getSubscribedSpaces,
+  subscribe,
+  unsubscribe,
+  updateSpace,
+  type SpaceCreateDto,
+  type SpaceDto,
+  type SubjectDto,
+} from '@/shared/api/spaces'
+import { subjectLook } from '@/shared/subjects'
+import { CreateSpace } from './CreateSpace'
 import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
+
+// своё пространство или чужое публичное, на которое подписан
+interface SpaceItem extends SpaceDto {
+  isOwn: boolean
+}
+
+function errorText(error: unknown) {
+  return error instanceof Error ? error.message : 'Что-то пошло не так'
+}
 
 export function SpacesPage() {
   const [search, setSearch] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
-  // Состояние для всех пространств
-  const [allSpaces, setAllSpaces] = useState<Subject[]>(subjects)
+  const [spaces, setSpaces] = useState<SpaceItem[]>([])
+  const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
 
-  const filteredSubjects = useMemo(() => {
+  useEffect(() => {
+    Promise.all([getMySpaces(), getSubscribedSpaces(), getSubjects()])
+      .then(([own, subscribed, subjectList]) => {
+        setSpaces([
+          ...own.map((s) => ({ ...s, isOwn: true })),
+          ...subscribed.map((s) => ({ ...s, isOwn: false })),
+        ])
+        setSubjects(subjectList)
+      })
+      .catch((error) => setLoadError(errorText(error)))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const subjectNames = useMemo(
+    () => new Map(subjects.map((s) => [s.id, s.name])),
+    [subjects]
+  )
+
+  // пространство -> карточка: иконка и цвет по названию предмета, файлов пока нет в API
+  const cards = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
 
-    if (!normalizedSearch) return allSpaces
+    const visible = normalizedSearch
+      ? spaces.filter((space) =>
+          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
+        )
+      : spaces
 
-    return allSpaces.filter((subject) =>
-      subject.title.toLocaleLowerCase('ru').includes(normalizedSearch)
+    // элемента выбора сортировки в вёрстке нет: сортируем по дате создания
+    const sorted = [...visible].sort((a, b) =>
+      a.created_at.localeCompare(b.created_at)
     )
-  }, [search, allSpaces])
+
+    return sorted.map((space): Subject => {
+      const look = subjectLook(subjectNames.get(space.subject_id))
+      return {
+        id: space.id,
+        title: space.title,
+        filesCount: 0,
+        icon: look.icon,
+        theme: look.theme,
+        isOwn: space.isOwn,
+      }
+    })
+  }, [search, spaces, subjectNames])
+
+  // загрузка и ошибки выводятся в существующей строке под сеткой, без новых элементов
+  const statusText = loading
+    ? 'Загрузка…'
+    : loadError ||
+      actionError ||
+      (cards.length === 0 ? 'Пространства не найдены.' : '')
 
   function handleOpenSubject(subject: Subject) {
     window.alert(`Открытие пространства «${subject.title}»`)
   }
 
-  function handleCreateSpace(data: CreateSpaceData) {
-    window.alert(
-      `Пространство «${data.name}» создано!\n` +
-        `Предмет: ${data.subject}\n` +
-        `Тип: ${data.visibility === 'private' ? 'Приватное' : 'Публичное'}`
-    )
-
-    console.log('Новое пространство:', data)
+  async function handleCreateSpace(data: SpaceCreateDto) {
+    const created = await createSpace(data)
+    setSpaces((prev) => [...prev, { ...created, isOwn: true }])
   }
 
-  function handleAddPublicSpace(space: PublicSpace) {
-    const isAlreadyAdded = allSpaces.some((s) => s.title === space.title)
+  async function handleAddPublicSpace(space: SpaceDto) {
+    await subscribe(space.id)
+    setSpaces((prev) => [...prev, { ...space, isOwn: false }])
+  }
 
-    if (isAlreadyAdded) {
-      window.alert('Это пространство уже добавлено!')
+  async function handleDeleteSpace(id: string) {
+    const space = spaces.find((s) => s.id === id)
+    if (!space) return
+
+    const confirmText = space.isOwn
+      ? 'Вы уверены, что хотите удалить это пространство?'
+      : 'Вы уверены, что хотите отписаться от этого пространства?'
+    if (!window.confirm(confirmText)) return
+
+    setActionError('')
+    try {
+      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
+      setSpaces((prev) => prev.filter((s) => s.id !== id))
+    } catch (error) {
+      setActionError(errorText(error))
+    }
+  }
+
+  async function handleRenameSpace(id: string, newTitle: string) {
+    const space = spaces.find((s) => s.id === id)
+    if (!space) return
+
+    setActionError('')
+    if (!space.isOwn) {
+      setActionError('Переименовать можно только своё пространство')
       return
     }
-
-    const baseSubject = subjects.find((s) => s.title === space.subject)
-    const IconToUse = baseSubject ? baseSubject.icon : Globe
-
-    const newSubject: Subject = {
-      id: Date.now().toString(),
-      title: space.title,
-      icon: IconToUse,
-      filesCount: space.files,
-      theme: space.theme as Subject['theme'],
-      isOwn: false,
-    }
-
-    setAllSpaces((prev) => [...prev, newSubject])
-  }
-
-  function handleDeleteSpace(id: string) {
-    const space = allSpaces.find((s) => s.id === id)
-    const confirmText =
-      space?.isOwn !== false
-        ? 'Вы уверены, что хотите удалить это пространство?'
-        : 'Вы уверены, что хотите отписаться от этого пространства?'
-
-    if (window.confirm(confirmText)) {
-      setAllSpaces((prev) => prev.filter((s) => s.id !== id))
-    }
-  }
-
-  // Новая функция переименования
-  function handleRenameSpace(id: string, newTitle: string) {
-    setAllSpaces((prev) =>
-      prev.map((space) =>
-        space.id === id ? { ...space, title: newTitle } : space
+    try {
+      const updated = await updateSpace(id, { title: newTitle })
+      setSpaces((prev) =>
+        prev.map((s) => (s.id === id ? { ...updated, isOwn: true } : s))
       )
-    )
+    } catch (error) {
+      setActionError(errorText(error))
+    }
   }
 
   return (
@@ -124,7 +185,7 @@ export function SpacesPage() {
               </span>
             </button>
 
-            {filteredSubjects.map((subject) => (
+            {cards.map((subject) => (
               <SubjectCard
                 key={subject.id}
                 subject={subject}
@@ -135,21 +196,23 @@ export function SpacesPage() {
             ))}
           </div>
 
-          {filteredSubjects.length === 0 && (
-            <p className={styles.empty}>Пространства не найдены.</p>
-          )}
+          {statusText && <p className={styles.empty}>{statusText}</p>}
         </div>
       </main>
 
       <CreateSpace
         key={String(isCreateModalOpen)}
         isOpen={isCreateModalOpen}
+        subjects={subjects}
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={handleCreateSpace}
       />
 
       <AddPublicSpace
+        key={`public-${isAddPublicModalOpen}`}
         isOpen={isAddPublicModalOpen}
+        subjects={subjects}
+        hiddenIds={spaces.map((s) => s.id)}
         onClose={() => setIsAddPublicModalOpen(false)}
         onAdd={handleAddPublicSpace}
       />

@@ -1,44 +1,30 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import {
-  Atom,
-  Calculator,
-  Monitor,
-  Dna,
-  Languages,
-  LockKeyhole,
-  LockKeyholeOpen,
-  X,
-  ChevronDown,
-} from 'lucide-react'
+import { LockKeyhole, LockKeyholeOpen, X, ChevronDown } from 'lucide-react'
+import type { SpaceCreateDto, SubjectDto } from '@/shared/api/spaces'
+import { subjectLook } from '@/shared/subjects'
 import styles from './CreateSpace.module.scss'
 
 export type SpaceVisibility = 'private' | 'public'
 
-export interface CreateSpaceData {
-  name: string
-  subject: string
-  visibility: SpaceVisibility
-}
-
 interface CreateSpaceProps {
   isOpen: boolean
+  subjects: SubjectDto[]
   onClose: () => void
-  onCreate: (data: CreateSpaceData) => void
+  onCreate: (data: SpaceCreateDto) => Promise<void>
 }
 
-const subjectOptions = [
-  { value: 'Физика', Icon: Atom },
-  { value: 'Математика', Icon: Calculator },
-  { value: 'Компьютерные науки', Icon: Monitor },
-  { value: 'Биология', Icon: Dna },
-  { value: 'Английский язык', Icon: Languages },
-]
-
-export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
+export function CreateSpace({
+  isOpen,
+  subjects,
+  onClose,
+  onCreate,
+}: CreateSpaceProps) {
   const [name, setName] = useState('')
-  const [subject, setSubject] = useState('Физика')
+  // id выбранного предмета; пока ничего не выбрано, берём первый из GET /subjects
+  const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<SpaceVisibility>('private')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     if (!isOpen) return
@@ -57,22 +43,37 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
 
   if (!isOpen) return null
 
-  const selectedSubject = subjectOptions.find(
-    (option) => option.value === subject
-  )
-  const SubjectIcon = selectedSubject?.Icon ?? Atom
+  const subject = subjectId || subjects[0]?.id || ''
+  const selectedSubject = subjects.find((option) => option.id === subject)
+  const SubjectIcon = subjectLook(selectedSubject?.name).icon
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting) return
     const trimmedName = name.trim()
 
     if (!trimmedName) {
       setError('Введите название пространства')
       return
     }
+    if (!subject) {
+      setError('Список предметов не загрузился, попробуйте позже')
+      return
+    }
 
-    onCreate({ name: trimmedName, subject, visibility })
-    onClose()
+    setSubmitting(true)
+    try {
+      await onCreate({
+        title: trimmedName,
+        subject_id: subject,
+        is_public: visibility === 'public',
+      })
+      onClose()
+    } catch (err) {
+      // ошибку сервера показываем в той же подписи под полем названия
+      setError(err instanceof Error ? err.message : 'Не удалось создать')
+      setSubmitting(false)
+    }
   }
 
   function handleBackdropMouseDown(event: React.MouseEvent<HTMLDivElement>) {
@@ -142,11 +143,11 @@ export function CreateSpace({ isOpen, onClose, onCreate }: CreateSpaceProps) {
                   id="space-subject"
                   className={styles.subjectSelect}
                   value={subject}
-                  onChange={(event) => setSubject(event.target.value)}
+                  onChange={(event) => setSubjectId(event.target.value)}
                 >
-                  {subjectOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.value}
+                  {subjects.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
                     </option>
                   ))}
                 </select>

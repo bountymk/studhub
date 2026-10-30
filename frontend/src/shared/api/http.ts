@@ -11,19 +11,32 @@ export class ApiError extends Error {
   }
 }
 
+// FastAPI отдаёт detail строкой (наши ошибки) или списком (ошибки валидации 422)
+function errorMessage(status: number, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return detail
+  if (status === 422) return 'Проверьте введённые данные'
+  return `Ошибка сервера (${status})`
+}
+
 // запрос к нашему бэкенду: сам подставляет токен Supabase в Authorization
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init.headers,
-    },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    })
+  } catch {
+    throw new ApiError(0, 'Сервер недоступен, попробуйте позже')
+  }
 
   if (res.status === 401) {
     // токен не принят бэкендом: выходим и отправляем на страницу входа
@@ -33,8 +46,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new ApiError(res.status, body?.detail ?? `Ошибка API ${res.status}`)
+    throw new ApiError(res.status, errorMessage(res.status, body))
   }
+
+  // 204 No Content (удаление, отписка): тела нет
+  if (res.status === 204) return undefined as T
 
   return res.json() as Promise<T>
 }

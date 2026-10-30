@@ -1,47 +1,90 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Globe, Search, X } from 'lucide-react'
-import { publicSpaces, type PublicSpace } from '@/data/publicSpaces'
+import {
+  getPublicSpaces,
+  type SpaceDto,
+  type SubjectDto,
+} from '@/shared/api/spaces'
+import { subjectLook } from '@/shared/subjects'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
   isOpen: boolean
+  subjects: SubjectDto[]
+  // уже есть в списке пользователя: свои и те, на которые он подписан
+  hiddenIds: string[]
   onClose: () => void
-  onAdd: (space: PublicSpace) => void
+  onAdd: (space: SpaceDto) => Promise<void>
 }
-
-const filters = [
-  'Все',
-  'Математика',
-  'Компьютерные науки',
-  'Биология',
-  'Физика',
-  'Английский язык',
-]
 
 export function AddPublicSpace({
   isOpen,
+  subjects,
+  hiddenIds,
   onClose,
   onAdd,
 }: AddPublicSpaceProps) {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('Все')
+  const [publicSpaces, setPublicSpaces] = useState<SpaceDto[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!isOpen) return
+    getPublicSpaces()
+      .then(setPublicSpaces)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка'))
+      .finally(() => setLoading(false))
+  }, [isOpen])
+
+  const filters = useMemo(
+    () => ['Все', ...subjects.map((s) => s.name)],
+    [subjects]
+  )
+  const subjectNames = useMemo(
+    () => new Map(subjects.map((s) => [s.id, s.name])),
+    [subjects]
+  )
 
   const filteredSpaces = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
+    const hidden = new Set(hiddenIds)
 
-    return publicSpaces.filter((space) => {
-      const matchesFilter =
-        activeFilter === 'Все' || space.subject === activeFilter
+    return publicSpaces
+      .filter((space) => !hidden.has(space.id))
+      .map((space) => {
+        const subject = subjectNames.get(space.subject_id) ?? ''
+        return { ...space, subject, theme: subjectLook(subject).theme }
+      })
+      .filter((space) => {
+        const matchesFilter =
+          activeFilter === 'Все' || space.subject === activeFilter
 
-      const matchesSearch =
-        !normalizedSearch ||
-        space.title.toLocaleLowerCase('ru').includes(normalizedSearch) ||
-        space.author.toLocaleLowerCase('ru').includes(normalizedSearch) ||
-        space.subject.toLocaleLowerCase('ru').includes(normalizedSearch)
+        const matchesSearch =
+          !normalizedSearch ||
+          space.title.toLocaleLowerCase('ru').includes(normalizedSearch) ||
+          space.subject.toLocaleLowerCase('ru').includes(normalizedSearch)
 
-      return matchesFilter && matchesSearch
-    })
-  }, [search, activeFilter])
+        return matchesFilter && matchesSearch
+      })
+  }, [search, activeFilter, publicSpaces, hiddenIds, subjectNames])
+
+  async function handleAdd(space: SpaceDto) {
+    setError('')
+    try {
+      await onAdd(space)
+      onClose() // Закрываем модалку после добавления
+    } catch (err) {
+      // например 409: пространство уже в списке
+      setError(err instanceof Error ? err.message : 'Не удалось добавить')
+    }
+  }
+
+  // загрузка и ошибки выводятся в существующей строке «Ничего не найдено»
+  const statusText = loading
+    ? 'Загрузка…'
+    : error || (filteredSpaces.length === 0 ? 'Ничего не найдено.' : '')
 
   if (!isOpen) return null
 
@@ -105,29 +148,24 @@ export function AddPublicSpace({
                     {space.title}
                     <span className={styles.subjectTag}>{space.subject}</span>
                   </p>
-                  <span className={styles.cardMeta}>Автор: {space.author}</span>
+                  {/* автора и счётчиков пока нет в API */}
+                  <span className={styles.cardMeta}>Автор: —</span>
                   <span className={styles.cardDetails}>
-                    {space.files} файла, {space.tests} тестов, {space.summaries}{' '}
-                    выжимки
+                    {0} файла, {0} тестов, {0} выжимки
                   </span>
                 </div>
 
                 <button
                   type="button"
                   className={styles.addButton}
-                  onClick={() => {
-                    onAdd(space)
-                    onClose() // Закрываем модалку после добавления
-                  }}
+                  onClick={() => handleAdd(space)}
                 >
                   Добавить к себе
                 </button>
               </div>
             ))}
 
-            {filteredSpaces.length === 0 && (
-              <p className={styles.empty}>Ничего не найдено.</p>
-            )}
+            {statusText && <p className={styles.empty}>{statusText}</p>}
           </div>
         </div>
 
