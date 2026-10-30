@@ -151,7 +151,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 | `SUPABASE_URL` | адрес проекта Supabase, нужен для проверки токенов |
 | `SUPABASE_PUBLISHABLE_KEY` | публичный ключ Supabase, нужен скрипту получения токена |
 | `TEST_EMAIL`, `TEST_PASSWORD` | тестовый пользователь для скрипта и живых тестов |
-| `CORS_ORIGINS` | адреса фронта через запятую, по умолчанию `http://localhost:5173` |
+| `CORS_ORIGINS` | адреса фронта через запятую, по умолчанию `http://localhost:5173,http://127.0.0.1:5173` |
 
 **Получить токен тестового пользователя:** `python scripts\get_token.py`. В Swagger (`/docs`) нажать **Authorize** и вставить токен.
 
@@ -170,7 +170,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
    npm install
    npm run dev
    ```
-3. Открыть http://localhost:5173 (именно `localhost`, а не `127.0.0.1`: бэкенд разрешает CORS для `http://localhost:5173`). Без входа откроется страница `/auth`, после входа главная.
+3. Открыть http://localhost:5173 (бэкенд разрешает CORS для `http://localhost:5173` и `http://127.0.0.1:5173`). Без входа откроется страница `/auth`, после входа главная.
 
 Бэкенд должен быть запущен (см. выше). Проверки кода: `npm run lint`, `npm run build`, форматирование `npm run format`.
 
