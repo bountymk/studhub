@@ -42,7 +42,9 @@ def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: 
         warnings = []
         if empty_pages:
             warnings.append("Страницы без извлечённого текста: " + ", ".join(map(str, empty_pages)))
-        return ParsedText(normalize_text("\n\n".join(parts), max_chars), len(parts), warnings)
+        return ParsedText(
+            normalize_text("\n\n".join(parts), max_chars), len(parts), warnings, tuple(parts)
+        )
     except MLServiceError:
         raise
     except Exception as exc:

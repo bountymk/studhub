@@ -1,0 +1,296 @@
+{
+  "$defs": {
+    "ChoiceCorrections": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "single",
+            "multiple"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "missed_option_ids": {
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[\\w-]+$",
+            "type": "string"
+          },
+          "title": "Missed Option Ids",
+          "type": "array"
+        },
+        "incorrect_option_ids": {
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[\\w-]+$",
+            "type": "string"
+          },
+          "title": "Incorrect Option Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "missed_option_ids",
+        "incorrect_option_ids"
+      ],
+      "title": "ChoiceCorrections",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "section": {
+          "$ref": "#/$defs/SectionReference"
+        },
+        "quote": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "section",
+        "quote"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "MatchPair": {
+      "additionalProperties": false,
+      "properties": {
+        "term_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Term Id",
+          "type": "string"
+        },
+        "definition_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Definition Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term_id",
+        "definition_id"
+      ],
+      "title": "MatchPair",
+      "type": "object"
+    },
+    "MatchingCorrections": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "matching",
+          "title": "Type",
+          "type": "string"
+        },
+        "missed_pairs": {
+          "items": {
+            "$ref": "#/$defs/MatchPair"
+          },
+          "title": "Missed Pairs",
+          "type": "array"
+        },
+        "incorrect_pairs": {
+          "items": {
+            "$ref": "#/$defs/MatchPair"
+          },
+          "title": "Incorrect Pairs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "missed_pairs",
+        "incorrect_pairs"
+      ],
+      "title": "MatchingCorrections",
+      "type": "object"
+    },
+    "QuestionReview": {
+      "additionalProperties": false,
+      "properties": {
+        "question_id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Question Id",
+          "type": "string"
+        },
+        "fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fraction",
+          "type": "number"
+        },
+        "points": {
+          "minimum": 0,
+          "title": "Points",
+          "type": "number"
+        },
+        "max_points": {
+          "minimum": 1,
+          "title": "Max Points",
+          "type": "integer"
+        },
+        "explanation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "corrections": {
+          "discriminator": {
+            "mapping": {
+              "matching": "#/$defs/MatchingCorrections",
+              "multiple": "#/$defs/ChoiceCorrections",
+              "single": "#/$defs/ChoiceCorrections"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ChoiceCorrections"
+            },
+            {
+              "$ref": "#/$defs/MatchingCorrections"
+            }
+          ],
+          "title": "Corrections"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Citation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "question_id",
+        "fraction",
+        "points",
+        "max_points",
+        "explanation",
+        "corrections",
+        "source"
+      ],
+      "title": "QuestionReview",
+      "type": "object"
+    },
+    "SectionReference": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "url"
+      ],
+      "title": "SectionReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "test_id": {
+      "format": "uuid",
+      "title": "Test Id",
+      "type": "string"
+    },
+    "fraction": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Fraction",
+      "type": "number"
+    },
+    "points": {
+      "minimum": 0,
+      "title": "Points",
+      "type": "number"
+    },
+    "max_points": {
+      "minimum": 1,
+      "title": "Max Points",
+      "type": "integer"
+    },
+    "review": {
+      "items": {
+        "$ref": "#/$defs/QuestionReview"
+      },
+      "title": "Review",
+      "type": "array"
+    },
+    "recommendations": {
+      "items": {
+        "$ref": "#/$defs/SectionReference"
+      },
+      "title": "Recommendations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "test_id",
+    "fraction",
+    "points",
+    "max_points",
+    "review",
+    "recommendations"
+  ],
+  "title": "ReviewResult",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:studyhub:test-review:1.0"
+}

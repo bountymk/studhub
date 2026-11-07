@@ -9,6 +9,7 @@ class ParsedText:
     text: str
     page_count: int | None = None
     warnings: list[str] = field(default_factory=list)
+    pages: tuple[str, ...] | None = None
 
 
 def normalize_text(text: str, max_chars: int) -> str:

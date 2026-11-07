@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 from app.schemas.documents import DocumentAnalysis
+from app.schemas.test_generation import TestDocumentV2
+from app.schemas.test_review import ReviewResult
 from app.schemas.tests import TestDocument
 
 SCHEMA_DIRECTORY = Path(__file__).resolve().parents[2] / "schemas"
@@ -12,11 +14,16 @@ SCHEMA_DIRECTORY = Path(__file__).resolve().parents[2] / "schemas"
 
 def contracts() -> dict[str, dict]:
     result = {}
-    for name, model in (("test", TestDocument), ("document-analysis", DocumentAnalysis)):
+    for name, version, model in (
+        ("test", 1, TestDocument),
+        ("test", 2, TestDocumentV2),
+        ("document-analysis", 1, DocumentAnalysis),
+        ("test-review", 1, ReviewResult),
+    ):
         schema = model.model_json_schema()
         schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-        schema["$id"] = f"urn:studyhub:{name}:1.0"
-        result[f"{name}.v1.schema.json"] = schema
+        schema["$id"] = f"urn:studyhub:{name}:{version}.0"
+        result[f"{name}.v{version}.schema.json"] = schema
     return result
 
 

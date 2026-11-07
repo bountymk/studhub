@@ -1,4 +1,5 @@
 import json
+from time import monotonic
 
 import httpx
 import pytest
@@ -120,3 +121,65 @@ def test_network_errors(settings, timeout):
         assert "private" not in str(caught.value)
     finally:
         provider.close()
+
+
+@pytest.mark.parametrize("failure", ["rate_limit", "network"])
+def test_generation_retries_transient_failure_with_backoff(settings, monkeypatch, failure):
+    seen = []
+    sleeps = []
+    monkeypatch.setattr("app.providers.deepseek.sleep", sleeps.append)
+
+    def handler(request):
+        seen.append(request)
+        if len(seen) == 1:
+            if failure == "rate_limit":
+                return httpx.Response(429, headers={"retry-after": "0.25"})
+            raise httpx.ConnectError("temporary connection failure", request=request)
+        return httpx.Response(200, json=completion('{"questions":[]}'))
+
+    provider = make_provider(settings, handler)
+    try:
+        result = provider.generate_questions(
+            {"section-1": "Lecture source."},
+            counts={"single": 5},
+            difficulty="medium",
+            deadline=monotonic() + 5,
+        )
+    finally:
+        provider.close()
+
+    assert result == {"questions": []}
+    assert len(seen) == 2
+    assert sleeps == [0.25 if failure == "rate_limit" else 0.5]
+    assert seen[0].headers["Authorization"] == "Bearer offline-placeholder"
+    body = json.loads(seen[0].content)
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["thinking"] == {"type": "disabled"}
+    assert json.loads(body["messages"][1]["content"])["sections"] == {
+        "section-1": "Lecture source."
+    }
+
+
+@pytest.mark.parametrize(
+    "status,code", [(402, "provider_insufficient_balance"), (429, "provider_rate_limited")]
+)
+def test_generation_does_not_retry_permanent_or_out_of_budget_errors(settings, status, code):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(status, headers={"retry-after": "30"})
+
+    provider = make_provider(settings, handler)
+    try:
+        with pytest.raises(ProviderError) as exc:
+            provider.generate_questions(
+                {"section-1": "Lecture source."},
+                counts={"single": 5},
+                difficulty="easy",
+                deadline=monotonic() + 3,
+            )
+    finally:
+        provider.close()
+    assert exc.value.code == code
+    assert len(seen) == 1

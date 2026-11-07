@@ -14,4 +14,10 @@ def test_openapi_contains_health():
     with TestClient(app) as client:
         response = client.get("/openapi.json")
     assert response.status_code == 200
-    assert set(response.json()["paths"]) == {"/health", "/v1/documents/analyze"}
+    assert set(response.json()["paths"]) == {
+        "/health",
+        "/v1/documents/analyze",
+        "/v1/tests/jobs",
+        "/v1/tests/jobs/{job_id}",
+        "/v1/tests/review",
+    }

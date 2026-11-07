@@ -15,7 +15,9 @@ ML-сервис StudyHub для извлечения текста учебног
 - Python-функция, HTTP API, CLI, опциональное атомарное сохранение JSON.
 - Обработка пустых/повреждённых файлов, сканов, лимитов и ошибок модели.
 - Unit-тесты без сети, шесть искусственных тестовых документов, команда live-оценки.
-- FastAPI /health и /docs, Docker, CI, заготовка Celery + Redis.
+- Фоновая генерация тестов с single, multiple и matching через Celery + Redis.
+- Проверка попыток, частичные баллы, цитаты и рекомендации к повторению.
+- FastAPI /health и /docs, Docker и CI.
 
 Согласование контракта с Backend и метрик с ML-лидом подтверждено пользователем
 30 октября 2026 года. Проверка качества реального DeepSeek ожидает ключа API.
@@ -28,7 +30,7 @@ ML-сервис StudyHub для извлечения текста учебног
 
 ~~~powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pip install -e ".[ml,dev]"
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ~~~
 
@@ -65,9 +67,12 @@ curl.exe -X POST http://localhost:8001/v1/documents/analyze -F "file=@data/lectu
 Python-интерфейс, коды ошибок, лимиты и сохранение:
 [docs/document-analysis.md](docs/document-analysis.md).
 
-## Схема теста
+## Генерация и разбор тестов
 
-- [JSON-схема](schemas/test.v1.schema.json)
+- [Контракт генерации через job_id и разбора](docs/test-generation.md)
+- [JSON-схема теста 2.0](schemas/test.v2.schema.json)
+- [JSON-схема результата разбора](schemas/test-review.v1.schema.json)
+- [JSON-схема теста 1.0](schemas/test.v1.schema.json)
 - [Пример](schemas/examples/test.v1.json)
 - [Спецификация и вопросы к Backend](docs/test-format.md)
 
@@ -79,8 +84,9 @@ Python-интерфейс, коды ошибок, лимиты и сохране
 ~~~
 
 Для обновления схем после изменения моделей запустите эту команду без --check.
-Генерация самих вопросов моделью остаётся следующей задачей: сейчас реализован
-контракт их представления и валидации.
+API генерации принимает PDF/DOCX/TXT на POST /v1/tests/jobs и возвращает job_id.
+Статус доступен на GET /v1/tests/jobs/{job_id}, разбор — на POST /v1/tests/review.
+Генерации нужны Redis, воркер Celery и ключ DeepSeek.
 
 ## Проверки
 
@@ -112,18 +118,10 @@ Python-интерфейс, коды ошибок, лимиты и сохране
 docker compose up --build -d
 ~~~
 
-Compose читает DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL и DEEPSEEK_MODEL из .env.
-После изменения этих настроек пересоздайте контейнер API. Остальные настройки
-можно передать переменными окружения контейнера.
-
-Необязательная инфраструктура будущих фоновых заданий:
-
-~~~powershell
-docker compose --profile worker up --build -d
-~~~
-
-Worker подключается к Redis, пользовательские Celery-задачи пока не реализованы.
-Сейчас анализ вызывается через Python-функцию или ожидающий HTTP-метод.
+Compose поднимает API, Redis и воркер Celery. API и воркер читают
+DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, DEEPSEEK_TIMEOUT_SECONDS
+и DEEPSEEK_MAX_RETRIES из .env. После изменения настроек пересоздайте оба
+контейнера. Анализ документа доступен также через Python-функцию и CLI.
 Образ использует Python 3.12 и непривилегированного пользователя.
 API опубликован на localhost:8001; Redis доступен только внутри Docker-сети.
 
@@ -131,12 +129,13 @@ API опубликован на localhost:8001; Redis доступен толь�
 
 ~~~text
 app/
-  api/                    # health и загрузка документа
+  api/                    # health, анализ, генерация и разбор
   core/                   # настройки, ошибки, инфраструктура очереди
   parsers/                # PDF / DOCX / TXT -> нормализованный текст
   providers/deepseek.py    # JSON-ответы DeepSeek через OpenAI SDK
   schemas/                # модели контрактов и экспорт JSON Schema
-  services/               # обработка, выжимка, опциональное сохранение
+  services/               # обработка, выжимка, генерация и проверка ответов
+  tasks/                  # фоновая генерация тестов
   cli.py                  # анализ одного файла
   evaluate.py             # проверка выборки: parse / live
 schemas/                  # зафиксированные схемы и искусственные примеры
