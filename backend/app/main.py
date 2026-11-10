@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import auth, spaces, subjects, subscriptions
+from app.api import auth, materials, spaces, subjects, subscriptions
 from app.core import database
 from app.core.config import settings
 
@@ -19,6 +19,7 @@ app.include_router(subjects.router)
 # subscriptions подключён раньше spaces: иначе /spaces/subscribed совпадёт с /spaces/{space_id}
 app.include_router(subscriptions.router)
 app.include_router(spaces.router)
+app.include_router(materials.router)
 
 
 @app.get("/health")

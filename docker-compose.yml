@@ -28,6 +28,8 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:?задайте SUPABASE_URL в .env}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    volumes:
+      - material-files:/app/uploads
     ports:
       - '8000:8000'
     depends_on:
@@ -48,3 +50,4 @@ services:
 
 volumes:
   db-data:
+  material-files:
