@@ -174,7 +174,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 
 1. Откройте http://127.0.0.1:8000/docs. Получите токен командой `.\.venv\Scripts\python.exe scripts\get_token.py` в другом терминале из `backend/`. Для скрипта заполните `SUPABASE_PUBLISHABLE_KEY`, `TEST_EMAIL`, `TEST_PASSWORD` в `.env`. Можно использовать `access_token` текущей сессии Supabase. Нажмите **Authorize** и вставьте сам токен.
 2. Выполните `GET /spaces` и скопируйте `id` своего пространства. Для нового пространства получите `subject_id` через `GET /subjects`, затем вызовите `POST /spaces` с `{"subject_id": "<id предмета>", "title": "Лекции"}`.
-3. В разделе `materials` откройте `POST /spaces/{space_id}/materials`, нажмите **Try it out**, укажите `space_id` и выберите PDF, DOCX или TXT в поле `file`. Поле `title` можно оставить пустым, тогда названием станет имя файла без расширения.
+3. В разделе `materials` откройте `POST /spaces/{space_id}/materials`, нажмите **Try it out**, укажите `space_id` и выберите PDF, DOCX или TXT в поле `file`. Чтобы названием стало имя файла без расширения, не передавайте `title` (отключите **Send empty value**, если эта опция показана). Явно переданное пустое название возвращает `422`.
 4. Нажмите **Execute**. Ожидается `201 Created` и JSON с `id`, `space_id`, `subject_id`, `user_id`, `title`, `file_url`, `file_type`, `created_at`. Автор определяется по токену, предмет берётся из пространства.
 5. Вызовите `GET /materials/{material_id}/file` с полученным `id`. Ожидаются `200` и исходное содержимое файла. Значение `file_url` является путём относительно адреса API. Для скачивания также нужен Bearer-токен.
 
@@ -183,7 +183,7 @@ PostgreSQL, таблицы созданы вручную (DBeaver). Модели
 ```powershell
 $token = .\.venv\Scripts\python.exe scripts\get_token.py
 $spaceId = "UUID своего пространства"
-curl.exe -X POST "http://127.0.0.1:8000/spaces/$spaceId/materials" `
+curl.exe --noproxy "*" -X POST "http://127.0.0.1:8000/spaces/$spaceId/materials" `
   -H "Authorization: Bearer $token" `
   -F "file=@C:\Materials\lecture.pdf" `
   -F "title=Лекция 1"
@@ -198,7 +198,7 @@ curl.exe -X POST "http://127.0.0.1:8000/spaces/$spaceId/materials" `
 | Пустой файл | `400` |
 | Файл больше 20 МиБ при настройках по умолчанию | `413` |
 | Файл с расширением `.exe`, `.zip` или другим неподдерживаемым | `415` |
-| Отсутствует `file`, неверный UUID или название из пробелов / длиннее 200 символов | `422` |
+| Отсутствует `file`, неверный UUID или явно переданное пустое название / название из пробелов / длиннее 200 символов | `422` |
 
 Файлы сохраняются в `backend/uploads/` под UUID, в таблицу `material` записываются метаданные. Проверка формата выполняется по расширению без учёта регистра. В Docker файлы хранятся в отдельном томе `material-files`, который сохраняется при пересборке контейнера. При ошибке записи в хранилище или БД запрос возвращает `503`, а созданный в ходе запроса файл удаляется.
 

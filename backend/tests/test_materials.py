@@ -1,5 +1,6 @@
 import io
 import uuid
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -71,6 +72,7 @@ def test_upload_persists_metadata_and_file(
     resp = _upload(db_client, space, owner, filename, content, data={"title": "  Первая лекция  "})
     assert resp.status_code == 201
     data = resp.json()
+    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at"}
     assert data["space_id"] == str(space.id)
     assert data["subject_id"] == str(space.subject_id)
     assert data["user_id"] == str(owner)
@@ -78,7 +80,13 @@ def test_upload_persists_metadata_and_file(
     assert data["file_type"] == file_type
     assert data["created_at"]
     material = db_session.get(Material, uuid.UUID(data["id"]))
-    assert material.file_url == data["file_url"]
+    assert material is not None
+    assert material.space_id == space.id
+    assert material.subject_id == space.subject_id
+    assert material.user_id == owner
+    assert material.title == "Первая лекция"
+    assert material.file_type == file_type
+    assert material.file_url == data["file_url"] == f"/materials/{material.id}/file"
     assert (upload_dir / f"{data['id']}.{file_type}").read_bytes() == content
     download = db_client.get(data["file_url"], headers=auth_header(make_token(owner)))
     assert download.status_code == 200
@@ -97,12 +105,36 @@ def test_upload_requires_auth(client):
     assert resp.status_code == 401
 
 
+def test_upload_form_is_documented(client):
+    schema = client.get("/openapi.json").json()
+    upload = schema["paths"]["/spaces/{space_id}/materials"]["post"]
+    body_ref = upload["requestBody"]["content"]["multipart/form-data"]["schema"]["$ref"]
+    body = schema["components"]["schemas"][body_ref.rsplit("/", 1)[-1]]
+    assert body["required"] == ["file"]
+    assert body["properties"]["file"]["format"] == "binary"
+    assert "title" in body["properties"]
+    assert upload["responses"]["201"]["content"]["application/json"]["schema"]["$ref"].endswith("/MaterialRead")
+    assert upload["security"] == [{"HTTPBearer": []}]
+    assert schema["paths"]["/materials/{material_id}/file"]["get"]["security"] == [{"HTTPBearer": []}]
+
+
 @pytest.mark.parametrize("is_public", [False, True])
 def test_upload_to_foreign_space_is_forbidden(db_client, db_session, space, upload_dir, is_public):
     space.is_public = is_public
     db_session.flush()
     resp = _upload(db_client, space, uuid.uuid4())
     assert resp.status_code == 404
+    assert db_session.scalar(select(Material).where(Material.space_id == space.id)) is None
+    assert not upload_dir.exists()
+
+
+def test_subscriber_cannot_upload_to_public_space(db_client, db_session, space, upload_dir):
+    space.is_public = True
+    db_session.flush()
+    reader = uuid.uuid4()
+    response = db_client.post(f"/spaces/{space.id}/subscription", headers=auth_header(make_token(reader)))
+    assert response.status_code == 201
+    assert _upload(db_client, space, reader).status_code == 404
     assert db_session.scalar(select(Material).where(Material.space_id == space.id)) is None
     assert not upload_dir.exists()
 
@@ -117,11 +149,25 @@ def test_unknown_space_is_not_found(db_client, owner, upload_dir):
     assert not upload_dir.exists()
 
 
-def test_client_cannot_override_owner_or_subject(db_client, space, owner):
-    resp = _upload(db_client, space, owner, data={"user_id": str(uuid.uuid4()), "subject_id": str(uuid.uuid4())})
+def test_client_cannot_override_owner_subject_or_path(db_client, space, owner, upload_dir, tmp_path):
+    outside = tmp_path / "outside.txt"
+    resp = _upload(
+        db_client, space, owner,
+        data={
+            "user_id": str(uuid.uuid4()),
+            "subject_id": str(uuid.uuid4()),
+            "file_url": str(outside),
+            "file_type": "exe",
+            "UPLOAD_DIR": str(tmp_path),
+        },
+    )
     assert resp.status_code == 201
     assert resp.json()["user_id"] == str(owner)
     assert resp.json()["subject_id"] == str(space.subject_id)
+    assert resp.json()["file_type"] == "txt"
+    assert resp.json()["file_url"] == f"/materials/{resp.json()['id']}/file"
+    assert (upload_dir / f"{resp.json()['id']}.txt").read_bytes() == b"Lecture notes"
+    assert not outside.exists()
 
 
 @pytest.mark.parametrize("filename", ["lecture.exe", "lecture", "lecture.pdf.exe"])
@@ -131,7 +177,7 @@ def test_unsupported_extension(db_client, space, owner, upload_dir, filename):
     assert not upload_dir.exists()
 
 
-@pytest.mark.parametrize("title", ["   ", "x" * 201])
+@pytest.mark.parametrize("title", ["", "   ", "x" * 201])
 def test_invalid_title(db_client, space, owner, upload_dir, title):
     assert _upload(db_client, space, owner, data={"title": title}).status_code == 422
     assert not upload_dir.exists()
@@ -175,14 +221,51 @@ def test_exact_size_limit_is_allowed(db_client, space, owner, monkeypatch):
     assert resp.status_code == 201
 
 
-def test_database_failure_removes_saved_file(db_client, db_session, space, owner, upload_dir, monkeypatch):
-    def fail_commit():
+@pytest.mark.parametrize("operation", ["flush", "commit"])
+def test_database_failure_removes_saved_file(db_client, db_session, space, owner, upload_dir, monkeypatch, operation):
+    def fail_save():
         raise SQLAlchemyError("Simulated database failure")
 
-    monkeypatch.setattr(db_session, "commit", fail_commit)
     space_id = space.id
-    resp = _upload(db_client, space, owner)
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, operation, fail_save)
+        resp = _upload(db_client, space, owner)
     assert resp.status_code == 503
+    assert resp.json() == {"detail": "Не удалось сохранить материал"}
+    assert not upload_dir.exists() or list(upload_dir.iterdir()) == []
+    assert db_session.scalar(select(Material).where(Material.space_id == space_id)) is None
+
+
+def test_write_failure_removes_partial_file(db_client, db_session, space, owner, upload_dir, monkeypatch):
+    original_open = Path.open
+    written = []
+
+    class FailingFile:
+        def __init__(self, file):
+            self.file = file
+
+        def __enter__(self):
+            return self
+
+        def write(self, content):
+            written.append(self.file.write(content[:3]))
+            raise OSError(f"Simulated storage failure at {upload_dir}")
+
+        def __exit__(self, *args):
+            self.file.close()
+
+    def fail_write(path, mode="r", *args, **kwargs):
+        file = original_open(path, mode, *args, **kwargs)
+        if path.parent == upload_dir and mode == "xb":
+            return FailingFile(file)
+        return file
+
+    space_id = space.id
+    monkeypatch.setattr(Path, "open", fail_write)
+    resp = _upload(db_client, space, owner)
+    assert written == [3]
+    assert resp.status_code == 503
+    assert resp.json() == {"detail": "Не удалось сохранить материал"}
     assert list(upload_dir.iterdir()) == []
     assert db_session.scalar(select(Material).where(Material.space_id == space_id)) is None
 
@@ -199,6 +282,7 @@ def test_download_checks_current_space_visibility(db_client, db_session, space, 
     data = _upload(db_client, space, owner).json()
     reader = auth_header(make_token(uuid.uuid4()))
     assert db_client.get(data["file_url"]).status_code == 401
+    assert db_client.get(data["file_url"], headers=auth_header("invalid-token")).status_code == 401
     assert db_client.get(data["file_url"], headers=reader).status_code == 404
     space.is_public = True
     db_session.flush()

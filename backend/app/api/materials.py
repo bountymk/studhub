@@ -2,7 +2,7 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -25,6 +25,16 @@ FILE_TYPES = {
 CHUNK_SIZE = 1024 * 1024
 
 
+async def _get_upload_title(
+    request: Request,
+    title: str | None = Form(default=None, max_length=200, description="По умолчанию имя файла без расширения"),
+):
+    # FastAPI заменяет пустое поле формы на None; отличаем его от отсутствующего поля.
+    if title is None and "title" in await request.form():
+        raise HTTPException(status_code=422, detail="Название должно содержать от 1 до 200 символов")
+    return title
+
+
 @router.post(
     "/spaces/{space_id}/materials",
     response_model=MaterialRead,
@@ -40,9 +50,9 @@ CHUNK_SIZE = 1024 * 1024
 )
 def upload_material(
     space_id: uuid.UUID,
-    file: UploadFile = File(..., description="Файл PDF, DOCX или TXT"),
-    title: str | None = Form(default=None, max_length=200, description="По умолчанию имя файла без расширения"),
+    file: UploadFile = File(..., description="Файл PDF, DOCX или TXT", json_schema_extra={"format": "binary"}),
     user: CurrentUser = Depends(get_current_user),
+    title: str | None = Depends(_get_upload_title),
     db: Session = Depends(get_db),
 ):
     space = _get_own_space(space_id, user, db)
