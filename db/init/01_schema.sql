@@ -252,6 +252,25 @@ ALTER TABLE ONLY public.test
 
 
 --
+-- Связи пространств с существующими материалами. Оригинал остаётся у автора.
+CREATE TABLE public.space_material (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    space_id uuid NOT NULL,
+    material_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT space_material_space_id_material_id_key
+        UNIQUE (space_id, material_id),
+
+    CONSTRAINT space_material_space_id_fkey
+        FOREIGN KEY (space_id)
+        REFERENCES public.space(id) ON DELETE CASCADE,
+
+    CONSTRAINT space_material_material_id_fkey
+        FOREIGN KEY (material_id)
+        REFERENCES public.material(id) ON DELETE CASCADE
+);
+
 -- PostgreSQL database dump complete
 --
 

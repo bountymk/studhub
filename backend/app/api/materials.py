@@ -4,15 +4,17 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import CurrentUser, get_current_user
-from app.models import Material, Space
+from app.models import Material, Space, SpaceMaterial
+from app.models.space_material import SPACE_MATERIAL_UNIQUE
 from app.schemas.material import MaterialRead
+from app.schemas.space_material import SpaceMaterialRead
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["materials"])
@@ -110,6 +112,54 @@ def upload_material(
             logger.exception("Не удалось сохранить материал")
             raise HTTPException(status_code=503, detail="Не удалось сохранить материал") from exc
         raise
+    return result
+
+
+@router.post(
+    "/spaces/{space_id}/materials/{material_id}",
+    response_model=SpaceMaterialRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Добавить существующий материал в своё пространство",
+    responses={
+        404: {"description": "Своё пространство или доступный материал не найден"},
+        409: {"description": "Материал уже есть в пространстве"},
+        503: {"description": "Ошибка сохранения связи в БД"},
+    },
+)
+def add_existing_material(
+    space_id: uuid.UUID,
+    material_id: uuid.UUID,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        _get_own_space(space_id, user, db)
+        material = db.get(Material, material_id)
+        if material is None:
+            raise HTTPException(status_code=404, detail="Материал не найден")
+        source_space = db.get(Space, material.space_id)
+        # Доступ совпадает с правилами скачивания: своё исходное пространство либо публичное.
+        if source_space is None or (source_space.user_id != user.id and not source_space.is_public):
+            raise HTTPException(status_code=404, detail="Материал не найден")
+        if material.space_id == space_id:
+            raise HTTPException(status_code=409, detail="Материал уже есть в пространстве")
+
+        link = SpaceMaterial(space_id=space_id, material_id=material_id)
+        db.add(link)
+        # UNIQUE в БД защищает и от повторных, и от одновременных запросов.
+        db.flush()
+        result = SpaceMaterialRead.model_validate(link)
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if (
+            isinstance(exc, IntegrityError)
+            and getattr(exc.orig, "pgcode", None) == "23505"
+            and getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == SPACE_MATERIAL_UNIQUE
+        ):
+            raise HTTPException(status_code=409, detail="Материал уже есть в пространстве") from exc
+        logger.error("Не удалось добавить материал в пространство: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось добавить материал в пространство") from exc
     return result
 
 
