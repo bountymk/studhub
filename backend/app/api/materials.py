@@ -1,9 +1,11 @@
+import hashlib
 import logging
 import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,27 @@ async def _get_upload_title(
     return title
 
 
+def find_duplicate_material(file_hash: str, db: Session) -> Material | None:
+    """Ищет совпадение SHA-256 среди локальных файлов всего каталога."""
+    candidates = db.scalars(
+        select(Material)
+        .where(Material.file_url.is_not(None), Material.file_type.in_(FILE_TYPES))
+        .order_by(Material.created_at, Material.id)
+    )
+    for candidate in candidates:
+        if candidate.file_url != f"/materials/{candidate.id}/file":
+            continue
+        file_path = settings.upload_dir_path / f"{candidate.id}.{candidate.file_type}"
+        try:
+            with file_path.open("rb") as existing_file:
+                existing_hash = hashlib.file_digest(existing_file, "sha256").hexdigest()
+        except FileNotFoundError:
+            continue
+        if existing_hash == file_hash:
+            return candidate
+    return None
+
+
 @router.post(
     "/spaces/{space_id}/materials",
     response_model=MaterialRead,
@@ -45,6 +68,7 @@ async def _get_upload_title(
     responses={
         400: {"description": "Пустой файл"},
         404: {"description": "Пространство не найдено или принадлежит другому пользователю"},
+        409: {"description": "Файл с таким содержимым уже есть в каталоге"},
         413: {"description": "Превышен допустимый размер файла"},
         415: {"description": "Расширение файла не поддерживается"},
         503: {"description": "Ошибка сохранения файла или записи в БД"},
@@ -83,6 +107,7 @@ def upload_material(
         settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
         file_path = settings.upload_dir_path / f"{material.id}.{file_type}"
         size = 0
+        file_hash = hashlib.sha256()
         # UUID в имени исключает перезапись файлов с одинаковыми исходными именами.
         with file_path.open("xb") as destination:
             file_created = True
@@ -94,8 +119,16 @@ def upload_material(
                         detail=f"Размер файла превышает {settings.MAX_UPLOAD_SIZE_MB} МиБ",
                     )
                 destination.write(chunk)
+                file_hash.update(chunk)
             if size == 0:
                 raise HTTPException(status_code=400, detail="Файл не должен быть пустым")
+
+        # Одинаковые файлы блокируются общим ключом во всех пространствах.
+        # PostgreSQL освободит блокировку при commit/rollback.
+        lock_key = int.from_bytes(file_hash.digest()[:8], "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+        if find_duplicate_material(file_hash.hexdigest(), db) is not None:
+            raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
 
         material.file_url = f"/materials/{material.id}/file"
         # Готовим ответ до commit, чтобы после успешного сохранения не делать новый запрос к БД.

@@ -1,12 +1,16 @@
 import io
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from zipfile import ZipFile
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api import materials as materials_api
+from app.core import database
 from app.core.config import settings
 from app.models import Material, Space, Subject
 from tests.conftest import auth_header, make_token
@@ -197,6 +201,159 @@ def test_original_paths_and_duplicate_names_are_safe(db_client, space, owner, up
     assert first["id"] != second["id"]
     assert (upload_dir / f"{first['id']}.txt").read_bytes() == b"First"
     assert (upload_dir / f"{second['id']}.txt").read_bytes() == b"Second"
+
+
+@pytest.mark.parametrize("filename", ["lecture.txt", "renamed.txt", "copy.PDF"])
+def test_duplicate_content_is_rejected(db_client, db_session, space, owner, upload_dir, filename):
+    original = _upload(db_client, space, owner, data={"title": "Original"}).json()
+    response = _upload(db_client, space, owner, filename, data={"title": "Copy"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Файл с таким содержимым уже есть в каталоге"}
+    materials = db_session.scalars(select(Material).where(Material.space_id == space.id)).all()
+    assert len(materials) == 1
+    assert str(materials[0].id) == original["id"]
+    assert materials[0].title == "Original"
+    assert [path.name for path in upload_dir.iterdir()] == [f"{original['id']}.txt"]
+    download = db_client.get(original["file_url"], headers=auth_header(make_token(owner)))
+    assert download.status_code == 200
+    assert download.content == b"Lecture notes"
+
+
+@pytest.mark.parametrize("same_owner", [True, False], ids=["own", "foreign"])
+@pytest.mark.parametrize("same_subject", [True, False], ids=["same-subject", "other-subject"])
+@pytest.mark.parametrize("is_public", [True, False], ids=["public", "private"])
+def test_duplicate_is_found_across_entire_catalog(
+    db_client, db_session, space, owner, upload_dir, same_owner, same_subject, is_public
+):
+    space.is_public = is_public
+    db_session.flush()
+    original = _upload(db_client, space, owner, data={"title": "Original material"}).json()
+    subject_id = space.subject_id
+    if not same_subject:
+        subject = Subject(name=f"test-other-subject-{uuid.uuid4()}")
+        db_session.add(subject)
+        db_session.flush()
+        subject_id = subject.id
+    other_owner = owner if same_owner else uuid.uuid4()
+    other_space = Space(user_id=other_owner, subject_id=subject_id, title="Other space")
+    db_session.add(other_space)
+    db_session.flush()
+    other_space_id = other_space.id
+    db_session.commit()
+
+    response = _upload(db_client, other_space, other_owner, "renamed.txt")
+    assert response.status_code == 409
+    # Одинаковый ответ для публичных и приватных материалов любого автора.
+    assert response.json() == {"detail": "Файл с таким содержимым уже есть в каталоге"}
+    assert db_session.scalar(select(Material).where(Material.space_id == other_space_id)) is None
+    assert [path.name for path in upload_dir.iterdir()] == [f"{original['id']}.txt"]
+    assert db_session.get(Material, uuid.UUID(original["id"])).title == "Original material"
+
+
+def test_same_name_and_size_with_different_content_is_allowed(db_client, space, owner):
+    first = _upload(db_client, space, owner, content=b"First")
+    second = _upload(db_client, space, owner, content=b"Other")
+    assert first.status_code == second.status_code == 201
+    assert first.json()["id"] != second.json()["id"]
+
+
+def test_duplicate_check_reads_content_after_first_chunk(db_client, space, owner):
+    prefix = b"x" * (1024 * 1024)
+    assert _upload(db_client, space, owner, content=prefix + b"A").status_code == 201
+    assert _upload(db_client, space, owner, content=prefix + b"B").status_code == 201
+    assert _upload(db_client, space, owner, content=prefix + b"A").status_code == 409
+
+
+def test_previously_uploaded_material_is_detected(db_client, db_session, space, owner, upload_dir):
+    material_id = uuid.uuid4()
+    material = Material(
+        id=material_id,
+        space_id=space.id,
+        subject_id=space.subject_id,
+        user_id=owner,
+        title="Previously uploaded material",
+        file_url=f"/materials/{material_id}/file",
+        file_type="txt",
+    )
+    db_session.add(material)
+    db_session.flush()
+    upload_dir.mkdir()
+    (upload_dir / f"{material_id}.txt").write_bytes(b"Lecture notes")
+    assert _upload(db_client, space, owner).status_code == 409
+
+
+@pytest.mark.parametrize("file_url", [None, "https://example.com/old.txt", "local"])
+def test_unavailable_old_files_allow_upload(db_client, db_session, space, owner, file_url):
+    material_id = uuid.uuid4()
+    if file_url == "local":
+        file_url = f"/materials/{material_id}/file"
+    material = Material(
+        id=material_id,
+        space_id=space.id,
+        subject_id=space.subject_id,
+        user_id=owner,
+        title="Unavailable file",
+        file_url=file_url,
+        file_type="txt",
+    )
+    db_session.add(material)
+    db_session.flush()
+    assert _upload(db_client, space, owner).status_code == 201
+
+
+def test_hash_read_failure_leaves_original_file(db_client, db_session, space, owner, upload_dir, monkeypatch):
+    original = _upload(db_client, space, owner).json()
+
+    def fail_digest(_file, _algorithm):
+        raise PermissionError("Simulated file read failure")
+
+    monkeypatch.setattr(materials_api.hashlib, "file_digest", fail_digest)
+    response = _upload(db_client, space, owner)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Не удалось сохранить материал"}
+    assert [path.name for path in upload_dir.iterdir()] == [f"{original['id']}.txt"]
+    assert len(db_session.scalars(select(Material).where(Material.space_id == space.id)).all()) == 1
+
+
+def test_concurrent_uploads_in_different_spaces_create_one_material(client, upload_dir):
+    if database.engine is None:
+        pytest.skip("DATABASE_URL не задан")
+    subject_id = uuid.uuid4()
+    space_ids = [uuid.uuid4(), uuid.uuid4()]
+    owner_ids = [uuid.uuid4(), uuid.uuid4()]
+    content = f"Global duplicate {uuid.uuid4()}".encode() * 32768
+    barrier = Barrier(2)
+
+    def upload(index):
+        barrier.wait(timeout=10)
+        return client.post(
+            f"/spaces/{space_ids[index]}/materials",
+            headers=auth_header(make_token(owner_ids[index])),
+            files={"file": ("lecture.txt", content)},
+        )
+
+    # Отдельным соединениям нужны видимые строки. Удаляем тестовые данные в finally.
+    try:
+        with database.SessionLocal.begin() as db:
+            db.add(Subject(id=subject_id, name=f"test-global-duplicates-{subject_id}"))
+            db.flush()
+            for space_id, owner_id in zip(space_ids, owner_ids):
+                db.add(Space(id=space_id, user_id=owner_id, subject_id=subject_id, title="Concurrent uploads"))
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            responses = list(executor.map(upload, range(2)))
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        created = next(response.json() for response in responses if response.status_code == 201)
+        duplicate = next(response.json() for response in responses if response.status_code == 409)
+        assert duplicate == {"detail": "Файл с таким содержимым уже есть в каталоге"}
+        with database.SessionLocal() as db:
+            materials = db.scalars(select(Material).where(Material.space_id.in_(space_ids))).all()
+            assert len(materials) == 1
+        assert [path.name for path in upload_dir.iterdir()] == [f"{created['id']}.txt"]
+    finally:
+        with database.SessionLocal.begin() as db:
+            db.execute(delete(Material).where(Material.space_id.in_(space_ids), Material.user_id.in_(owner_ids)))
+            db.execute(delete(Space).where(Space.id.in_(space_ids), Space.user_id.in_(owner_ids)))
+            db.execute(delete(Subject).where(Subject.id == subject_id))
 
 
 @pytest.mark.parametrize(
