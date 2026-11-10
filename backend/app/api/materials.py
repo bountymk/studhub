@@ -3,9 +3,9 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -194,6 +194,37 @@ def add_existing_material(
         logger.error("Не удалось добавить материал в пространство: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось добавить материал в пространство") from exc
     return result
+
+
+@router.get(
+    "/materials",
+    response_model=list[MaterialRead],
+    summary="Получить доступные материалы",
+    responses={404: {"description": "Выбранное пространство не найдено или недоступно"}},
+)
+def list_materials(
+    space_id: uuid.UUID | None = Query(
+        default=None, description="Своё или публичное пространство, включая добавленные материалы"
+    ),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    query = (
+        select(Material)
+        .join(Space, Space.id == Material.space_id)
+        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
+    )
+    if space_id is not None:
+        space = db.get(Space, space_id)
+        if space is None or (space.user_id != user.id and not space.is_public):
+            raise HTTPException(status_code=404, detail="Пространство не найдено")
+        added_to_space = (
+            select(SpaceMaterial.id)
+            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
+            .exists()
+        )
+        query = query.where(or_(Material.space_id == space_id, added_to_space))
+    return db.scalars(query.order_by(Material.created_at, Material.id)).all()
 
 
 @router.get("/materials/{material_id}/file", summary="Скачать файл материала")
