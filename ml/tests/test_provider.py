@@ -155,7 +155,7 @@ def test_generation_retries_transient_failure_with_backoff(settings, monkeypatch
     body = json.loads(seen[0].content)
     assert body["response_format"] == {"type": "json_object"}
     assert body["thinking"] == {"type": "disabled"}
-    assert json.loads(body["messages"][1]["content"])["sections"] == {
+    assert json.loads(body["messages"][1]["content"])["excerpts"] == {
         "section-1": "Lecture source."
     }
 

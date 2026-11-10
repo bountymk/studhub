@@ -21,9 +21,9 @@ class StubQuestions:
     def __init__(self):
         self.received = None
 
-    def generate_questions(self, sections, *, counts, difficulty, deadline):
-        self.received = sections, counts, difficulty
-        section, text = next(iter(sections.items()))
+    def generate_questions(self, excerpts, *, counts, difficulty, deadline):
+        self.received = excerpts, counts, difficulty
+        source_id = next(iter(excerpts))
         questions = []
         for kind, count in counts.items():
             for index in range(count):
@@ -32,7 +32,7 @@ class StubQuestions:
                     "type": kind,
                     "prompt": f"Контрольный вопрос {index}",
                     "explanation": "Пояснение из учебного материала.",
-                    "source": {"section_id": section, "quote": text.strip().splitlines()[0][:160]},
+                    "source_id": source_id,
                 }
                 if kind == "matching":
                     question.update(
@@ -90,12 +90,12 @@ def test_generation_contract_with_control_documents(settings, filename):
         contracts()["test.v2.schema.json"], format_checker=FormatChecker()
     )
     validator.validate(payload)
-    sections, counts, difficulty = provider.received
+    excerpts, counts, difficulty = provider.received
     assert counts == {"single": 2, "multiple": 2, "matching": 1}
     assert len(result.questions) == 5
     assert difficulty == "hard"
     for question in result.questions:
-        assert question.source.quote in sections[question.source.section.id]
+        assert question.source.quote == excerpts["e1"]
         url = str(question.source.section.url)
         if filename.suffix == ".pdf":
             assert question.source.section.page is not None
@@ -108,7 +108,7 @@ def test_generation_contract_with_control_documents(settings, filename):
 @pytest.mark.parametrize(
     "mutation,code",
     [
-        ("unknown_section", "invalid_citation"),
+        ("unknown_excerpt", "invalid_citation"),
         ("invented_quote", "invalid_citation"),
         ("missing_questions", "invalid_question_counts"),
         ("unusable_document", "insufficient_source"),
@@ -122,10 +122,10 @@ def test_reject_invalid_draft(settings, mutation, code):
         def generate_questions(self, *args, **kwargs):
             payload = super().generate_questions(*args, **kwargs)
             first, last = payload["questions"][0], payload["questions"][-1]
-            if mutation == "unknown_section":
-                first["source"]["section_id"] = "imaginary"
+            if mutation == "unknown_excerpt":
+                first["source_id"] = "imaginary"
             elif mutation == "invented_quote":
-                first["source"]["quote"] = "Полностью выдуманная цитата."
+                first["source"] = {"quote": "Полностью выдуманная цитата."}
             elif mutation == "missing_questions":
                 payload["questions"].pop()
             elif mutation == "unusable_document":
@@ -151,3 +151,14 @@ def test_generation_ignores_expired_jobs(settings):
         build_test(settings, provider, deadline=monotonic() - 1)
     assert exc.value.code == "generation_timeout"
     assert provider.received is None
+
+
+def test_citation_excerpts_prefer_paragraph_boundaries(settings):
+    provider = StubQuestions()
+    first = "Текст про Docker. " * 26
+    second = "Отдельный абзац про SQL и транзакции."
+    document = f"{first.rstrip()}\n\n{second}"
+    result = build_test(settings, provider, document.encode())
+    excerpts, _, _ = provider.received
+    assert list(excerpts.values()) == [first.rstrip(), second]
+    assert result.questions[0].source.quote == first.rstrip()
