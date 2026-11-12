@@ -167,6 +167,7 @@ def test_repeated_addition_returns_conflict_and_keeps_one_link(
     # Второй INSERT проверяет настоящий UNIQUE PostgreSQL и обработку IntegrityError.
     second = _add(db_client, space_id, material_id, reader_id)
     assert second.status_code == 409
+    assert second.json() == {"detail": "Материал уже есть в пространстве"}
     assert _link_count(db_session, space_id, material_id) == 1
     assert str(db_session.scalar(select(SpaceMaterial.id).where(
         SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == material_id
@@ -224,8 +225,9 @@ def test_link_does_not_grant_access_after_source_becomes_private(
     assert _link_count(db_session, space_id, material_id) == 1
 
 
+@pytest.mark.parametrize("code_attribute", ["pgcode", "sqlstate"])
 @pytest.mark.parametrize(
-    "pgcode,constraint,expected",
+    "error_code,constraint,expected",
     [
         ("23505", SPACE_MATERIAL_UNIQUE, 409),
         ("23505", "some_other_unique", 503),
@@ -234,11 +236,12 @@ def test_link_does_not_grant_access_after_source_becomes_private(
     ],
 )
 def test_only_link_unique_violation_is_a_conflict(
-    db_client, db_session, target_space, material, reader_id, monkeypatch, pgcode, constraint, expected
+    db_client, db_session, target_space, material, reader_id, monkeypatch,
+    code_attribute, error_code, constraint, expected
 ):
     space_id, material_id = target_space.id, material.id
     error = Exception("Simulated database failure with internal details")
-    error.pgcode = pgcode
+    setattr(error, code_attribute, error_code)
     error.diag = SimpleNamespace(constraint_name=constraint)
 
     def fail_commit():

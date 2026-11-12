@@ -187,7 +187,7 @@ def add_existing_material(
         db.rollback()
         if (
             isinstance(exc, IntegrityError)
-            and getattr(exc.orig, "pgcode", None) == "23505"
+            and (getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)) == "23505"
             and getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == SPACE_MATERIAL_UNIQUE
         ):
             raise HTTPException(status_code=409, detail="Материал уже есть в пространстве") from exc
