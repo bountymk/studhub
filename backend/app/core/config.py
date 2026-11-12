@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/.env, независимо от того, из какой папки запущен сервер
@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     SUPABASE_PUBLISHABLE_KEY: str = ""
     UPLOAD_DIR: Path = Path("uploads")
     MAX_UPLOAD_SIZE_MB: int = Field(default=20, gt=0)
+    MATERIAL_LINK_SECRET: SecretStr = SecretStr("")
     # адреса фронта через запятую
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 

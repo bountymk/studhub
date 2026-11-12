@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api import auth, materials, spaces, subjects, subscriptions
+from app.api import auth, catalog, materials, spaces, subjects, subscriptions
 from app.core import database
 from app.core.config import settings
 
@@ -20,6 +20,7 @@ app.include_router(subjects.router)
 app.include_router(subscriptions.router)
 app.include_router(spaces.router)
 app.include_router(materials.router)
+app.include_router(catalog.router)
 
 
 @app.get("/health")

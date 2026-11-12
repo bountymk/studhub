@@ -15,3 +15,15 @@ class MaterialRead(BaseModel):
     file_url: str | None
     file_type: str | None
     created_at: datetime
+
+
+class MaterialPage(BaseModel):
+    items: list[MaterialRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class MaterialDownloadLink(BaseModel):
+    url: str
+    expires_at: datetime

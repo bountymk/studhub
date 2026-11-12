@@ -200,7 +200,10 @@ def add_existing_material(
     "/materials",
     response_model=list[MaterialRead],
     summary="Получить доступные материалы",
-    responses={404: {"description": "Выбранное пространство не найдено или недоступно"}},
+    responses={
+        404: {"description": "Выбранное пространство не найдено или недоступно"},
+        503: {"description": "Ошибка получения материалов из БД"},
+    },
 )
 def list_materials(
     space_id: uuid.UUID | None = Query(
@@ -209,22 +212,27 @@ def list_materials(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = (
-        select(Material)
-        .join(Space, Space.id == Material.space_id)
-        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
-    )
-    if space_id is not None:
-        space = db.get(Space, space_id)
-        if space is None or (space.user_id != user.id and not space.is_public):
-            raise HTTPException(status_code=404, detail="Пространство не найдено")
-        added_to_space = (
-            select(SpaceMaterial.id)
-            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
-            .exists()
+    try:
+        query = (
+            select(Material)
+            .join(Space, Space.id == Material.space_id)
+            .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
         )
-        query = query.where(or_(Material.space_id == space_id, added_to_space))
-    return db.scalars(query.order_by(Material.created_at, Material.id)).all()
+        if space_id is not None:
+            space = db.get(Space, space_id)
+            if space is None or (space.user_id != user.id and not space.is_public):
+                raise HTTPException(status_code=404, detail="Пространство не найдено")
+            added_to_space = (
+                select(SpaceMaterial.id)
+                .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
+                .exists()
+            )
+            query = query.where(or_(Material.space_id == space_id, added_to_space))
+        return db.scalars(query.order_by(Material.created_at.desc(), Material.id)).all()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Не удалось получить материалы: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось получить материалы") from exc
 
 
 @router.get("/materials/{material_id}/file", summary="Скачать файл материала")
@@ -240,12 +248,21 @@ def download_material(
     if space is None or (space.user_id != user.id and not space.is_public):
         raise HTTPException(status_code=404, detail="Материал не найден")
 
+    return _material_file_response(material)
+
+
+def _get_material_file_path(material: Material) -> Path:
     # Старые записи могут содержать внешние URL или не иметь загруженного файла.
     if material.file_type not in FILE_TYPES or material.file_url != f"/materials/{material.id}/file":
         raise HTTPException(status_code=404, detail="Файл материала не найден")
     file_path = settings.upload_dir_path / f"{material.id}.{material.file_type}"
     if not file_path.is_file():
         raise HTTPException(status_code=404, detail="Файл материала не найден")
+    return file_path
+
+
+def _material_file_response(material: Material) -> FileResponse:
+    file_path = _get_material_file_path(material)
     filename = Path(material.title.replace("\\", "/")).name
     return FileResponse(
         file_path,

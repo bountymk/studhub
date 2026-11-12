@@ -197,13 +197,13 @@ def test_public_target_does_not_publish_private_original(db_client, catalog, vie
     assert (str(material.id) in _ids(_list(db_client, viewer_id))) == (viewer == "source_owner")
 
 
-def test_sorting_uses_created_at_then_id(db_client, catalog):
+def test_sorting_uses_newest_created_at_then_id(db_client, catalog):
     timestamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
     low, middle, high = sorted([uuid.uuid4() for _ in range(3)])
     catalog.make_material(catalog.own_private, material_id=high, created_at=timestamp)
     catalog.make_material(catalog.own_private, material_id=low, created_at=timestamp)
     catalog.make_material(catalog.own_private, material_id=middle, created_at=timestamp - timedelta(days=1))
-    expected = [str(middle), str(low), str(high)]
+    expected = [str(low), str(high), str(middle)]
     assert _ids(_list(db_client, catalog.reader_id, catalog.own_private.id)) == expected
     assert _ids(_list(db_client, catalog.reader_id, catalog.own_private.id)) == expected
     global_ids = _ids(_list(db_client, catalog.reader_id))

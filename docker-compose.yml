@@ -27,6 +27,7 @@ services:
       DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@db:5432/studyhub
       SUPABASE_URL: ${SUPABASE_URL:?задайте SUPABASE_URL в .env}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      MATERIAL_LINK_SECRET: ${MATERIAL_LINK_SECRET:-}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     volumes:
       - material-files:/app/uploads
