@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Plus, Globe } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
@@ -6,61 +7,40 @@ import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
 import type { Subject } from '@/data/dashboard'
 import {
   createSpace,
+  getSpace,
   deleteSpace,
-  getMySpaces,
-  getSubjects,
-  getSubscribedSpaces,
   subscribe,
   unsubscribe,
   updateSpace,
   type SpaceCreateDto,
-  type SpaceDto,
-  type SubjectDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
+import { useWorkspaceData } from '@/shared/useWorkspaceData'
+import { notifyDataChanged } from '@/shared/api/materials'
+import type { SpaceDto } from '@/shared/api/spaces'
 import { CreateSpace } from './CreateSpace'
 import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
-
-// своё пространство или чужое публичное, на которое подписан
-interface SpaceItem extends SpaceDto {
-  isOwn: boolean
-}
 
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Что-то пошло не так'
 }
 
 export function SpacesPage() {
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
-  const [spaces, setSpaces] = useState<SpaceItem[]>([])
-  const [subjects, setSubjects] = useState<SubjectDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
   const [actionError, setActionError] = useState('')
-
-  useEffect(() => {
-    Promise.all([getMySpaces(), getSubscribedSpaces(), getSubjects()])
-      .then(([own, subscribed, subjectList]) => {
-        setSpaces([
-          ...own.map((s) => ({ ...s, isOwn: true })),
-          ...subscribed.map((s) => ({ ...s, isOwn: false })),
-        ])
-        setSubjects(subjectList)
-      })
-      .catch((error) => setLoadError(errorText(error)))
-      .finally(() => setLoading(false))
-  }, [])
 
   const subjectNames = useMemo(
     () => new Map(subjects.map((s) => [s.id, s.name])),
     [subjects]
   )
 
-  // пространство -> карточка: иконка и цвет по названию предмета, файлов пока нет в API
+  // Иконка, цвет и количество доступных материалов пространства.
   const cards = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
 
@@ -80,7 +60,7 @@ export function SpacesPage() {
       return {
         id: space.id,
         title: space.title,
-        filesCount: 0,
+        filesCount: space.filesCount,
         icon: look.icon,
         theme: look.theme,
         isOwn: space.isOwn,
@@ -95,18 +75,23 @@ export function SpacesPage() {
       actionError ||
       (cards.length === 0 ? 'Пространства не найдены.' : '')
 
-  function handleOpenSubject(subject: Subject) {
-    window.alert(`Открытие пространства «${subject.title}»`)
+  async function handleOpenSubject(subject: Subject) {
+    try {
+      if (subject.isOwn) await getSpace(subject.id)
+      navigate(`/catalog?space_id=${encodeURIComponent(subject.id)}`)
+    } catch (reason) {
+      setActionError(errorText(reason))
+    }
   }
 
   async function handleCreateSpace(data: SpaceCreateDto) {
-    const created = await createSpace(data)
-    setSpaces((prev) => [...prev, { ...created, isOwn: true }])
+    await createSpace(data)
+    notifyDataChanged()
   }
 
   async function handleAddPublicSpace(space: SpaceDto) {
     await subscribe(space.id)
-    setSpaces((prev) => [...prev, { ...space, isOwn: false }])
+    notifyDataChanged()
   }
 
   async function handleDeleteSpace(id: string) {
@@ -121,7 +106,7 @@ export function SpacesPage() {
     setActionError('')
     try {
       await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
-      setSpaces((prev) => prev.filter((s) => s.id !== id))
+      notifyDataChanged()
     } catch (error) {
       setActionError(errorText(error))
     }
@@ -137,10 +122,8 @@ export function SpacesPage() {
       return
     }
     try {
-      const updated = await updateSpace(id, { title: newTitle })
-      setSpaces((prev) =>
-        prev.map((s) => (s.id === id ? { ...updated, isOwn: true } : s))
-      )
+      await updateSpace(id, { title: newTitle })
+      notifyDataChanged()
     } catch (error) {
       setActionError(errorText(error))
     }

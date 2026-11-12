@@ -14,10 +14,10 @@ export interface Summary {
   id: string
   title: string
   subtitle: string
-  format: 'PDF' | 'DOCX' | 'TXT'
+  format: 'PDF' | 'DOCX' | 'TXT' | '—'
   subject: string
   addedAt: string
-  pages: number
+  pages: number | '—'
 }
 
 export const subjects: Subject[] = [

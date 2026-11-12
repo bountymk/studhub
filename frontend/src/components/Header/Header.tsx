@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { getMe } from '@/shared/api/http'
 import { Search } from 'lucide-react'
 import styles from './Header.module.scss'
 
@@ -7,8 +9,25 @@ interface HeaderProps {
 }
 
 export function Header({ search, onSearchChange }: HeaderProps) {
-  // Читаем имя из localStorage, если нет — ставим заглушку "Пользователь"
-  const userName = localStorage.getItem('userName') || 'Пользователь'
+  const [userName, setUserName] = useState(
+    () => localStorage.getItem('userName') || 'Пользователь'
+  )
+  useEffect(() => {
+    const controller = new AbortController()
+    getMe(controller.signal)
+      .then((user) => {
+        if (!controller.signal.aborted)
+          setUserName(
+            localStorage.getItem('userName') ||
+              user.email?.split('@')[0] ||
+              user.user_id.slice(0, 8)
+          )
+      })
+      .catch(() => {
+        /* Ошибки запросов отображаются на текущей странице. */
+      })
+    return () => controller.abort()
+  }, [])
 
   // Берем первые две буквы для аватара (например, "Иван" -> "ИВ")
   const initials = userName.substring(0, 2).toUpperCase()

@@ -30,13 +30,19 @@ export interface SubscriptionDto {
   created_at: string
 }
 
-export const getSubjects = () => api<SubjectDto[]>('/subjects')
+export const getSubjects = (signal?: AbortSignal) =>
+  api<SubjectDto[]>('/subjects', { signal })
 
-export const getMySpaces = () => api<SpaceDto[]>('/spaces')
+export const getMySpaces = (signal?: AbortSignal) =>
+  api<SpaceDto[]>('/spaces', { signal })
 
-export const getPublicSpaces = () => api<SpaceDto[]>('/spaces/public')
+export const getPublicSpaces = (signal?: AbortSignal) =>
+  api<SpaceDto[]>('/spaces/public', { signal })
 
-export const getSubscribedSpaces = () => api<SpaceDto[]>('/spaces/subscribed')
+export const getSubscribedSpaces = (signal?: AbortSignal) =>
+  api<SpaceDto[]>('/spaces/subscribed', { signal })
+
+export const getSpace = (id: string) => api<SpaceDto>(`/spaces/${id}`)
 
 export const createSpace = (data: SpaceCreateDto) =>
   api<SpaceDto>('/spaces', { method: 'POST', body: JSON.stringify(data) })

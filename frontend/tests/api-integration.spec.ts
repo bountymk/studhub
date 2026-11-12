@@ -1,0 +1,464 @@
+import {
+  expect,
+  test,
+  type Page,
+  type APIRequestContext,
+} from '@playwright/test'
+
+const backend = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786'
+
+async function session(request: APIRequestContext) {
+  const response = await request.get(`${backend}/__test__/session`)
+  return response.json()
+}
+
+async function login(page: Page, request: APIRequestContext) {
+  const data = await session(request)
+  await page.route(
+    'https://test-project.supabase.co/auth/v1/**',
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        json: route.request().url().includes('/token') ? data : data.user,
+      })
+    }
+  )
+  await page.goto('/auth')
+  await page.getByPlaceholder('Электронная почта').fill('owner@example.test')
+  await page
+    .getByPlaceholder('Пароль', { exact: true })
+    .fill('TestPassword123!')
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(
+    page.getByText('Личные материалы', { exact: true })
+  ).toBeVisible()
+  return data
+}
+
+async function createSpace(
+  request: APIRequestContext,
+  token: string,
+  title: string,
+  isPublic = false
+) {
+  const subjects = await (await request.get(`${backend}/subjects`)).json()
+  const response = await request.post(`${backend}/spaces`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { subject_id: subjects[0].id, title, is_public: isPublic },
+  })
+  expect(response.status()).toBe(201)
+  return response.json()
+}
+
+async function openUpload(
+  page: Page,
+  spaceId: string,
+  name: string,
+  content: string
+) {
+  await page
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  await expect(
+    dialog.locator('select option').filter({ hasText: 'Личные материалы' })
+  ).toHaveCount(1)
+  await dialog.locator('input[type=file]').setInputFiles({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from(content),
+  })
+  await dialog.locator('select').selectOption(spaceId)
+  return dialog
+}
+
+test('auth guard and real dashboard data', async ({ page, request }) => {
+  await page.goto('/catalog')
+  await expect(page).toHaveURL(/\/auth$/)
+  await login(page, request)
+  await expect(
+    page.getByText('Публичный материал 11', { exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Секретный материал', { exact: true })
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: /Профиль пользователя owner/ })
+  ).toBeVisible()
+  page.on('dialog', (dialog) => dialog.accept())
+  const shared = page.waitForResponse((response) =>
+    response.url().endsWith('/download-link')
+  )
+  await page
+    .getByRole('button', { name: /^Поделиться / })
+    .first()
+    .click()
+  expect((await shared).status()).toBe(200)
+})
+
+test('space create rename subscription and delete', async ({
+  page,
+  request,
+}) => {
+  await login(page, request)
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'prompt')
+      await dialog.accept('Переименованное пространство')
+    else await dialog.accept()
+  })
+  await page.getByRole('button', { name: 'Пространства', exact: true }).click()
+  await expect(
+    page.getByText('Личные материалы', { exact: true })
+  ).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Создать новое пространство', exact: true })
+    .click()
+  await page.getByLabel('Название пространства').fill('Новое пространство E2E')
+  await page
+    .getByRole('button', { name: 'Создать пространство', exact: true })
+    .click()
+  await expect(
+    page.getByText('Новое пространство E2E', { exact: true })
+  ).toBeVisible()
+  await page
+    .getByRole('button', {
+      name: 'Действия для Новое пространство E2E',
+      exact: true,
+    })
+    .click()
+  await page.getByRole('button', { name: 'Переименовать', exact: true }).click()
+  await expect(
+    page.getByText('Переименованное пространство', { exact: true })
+  ).toBeVisible()
+  await page
+    .getByRole('button', {
+      name: 'Добавить публичное пространство',
+      exact: true,
+    })
+    .click()
+  await page
+    .getByRole('button', { name: 'Добавить к себе', exact: true })
+    .first()
+    .click()
+  await expect(
+    page.getByText('Публичные лекции', { exact: true })
+  ).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Действия для Публичные лекции', exact: true })
+    .click()
+  await page.getByRole('button', { name: 'Отписаться', exact: true }).click()
+  await expect(page.getByText('Публичные лекции', { exact: true })).toHaveCount(
+    0
+  )
+  await page
+    .getByRole('button', {
+      name: 'Действия для Переименованное пространство',
+      exact: true,
+    })
+    .click()
+  await page
+    .getByRole('button', { name: 'Удалить пространство', exact: true })
+    .click()
+  await expect(
+    page.getByText('Переименованное пространство', { exact: true })
+  ).toHaveCount(0)
+})
+
+test('upload metadata and duplicate reuse in another space', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const first = await createSpace(request, auth.access_token, 'Загрузка E2E A')
+  const second = await createSpace(request, auth.access_token, 'Загрузка E2E B')
+  page.on('dialog', (dialog) => dialog.accept())
+  const dialog = await openUpload(
+    page,
+    first.id,
+    'unique.txt',
+    'Unique e2e content'
+  )
+  await dialog.locator('input[type=text]').nth(0).fill('Материал E2E')
+  await dialog.locator('input[type=text]').nth(1).fill('Автор E2E')
+  await dialog.locator('input[type=text]').nth(2).fill('Описание E2E')
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/spaces/${first.id}/materials`) &&
+      response.request().method() === 'POST'
+  )
+  await expect(
+    dialog.getByRole('button', { name: 'Загрузить материал', exact: true })
+  ).toBeEnabled()
+  await dialog
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
+  const response = await uploaded
+  expect(response.status()).toBe(201)
+  expect(response.request().headers()['content-type']).toContain(
+    'multipart/form-data; boundary='
+  )
+  const material = await response.json()
+  expect(material.authors).toBe('Автор E2E')
+  expect(material.description).toBe('Описание E2E')
+  expect(material.file_size_bytes).toBe(Buffer.byteLength('Unique e2e content'))
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
+
+  const repeated = await openUpload(
+    page,
+    second.id,
+    'renamed.txt',
+    'Unique e2e content'
+  )
+  await expect(
+    repeated.getByText('Такой материал уже есть в каталоге.')
+  ).toBeVisible()
+  await expect(
+    repeated.getByRole('button', {
+      name: 'Добавить в пространство',
+      exact: true,
+    })
+  ).toBeEnabled()
+  await repeated
+    .getByRole('button', { name: 'Добавить в пространство', exact: true })
+    .click()
+  await expect(repeated).toHaveCount(0)
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const all = await (
+    await request.get(`${backend}/materials`, { headers })
+  ).json()
+  expect(
+    all.filter((row: { title: string }) => row.title === 'Материал E2E')
+  ).toHaveLength(1)
+  const linked = await (
+    await request.get(`${backend}/materials?space_id=${second.id}`, { headers })
+  ).json()
+  expect(linked.map((row: { id: string }) => row.id)).toContain(material.id)
+  await page
+    .getByRole('button', {
+      name: `Открыть пространство: ${second.title}`,
+      exact: true,
+    })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`space_id=${second.id}`))
+  await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
+})
+
+test('private duplicate hides metadata and blocks upload', async ({
+  page,
+  request,
+}) => {
+  await login(page, request)
+  await page
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  await expect(
+    dialog.locator('select option').filter({ hasText: 'Личные материалы' })
+  ).toHaveCount(1)
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'private-copy.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('private-content'),
+  })
+  await expect(
+    dialog.getByText('Такой материал уже есть в каталоге.')
+  ).toBeVisible()
+  await expect(dialog.getByText('Секретный материал')).toHaveCount(0)
+  await expect(dialog.getByText('Скрытый автор')).toHaveCount(0)
+  await expect(
+    dialog.getByRole('button', { name: 'Добавить в пространство', exact: true })
+  ).toBeDisabled()
+})
+
+test('catalog server search pagination sort linking and download', async ({
+  page,
+  request,
+}, testInfo) => {
+  const auth = await login(page, request)
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Общий каталог' })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Публичный материал 11', { exact: true })
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Вперед', exact: true }).click()
+  await expect(
+    page.getByText('Публичный материал 06', { exact: true })
+  ).toBeVisible()
+  await page.getByRole('button', { name: /Сортировка:/ }).click()
+  await page
+    .getByRole('button', { name: 'По названию (А — Я)', exact: true })
+    .click()
+  await expect(
+    page.getByText('Публичный материал 00', { exact: true })
+  ).toBeVisible()
+  await page.getByRole('searchbox').fill('Описание лекции 11')
+  await expect(
+    page.getByText('Публичный материал 11', { exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByText('Публичный материал 00', { exact: true })
+  ).toHaveCount(0)
+  await expect(
+    page.getByText('Показано 1 из 1 публичных материалов')
+  ).toBeVisible()
+  const target = await createSpace(
+    request,
+    auth.access_token,
+    'Из каталога E2E'
+  )
+  await page.reload()
+  await page.getByRole('searchbox').fill('Публичный материал 00')
+  await expect(
+    page.getByText('Публичный материал 00', { exact: true })
+  ).toBeVisible()
+  const row = page
+    .locator('[class*="row_"]')
+    .filter({ hasText: 'Публичный материал 00' })
+  await row.getByRole('button', { name: 'Добавить себе', exact: true }).click()
+  await row.getByRole('button', { name: target.title, exact: true }).click()
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.get(`${backend}/materials?space_id=${target.id}`, {
+              headers,
+            })
+          ).json()
+        ).length
+    )
+    .toBe(1)
+  const download = page.waitForEvent('download')
+  await page.getByText('Публичный материал 00', { exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('Публичный материал 00.txt')
+  await page.screenshot({
+    path: testInfo.outputPath('catalog-integrated.png'),
+    fullPage: true,
+  })
+})
+
+test('temporary link works and expires', async ({ request }) => {
+  const auth = await session(request)
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const page = await (
+    await request.get(`${backend}/api/v1/materials?limit=1`, { headers })
+  ).json()
+  const response = await request.post(
+    `${backend}/api/v1/materials/${page.items[0].id}/download-link?expires_in=2`,
+    { headers }
+  )
+  expect(response.status()).toBe(200)
+  const link = await response.json()
+  expect((await request.get(link.url)).status()).toBe(200)
+  await new Promise((resolve) => setTimeout(resolve, 2200))
+  expect((await request.get(link.url)).status()).toBe(403)
+})
+
+test('catalog displays API errors', async ({ page, request }) => {
+  await login(page, request)
+  await page.route('**/api/v1/materials?**', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.continue()
+      return
+    }
+    await route.fulfill({
+      status: 503,
+      json: { detail: 'Тестовая недоступность каталога' },
+      headers: { 'access-control-allow-origin': '*' },
+    })
+  })
+  await page.getByRole('button', { name: 'Каталог', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Тестовая недоступность каталога'
+  )
+})
+
+test('upload validates server limits and accepts drag and drop', async ({
+  page,
+  request,
+}) => {
+  await login(page, request)
+  await page
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  await expect(
+    dialog.locator('select option').filter({ hasText: 'Личные материалы' })
+  ).toHaveCount(1)
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'empty.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(0),
+  })
+  await expect(dialog.getByRole('status')).toContainText('непустым')
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'large.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(1024 * 1024 + 1),
+  })
+  await expect(dialog.getByRole('status')).toContainText('до 1 МиБ')
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(
+      new File(['Drag and drop contents'], 'dropped.txt', {
+        type: 'text/plain',
+      })
+    )
+    return data
+  })
+  const dropzone = dialog
+    .getByText('Перетащите файл сюда или выберите на компьютере')
+    .locator('..')
+  await dropzone.dispatchEvent('drop', { dataTransfer: transfer })
+  await expect(dialog.getByText('dropped.txt', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
+})
+
+test('blocked deletion keeps the space card and shows API explanation', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const space = await createSpace(
+    request,
+    auth.access_token,
+    'Удаление заблокировано E2E'
+  )
+  await page.route(`**/spaces/${space.id}`, async (route) => {
+    if (route.request().method() !== 'DELETE') {
+      await route.continue()
+      return
+    }
+    await route.fulfill({
+      status: 409,
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        detail:
+          'Удаление пространства заблокировано связанными материалами или тестами',
+      },
+    })
+  })
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Пространства', exact: true }).click()
+  await page
+    .getByRole('button', { name: `Действия для ${space.title}`, exact: true })
+    .click()
+  await page
+    .getByRole('button', { name: 'Удалить пространство', exact: true })
+    .click()
+  await expect(
+    page.getByText(
+      'Удаление пространства заблокировано связанными материалами или тестами',
+      { exact: true }
+    )
+  ).toBeVisible()
+  await expect(page.getByText(space.title, { exact: true })).toBeVisible()
+})

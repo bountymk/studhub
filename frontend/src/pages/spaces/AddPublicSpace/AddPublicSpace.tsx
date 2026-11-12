@@ -5,6 +5,7 @@ import {
   type SpaceDto,
   type SubjectDto,
 } from '@/shared/api/spaces'
+import { getCatalog } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
 import styles from './AddPublicSpace.module.scss'
 
@@ -26,16 +27,36 @@ export function AddPublicSpace({
 }: AddPublicSpaceProps) {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('Все')
-  const [publicSpaces, setPublicSpaces] = useState<SpaceDto[]>([])
+  const [publicSpaces, setPublicSpaces] = useState<
+    (SpaceDto & { files: number })[]
+  >([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!isOpen) return
+    let active = true
     getPublicSpaces()
-      .then(setPublicSpaces)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Ошибка'))
-      .finally(() => setLoading(false))
+      .then((spaces) =>
+        Promise.all(
+          spaces.map(async (space) => ({
+            ...space,
+            files: (await getCatalog({ space_id: space.id, limit: 1 })).total,
+          }))
+        )
+      )
+      .then((spaces) => {
+        if (active) setPublicSpaces(spaces)
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Ошибка')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [isOpen])
 
   const filters = useMemo(
@@ -151,7 +172,7 @@ export function AddPublicSpace({
                   {/* автора и счётчиков пока нет в API */}
                   <span className={styles.cardMeta}>Автор: —</span>
                   <span className={styles.cardDetails}>
-                    {0} файла, {0} тестов, {0} выжимки
+                    {space.files} файла, — тестов, — выжимки
                   </span>
                 </div>
 

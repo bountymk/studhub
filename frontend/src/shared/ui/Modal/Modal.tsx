@@ -6,9 +6,16 @@ interface ModalProps {
   title: string
   onClose?: () => void
   children: ReactNode
+  className?: string // <-- Добавили
 }
 
-export function Modal({ isOpen, title, onClose, children }: ModalProps) {
+export function Modal({
+  isOpen,
+  title,
+  onClose,
+  children,
+  className,
+}: ModalProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && onClose) onClose()
@@ -23,7 +30,13 @@ export function Modal({ isOpen, title, onClose, children }: ModalProps) {
 
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`${styles.modal} ${className ?? ''}`} // <-- Применяем класс
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+      >
         <h2 className={styles.title}>{title}</h2>
         {children}
       </div>

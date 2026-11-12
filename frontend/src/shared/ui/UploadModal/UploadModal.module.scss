@@ -1,34 +1,320 @@
 @use '@/shared/styles/variables' as *;
 
-.form {
+.container {
   display: flex;
   flex-direction: column;
   gap: $sp-4;
 }
 
-.fileInfo {
+/* Зона Drag & Drop */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: $sp-7 $sp-5;
+  border: 2px dashed $accent;
+  border-radius: $radius-md;
+  background: rgb(18 52 153 / 5%);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+
+  &:hover {
+    background: rgb(18 52 153 / 10%);
+  }
+}
+
+.uploadModal {
+  max-width: 700px;
+  width: 100%;
+}
+
+.dropzoneIcon {
+  color: $text-muted;
+  margin-bottom: $sp-3;
+}
+
+.dropzoneText {
+  margin: 0;
+  color: $text-primary;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.dropzoneHint {
+  margin: $sp-1 0 0;
   color: $text-secondary;
   font-size: 13px;
-  word-break: break-all;
 }
 
-.progressBar {
-  width: 100%;
-  height: 8px;
+/* Карточка выбранного файла */
+.fileCard {
+  display: flex;
+  align-items: center;
+  gap: $sp-3;
+  padding: $sp-2 $sp-3;
   background: $input-bg;
-  border-radius: $radius-pill;
+  border: 1px solid $input-border;
+  border-radius: $radius-md;
+}
+
+.fileIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 40px;
+  background: rgb(220 38 38 / 15%);
+  border-radius: 4px;
+  color: #f87171;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.fileInfo {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.fileName {
+  color: $text-primary;
+  font-size: 14px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.progressFill {
-  height: 100%;
+.fileSize {
+  color: $text-secondary;
+  font-size: 12px;
+}
+
+.fileActions {
+  display: flex;
+  align-items: center;
+  gap: $sp-2;
+}
+
+.statusOk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: $success;
+  color: #fff;
+  font-size: 12px;
+}
+
+.deleteFile {
+  background: transparent;
+  border: none;
+  color: $text-muted;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: $radius-sm;
+
+  &:hover {
+    color: $danger;
+    background: rgb(220 38 38 / 10%);
+  }
+}
+
+/* Сетка формы */
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: $sp-3;
+}
+
+.inputGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  label {
+    color: $text-secondary;
+    font-size: 13px;
+  }
+
+  input {
+    height: 40px;
+    padding: 0 $sp-3;
+    background: $input-bg;
+    border: 1px solid $input-border;
+    border-radius: $radius-sm;
+    color: $text-primary;
+    font-size: 14px;
+    outline: none;
+
+    &:focus {
+      border-color: $accent;
+    }
+
+    &::placeholder {
+      color: $text-muted;
+    }
+  }
+}
+
+/* Новые стили для выпадающего списка пространств */
+.selectContainer {
+  position: relative;
+  width: 100%;
+}
+
+.spaceSelect {
+  width: 100%;
+  height: 40px;
+  padding: 0 $sp-3;
+  background: $input-bg;
+  border: 1px solid $input-border;
+  border-radius: $radius-sm;
+  color: $text-primary;
+  font-size: 14px;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+
+  &:focus {
+    border-color: $accent;
+  }
+
+  option {
+    background: $surface;
+    color: $text-primary;
+  }
+}
+
+.selectArrow {
+  position: absolute;
+  right: $sp-3;
+  top: 50%;
+  transform: translateY(-50%);
+  color: $text-muted;
+  pointer-events: none;
+}
+
+/* Плашка дубликата */
+.duplicateBlock {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: $sp-4;
+  padding: $sp-3;
+  background: rgb(18 52 153 / 10%);
+  border: 1px solid $accent;
+  border-radius: $radius-md;
+}
+
+.duplicateHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: $sp-2;
+  color: $text-secondary;
+  font-size: 13px;
+  line-height: 1.4;
+
+  p {
+    margin: 0;
+  }
+}
+
+.alertIcon {
+  color: $accent;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.duplicateActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.radioLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: $text-primary;
+  font-size: 13px;
+  cursor: pointer;
+
+  input[type='radio'] {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border: 2px solid $text-muted;
+    border-radius: 50%;
+    outline: none;
+    cursor: pointer;
+    position: relative;
+
+    &:checked {
+      border-color: $accent;
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 8px;
+        height: 8px;
+        background: $accent;
+        border-radius: 50%;
+      }
+    }
+  }
+}
+
+/* Кнопки внизу */
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: $sp-3;
+  margin-top: $sp-2;
+}
+
+.cancelButton {
+  padding: 0 $sp-4;
+  height: 40px;
+  background: transparent;
+  border: none;
+  color: $text-secondary;
+  cursor: pointer;
+  border-radius: $radius-sm;
+
+  &:hover {
+    color: $text-primary;
+    background: $surface-hover;
+  }
+}
+
+.submitButton {
+  padding: 0 $sp-4;
+  height: 40px;
   background: $accent;
-  transition: width 0.2s ease;
-}
-
-.success {
-  color: $success;
-  text-align: center;
+  border: none;
+  border-radius: $radius-sm;
+  color: #fff;
   font-weight: 500;
-  margin: $sp-2 0;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: $accent;
+
+    &:hover {
+      background: $accent;
+    }
+  }
 }

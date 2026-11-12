@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Результаты браузерных тестов
+test-results/
+playwright-report/

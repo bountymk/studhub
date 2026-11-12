@@ -1,114 +1,491 @@
-import { useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useMemo, useState, useEffect, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  Plus,
+  Calendar,
+  Users,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+} from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import {
-  catalogItems,
-  catalogSubjects,
-  type CatalogSubject,
-} from '@/data/catalog'
+  addExistingMaterial,
+  DATA_CHANGED_EVENT,
+  downloadMaterial,
+  getCatalog,
+  materialFormat,
+  notifyDataChanged,
+  type CatalogSort,
+  type MaterialDto,
+  type MaterialPage,
+} from '@/shared/api/materials'
+import {
+  getMySpaces,
+  getPublicSpaces,
+  getSubjects,
+  type SpaceDto,
+  type SubjectDto,
+} from '@/shared/api/spaces'
+import { subjectLook } from '@/shared/subjects'
 import styles from './CatalogPage.module.scss'
 
-type Filter = 'Все' | CatalogSubject
+type SortType = CatalogSort
 
-function getSubjectClass(subject: CatalogSubject) {
-  switch (subject) {
-    case 'Математика':
-      return 'math'
-    case 'Компьютерные науки':
-      return 'computer'
-    case 'Биология':
-      return 'biology'
-    case 'Физика':
-      return 'physics'
-    case 'Английский язык':
-      return 'english'
-  }
-}
+const sortOptions = [
+  { value: 'date_desc', label: 'По дате загрузки (сначала новые)' },
+  { value: 'date_asc', label: 'По дате загрузки (сначала старые)' },
+  { value: 'title_asc', label: 'По названию (А — Я)' },
+  { value: 'title_desc', label: 'По названию (Я — А)' },
+  { value: 'popular', label: 'По популярности' },
+  { value: 'size', label: 'По объёму' },
+] as const
 
 export function CatalogPage() {
-  const [activeFilter, setActiveFilter] = useState<Filter>('Все')
+  const [params] = useSearchParams()
+  const spaceId = params.get('space_id') ?? undefined
+  const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')
+  const [sortType, setSortType] = useState<SortType>('date_desc')
+  const [isSortOpen, setIsSortOpen] = useState(false)
+  const sortRef = useRef<HTMLDivElement>(null)
+  const [pagination, setPagination] = useState({ scope: spaceId, page: 1 })
+  const currentPage = pagination.scope === spaceId ? pagination.page : 1
+  const setCurrentPage = (page: number) =>
+    setPagination({ scope: spaceId, page })
+  const ITEMS_PER_PAGE = 5
+  const [linkMenuId, setLinkMenuId] = useState<string | null>(null)
+  const linkMenuRef = useRef<HTMLDivElement>(null)
+  const [ownSpaces, setOwnSpaces] = useState<SpaceDto[]>([])
+  const [allSpaces, setAllSpaces] = useState<SpaceDto[]>([])
+  const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const [catalogTotal, setCatalogTotal] = useState(0)
+  const [page, setPage] = useState<MaterialPage>({
+    items: [],
+    total: 0,
+    limit: ITEMS_PER_PAGE,
+    offset: 0,
+  })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [linking, setLinking] = useState(false)
+  const linkingRef = useRef(false)
+  const [revision, setRevision] = useState(0)
 
-  const filteredItems = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase('ru')
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = controller.signal
+    Promise.all([
+      getMySpaces(signal),
+      getPublicSpaces(signal),
+      getSubjects(signal),
+      getCatalog({ space_id: spaceId, limit: 1 }, signal),
+    ])
+      .then(([own, publicSpaces, subjectList, all]) => {
+        if (signal.aborted) return
+        setOwnSpaces(own)
+        setAllSpaces([...own, ...publicSpaces])
+        setSubjects(subjectList)
+        setCatalogTotal(all.total)
+      })
+      .catch((reason) => {
+        if (!signal.aborted)
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : 'Не удалось загрузить каталог'
+          )
+      })
+    return () => controller.abort()
+  }, [revision, spaceId])
 
-    return catalogItems.filter((item) => {
-      const matchesSubject =
-        activeFilter === 'Все' || item.subject === activeFilter
-      const matchesSearch =
-        !normalizedSearch ||
-        item.title.toLocaleLowerCase('ru').includes(normalizedSearch) ||
-        item.author.toLocaleLowerCase('ru').includes(normalizedSearch)
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(
+      () => {
+        setLoading(true)
+        setError('')
+        getCatalog(
+          {
+            space_id: spaceId,
+            subject_id: activeFilter === 'Все' ? undefined : activeFilter,
+            search: search.trim() || undefined,
+            sort: sortType,
+            limit: ITEMS_PER_PAGE,
+            offset: (currentPage - 1) * ITEMS_PER_PAGE,
+          },
+          controller.signal
+        )
+          .then((result) => {
+            if (controller.signal.aborted) return
+            const lastPage = Math.max(
+              1,
+              Math.ceil(result.total / ITEMS_PER_PAGE)
+            )
+            if (currentPage > lastPage)
+              setPagination({ scope: spaceId, page: lastPage })
+            setPage(result)
+          })
+          .catch((reason) => {
+            if (!controller.signal.aborted)
+              setError(
+                reason instanceof Error
+                  ? reason.message
+                  : 'Не удалось загрузить материалы'
+              )
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setLoading(false)
+          })
+      },
+      search.trim() ? 250 : 0
+    )
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [spaceId, activeFilter, search, sortType, currentPage, revision])
 
-      return matchesSubject && matchesSearch
+  useEffect(() => {
+    const refresh = () => setRevision((value) => value + 1)
+    window.addEventListener(DATA_CHANGED_EVENT, refresh)
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, refresh)
+  }, [])
+
+  // Закрытие сортировки и меню линковки по клику вне их
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (sortRef.current && !sortRef.current.contains(event.target as Node)) {
+        setIsSortOpen(false)
+      }
+      if (
+        linkMenuRef.current &&
+        !linkMenuRef.current.contains(event.target as Node)
+      ) {
+        setLinkMenuId(null)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  // Обработчики, сбрасывающие пагинацию на 1-ю страницу
+  const handleSearchChange = (value: string) => {
+    setSearch(value)
+    setCurrentPage(1)
+  }
+
+  const handleFilterChange = (filter: string) => {
+    setActiveFilter(filter)
+    setCurrentPage(1)
+  }
+
+  async function handleLink(materialId: string, space: SpaceDto) {
+    if (linkingRef.current) return
+    linkingRef.current = true
+    setLinking(true)
+    try {
+      await addExistingMaterial(space.id, materialId)
+      notifyDataChanged()
+      window.alert(`Материал добавлен в пространство «${space.title}»`)
+      setLinkMenuId(null)
+    } catch (reason) {
+      window.alert(
+        reason instanceof Error
+          ? reason.message
+          : 'Не удалось добавить материал'
+      )
+    } finally {
+      linkingRef.current = false
+      setLinking(false)
+    }
+  }
+
+  async function handleDownload(material: MaterialDto) {
+    try {
+      await downloadMaterial(material)
+    } catch (reason) {
+      window.alert(
+        reason instanceof Error ? reason.message : 'Не удалось скачать файл'
+      )
+    }
+  }
+
+  const paginatedItems = useMemo(() => {
+    const subjectNames = new Map(
+      subjects.map((subject) => [subject.id, subject.name])
+    )
+    const spaceNames = new Map(
+      allSpaces.map((space) => [space.id, space.title])
+    )
+    return page.items.map((material) => {
+      const author = material.authors || '—'
+      return {
+        ...material,
+        format: materialFormat(material.file_type),
+        author,
+        authorInitials: author
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join(''),
+        description: material.description || '—',
+        subject: subjectNames.get(material.subject_id) || '—',
+        spaceName: spaceNames.get(material.space_id) || '—',
+        date: new Date(material.created_at).toLocaleDateString('ru-RU'),
+        pages: material.page_count ?? '—',
+        additions: material.additions_count,
+      }
     })
-  }, [activeFilter, search])
+  }, [page.items, subjects, allSpaces])
+  const totalPages = Math.ceil(page.total / ITEMS_PER_PAGE)
+  const pageStart = Math.max(1, Math.min(currentPage - 2, totalPages - 4))
+  const statusText = loading
+    ? 'Загрузка…'
+    : error || (page.items.length === 0 ? 'Ничего не найдено.' : '')
+  const selectedSpace = allSpaces.find((space) => space.id === spaceId)
 
   return (
     <div className={styles.dashboard}>
       <Sidebar />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} />
+        <Header search={search} onSearchChange={handleSearchChange} />
 
         <div className={styles.content}>
-          <h1 className={styles.sectionTitle}>Общий каталог</h1>
+          <h1 className={styles.sectionTitle}>
+            {spaceId
+              ? `Материалы пространства «${selectedSpace?.title ?? '…'}»`
+              : 'Общий каталог'}
+          </h1>
 
-          <div className={styles.filters}>
-            <button
-              type="button"
-              className={`${styles.filter} ${activeFilter === 'Все' ? styles.filterActive : ''}`}
-              onClick={() => setActiveFilter('Все')}
-            >
-              Все
-            </button>
-            {catalogSubjects.map((subject) => (
+          <div className={styles.toolbar}>
+            <div className={styles.filters}>
               <button
-                key={subject}
                 type="button"
-                className={`${styles.filter} ${styles[getSubjectClass(subject)]} ${activeFilter === subject ? styles.filterActive : ''}`}
-                onClick={() => setActiveFilter(subject)}
+                className={`${styles.filter} ${activeFilter === 'Все' ? styles.filterActive : ''}`}
+                onClick={() => handleFilterChange('Все')}
               >
-                {subject}
+                Все ({catalogTotal})
               </button>
-            ))}
+              {subjects.map((subject) => (
+                <button
+                  key={subject.id}
+                  type="button"
+                  className={`${styles.filter} ${styles[subjectLook(subject.name).theme]} ${activeFilter === subject.id ? styles.filterActive : ''}`}
+                  onClick={() => handleFilterChange(subject.id)}
+                >
+                  {subject.name}
+                </button>
+              ))}
+            </div>
+
+            <div className={styles.sortWrapper} ref={sortRef}>
+              <button
+                className={styles.sortButton}
+                onClick={() => setIsSortOpen(!isSortOpen)}
+              >
+                <ArrowUpDown size={16} />
+                Сортировка:{' '}
+                {
+                  sortOptions
+                    .find((o) => o.value === sortType)
+                    ?.label.split(' (')[0]
+                }
+                <ChevronLeft
+                  size={16}
+                  className={isSortOpen ? styles.arrowUp : styles.arrowDown}
+                />
+              </button>
+
+              {isSortOpen && (
+                <div className={styles.sortDropdown}>
+                  {sortOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      className={`${styles.sortOption} ${sortType === option.value ? styles.sortOptionActive : ''}`}
+                      onClick={() => {
+                        setSortType(option.value as SortType)
+                        setCurrentPage(1)
+                        setIsSortOpen(false)
+                      }}
+                    >
+                      {sortType === option.value && (
+                        <Check size={16} className={styles.checkIcon} />
+                      )}
+                      <span
+                        className={
+                          sortType !== option.value
+                            ? styles.optionTextHidden
+                            : ''
+                        }
+                      >
+                        {option.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className={styles.list}>
-            {filteredItems.map((item) => (
-              <div key={item.id} className={styles.row}>
-                <span
-                  className={`${styles.format} ${styles[item.format.toLowerCase()]}`}
-                >
-                  {item.format}
-                </span>
+          <div className={styles.tableWrapper}>
+            <div className={styles.tableHeader}>
+              <span>ФОРМАТ</span>
+              <span>НАЗВАНИЕ МАТЕРИАЛА</span>
+              <span>АВТОР</span>
+              <span>ПРЕДМЕТ / РАЗДЕЛ</span>
+              <span>ПРОСТРАНСТВО</span>
+              <span>ДАТА ЗАГРУЗКИ ↓</span>
+              <span>ОБЪЁМ ↓</span>
+              <span>ДОБАВЛЕНИЯ ↓</span>
+              <span></span>
+            </div>
 
-                <span className={styles.author}>{item.author}</span>
+            <div className={styles.list}>
+              {paginatedItems.map((item) => (
+                <div key={item.id} className={styles.row}>
+                  <div
+                    className={`${styles.format} ${styles[item.format.toLowerCase()]}`}
+                  >
+                    {item.format}
+                  </div>
 
-                <span className={styles.title}>{item.title}</span>
+                  <div className={styles.titleCol}>
+                    <span
+                      className={styles.title}
+                      role="button"
+                      tabIndex={0}
+                      title="Скачать материал"
+                      onClick={() => void handleDownload(item)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          void handleDownload(item)
+                        }
+                      }}
+                    >
+                      {item.title}
+                    </span>
+                    <span className={styles.description}>
+                      {item.description}
+                    </span>
+                  </div>
 
-                <span
-                  className={`${styles.subjectTag} ${styles[getSubjectClass(item.subject)]}`}
-                >
-                  {item.subject}
-                </span>
+                  <div className={styles.authorCol}>
+                    <div className={styles.avatar}>{item.authorInitials}</div>
+                    <span className={styles.authorName}>{item.author}</span>
+                  </div>
 
-                <span className={styles.pages}>{item.pages} страниц</span>
+                  <div>
+                    <span
+                      className={`${styles.subjectTag} ${styles[subjectLook(item.subject).theme]}`}
+                    >
+                      {item.subject}
+                    </span>
+                  </div>
 
+                  <div>
+                    <span className={`${styles.spaceBadge}`}>
+                      {item.spaceName}
+                    </span>
+                  </div>
+
+                  <div className={styles.dateCol}>
+                    <Calendar size={14} />
+                    <span>{item.date}</span>
+                  </div>
+
+                  <div className={styles.metaCol}>{item.pages} стр.</div>
+
+                  <div className={styles.metaCol}>
+                    <Users size={14} />
+                    <span>{item.additions}</span>
+                  </div>
+
+                  {/* Блок линковки */}
+                  <div
+                    className={styles.linkWrapper}
+                    ref={linkMenuId === item.id ? linkMenuRef : null}
+                  >
+                    <button
+                      className={styles.addButton}
+                      title="Добавить себе"
+                      onClick={() =>
+                        setLinkMenuId(linkMenuId === item.id ? null : item.id)
+                      }
+                    >
+                      <Plus size={20} />
+                    </button>
+
+                    {linkMenuId === item.id && (
+                      <div className={styles.linkDropdown}>
+                        <span className={styles.linkDropdownTitle}>
+                          {ownSpaces.length
+                            ? 'Добавить в пространство:'
+                            : 'Сначала создайте своё пространство'}
+                        </span>
+                        {ownSpaces.map((space) => (
+                          <button
+                            key={space.id}
+                            className={styles.linkSpaceItem}
+                            disabled={linking}
+                            onClick={() => void handleLink(item.id, space)}
+                          >
+                            {space.title}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {statusText && (
+                <p className={styles.empty} role="status">
+                  {statusText}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className={styles.footer}>
+            <span className={styles.paginationText}>
+              Показано {paginatedItems.length} из {page.total}{' '}
+              {spaceId ? 'материалов пространства' : 'публичных материалов'}
+            </span>
+            <div className={styles.pagination}>
+              <button
+                className={styles.pageBtn}
+                disabled={currentPage <= 1 || loading}
+                onClick={() => setCurrentPage(currentPage - 1)}
+              >
+                <ChevronLeft size={16} /> Назад
+              </button>
+
+              {Array.from(
+                { length: Math.min(totalPages, 5) },
+                (_, i) => pageStart + i
+              ).map((pageNumber) => (
                 <button
-                  type="button"
-                  className={styles.addButton}
-                  title="Добавить себе"
+                  key={pageNumber}
+                  className={`${styles.pageBtn} ${currentPage === pageNumber ? styles.pageActive : ''}`}
+                  onClick={() => setCurrentPage(pageNumber)}
                 >
-                  <Plus size={20} />
+                  {pageNumber}
                 </button>
-              </div>
-            ))}
+              ))}
 
-            {filteredItems.length === 0 && (
-              <p className={styles.empty}>Ничего не найдено.</p>
-            )}
+              <button
+                className={styles.pageBtn}
+                disabled={currentPage >= totalPages || loading}
+                onClick={() => setCurrentPage(currentPage + 1)}
+              >
+                Вперед <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         </div>
       </main>

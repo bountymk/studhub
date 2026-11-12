@@ -14,6 +14,7 @@ import {
 } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { supabase } from '@/shared/api/supabase'
+import { playErrorSound } from '@/shared/lib/audio' // <-- Добавлен импорт
 
 type Tab = 'login' | 'register'
 
@@ -47,6 +48,8 @@ export function AuthPage() {
       password,
     })
     if (error) {
+      playErrorSound() // <-- Звук при ошибке входа
+
       loginForm.setError('password', {
         message:
           error.code === 'email_not_confirmed'
@@ -62,6 +65,8 @@ export function AuthPage() {
     setRegisterSuccess(null)
     const { data, error } = await supabase.auth.signUp({ email, password })
     if (error) {
+      playErrorSound() // <-- Звук при ошибке регистрации
+
       registerForm.setError('email', {
         message:
           error.code === 'user_already_exists'

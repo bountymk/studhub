@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
 import { UploadModal } from '@/shared/ui/UploadModal'
+import { notifyDataChanged, uploadMaterial } from '@/shared/api/materials'
 import styles from './Sidebar.module.scss'
 
 const navigation = [
@@ -13,28 +14,14 @@ const navigation = [
 export function Sidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
 
-  function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return
-
-    const allowedExtensions = /\.(pdf|docx|txt)$/i
-
-    const validFiles = Array.from(files).filter((file) =>
-      allowedExtensions.test(file.name)
-    )
-
-    if (validFiles.length === 0) {
-      window.alert('Выберите файлы PDF, DOCX или TXT.')
-      return
-    }
-
-    // Берем только первый файл для модалки
-    setSelectedFile(validFiles[0])
-    setIsUploadModalOpen(true)
+  const handleUpload = async (data: Parameters<typeof uploadMaterial>[0]) => {
+    await uploadMaterial(data)
+    notifyDataChanged()
+    setIsUploadModalOpen(false)
+    window.alert(`Материал «${data.title}» загружен в пространство`)
   }
 
   return (
@@ -64,31 +51,22 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <input
-        ref={fileInputRef}
-        className={styles.fileInput}
-        type="file"
-        accept=".pdf,.docx,.txt"
-        multiple
-        onChange={(event) => {
-          handleFiles(event.target.files)
-          event.target.value = ''
-        }}
-        aria-label="Выбрать учебные материалы"
-      />
-
       <button
         className={styles.uploadButton}
-        onClick={() => fileInputRef.current?.click()}
+        onClick={() => setIsUploadModalOpen(true)}
       >
         <Plus size={21} />
         <span>Загрузить материал</span>
       </button>
 
       <UploadModal
+        key={String(isUploadModalOpen)}
         isOpen={isUploadModalOpen}
-        file={selectedFile}
         onClose={() => setIsUploadModalOpen(false)}
+        onUpload={handleUpload}
+        defaultSpaceId={
+          new URLSearchParams(location.search).get('space_id') ?? ''
+        }
       />
     </aside>
   )
