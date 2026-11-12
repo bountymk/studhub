@@ -91,7 +91,7 @@ def test_list_returns_own_and_public_materials(db_client, make_space, make_mater
 
     for row in rows:
         if row["id"] in expected:
-            assert set(row) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at"}
+            assert set(row) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
             download = db_client.get(row["file_url"], headers=auth_header(make_token(user_id)))
             assert download.status_code == 200
             assert download.content == b"Material contents"

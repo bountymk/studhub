@@ -1,7 +1,9 @@
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -10,6 +12,7 @@ from app.models import Space, Subject
 from app.schemas.space import SpaceCreate, SpaceRead, SpaceUpdate
 
 router = APIRouter(prefix="/spaces", tags=["spaces"])
+logger = logging.getLogger(__name__)
 
 
 def _get_own_space(space_id: uuid.UUID, user: CurrentUser, db: Session) -> Space:
@@ -74,8 +77,28 @@ def update_space(
     return space
 
 
-@router.delete("/{space_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{space_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        409: {"description": "Удаление заблокировано связанными записями"},
+        503: {"description": "Ошибка удаления из БД"},
+    },
+)
 def delete_space(space_id: uuid.UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    db.delete(_get_own_space(space_id, user, db))
-    db.commit()
+    try:
+        db.delete(_get_own_space(space_id, user, db))
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        if (
+            isinstance(exc, IntegrityError)
+            and (getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)) == "23503"
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Удаление пространства заблокировано связанными материалами или тестами",
+            ) from exc
+        logger.error("Не удалось удалить пространство: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось удалить пространство") from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

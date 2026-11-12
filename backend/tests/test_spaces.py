@@ -204,3 +204,85 @@ def test_stranger_cannot_change_is_public(db_client, subject_id):
     resp = db_client.patch(f"/spaces/{space_id}", json={"is_public": True}, headers=auth_header(stranger))
     assert resp.status_code == 404
     assert db_client.get(f"/spaces/{space_id}", headers=auth_header(owner)).json()["is_public"] is False
+
+
+
+def test_delete_space_cascades_materials_and_keeps_other_spaces(db_client, db_session, subject_id):
+    from app.models import Material, Space, SpaceMaterial, SpaceSubscription, Summary
+    from app.models import Test as Quiz, TestAttempt as Attempt
+    from sqlalchemy import text
+
+    rule = db_session.scalar(text("SELECT confdeltype FROM pg_constraint WHERE conrelid='public.material'::regclass AND conname='material_space_id_fkey'"))
+    if rule != 'c':
+        pytest.skip('В этой БД действуют ограничивающие правила удаления')
+    owner_id = uuid.uuid4()
+    token = make_token(owner_id)
+    source_id = uuid.UUID(_create_space(db_client, subject_id, token))
+    target = Space(user_id=uuid.uuid4(), subject_id=uuid.UUID(subject_id), title='Other space', is_public=True)
+    material = Material(space_id=source_id, subject_id=uuid.UUID(subject_id), user_id=owner_id, title='Cascade')
+    db_session.add_all([target, material])
+    db_session.flush()
+    quiz = Quiz(space_id=source_id, material_id=material.id, title='Quiz')
+    summary = Summary(material_id=material.id, content='Summary', length='short')
+    link = SpaceMaterial(space_id=target.id, material_id=material.id)
+    subscription = SpaceSubscription(user_id=target.user_id, space_id=source_id)
+    db_session.add_all([quiz, summary, link, subscription])
+    db_session.flush()
+    attempt = Attempt(test_id=quiz.id, user_id=owner_id)
+    db_session.add(attempt)
+    db_session.flush()
+    records = [(Material, material.id), (Quiz, quiz.id), (Summary, summary.id),
+               (SpaceMaterial, link.id), (SpaceSubscription, subscription.id), (Attempt, attempt.id)]
+    target_id = target.id
+    response = db_client.delete(f'/spaces/{source_id}', headers=auth_header(token))
+    assert response.status_code == 204
+    db_session.expire_all()
+    for model, identifier in records:
+        assert db_session.get(model, identifier) is None
+    assert db_session.get(Space, target_id) is not None
+
+
+
+@pytest.mark.parametrize('attribute', ['sqlstate', 'pgcode'])
+def test_delete_space_reports_foreign_key_conflict(db_client, db_session, subject_id, monkeypatch, attribute):
+    from sqlalchemy.exc import IntegrityError
+    from app.models import Space
+
+    token = make_token()
+    space_id = uuid.UUID(_create_space(db_client, subject_id, token))
+    error = Exception('Foreign key violation')
+    setattr(error, attribute, '23503')
+
+    def fail_commit():
+        raise IntegrityError('DELETE', {}, error)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, 'commit', fail_commit)
+        response = db_client.delete(f'/spaces/{space_id}', headers=auth_header(token))
+    assert response.status_code == 409
+    assert response.json() == {'detail': 'Удаление пространства заблокировано связанными материалами или тестами'}
+    assert db_session.get(Space, space_id) is not None
+
+
+def test_delete_space_with_materials_obeys_database_rules(db_client, db_session, subject_id):
+    from sqlalchemy import text
+    from app.models import Material, Space
+
+    owner_id = uuid.uuid4()
+    token = make_token(owner_id)
+    space_id = uuid.UUID(_create_space(db_client, subject_id, token))
+    material = Material(space_id=space_id, subject_id=uuid.UUID(subject_id), user_id=owner_id, title='Protected material')
+    db_session.add(material)
+    db_session.flush()
+    material_id = material.id
+    db_session.commit()
+    rule = db_session.scalar(text("SELECT confdeltype FROM pg_constraint WHERE conrelid='public.material'::regclass AND conname='material_space_id_fkey'"))
+    response = db_client.delete(f'/spaces/{space_id}', headers=auth_header(token))
+    db_session.expire_all()
+    if rule == 'c':
+        assert response.status_code == 204
+        assert db_session.get(Material, material_id) is None
+    else:
+        assert response.status_code == 409
+        assert db_session.get(Material, material_id) is not None
+        assert db_session.get(Space, space_id) is not None

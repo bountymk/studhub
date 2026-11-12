@@ -218,7 +218,7 @@ def test_response_keeps_original_fields(db_client, db_session, catalog):
     assert response.status_code == 200
     assert len(response.json()) == 1
     data = response.json()[0]
-    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at"}
+    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
     for name in ["id", "space_id", "subject_id", "user_id"]:
         assert data[name] == str(original[name])
     for name in ["title", "file_url", "file_type"]:

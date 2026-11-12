@@ -8,71 +8,97 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select, true
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, aliased
 
-from app.api.materials import _get_material_file_path, _material_file_response
+from app.api.materials import _get_material_file_path, _material_file_response, accessible_material_query
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import CurrentUser, get_current_user
-from app.models import Material, Space
-from app.schemas.material import MaterialDownloadLink, MaterialPage
+from app.models import Material, Space, SpaceMaterial
+from app.schemas.material import CatalogMaterialRead, MaterialDownloadLink, MaterialPage, MaterialRead
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/materials", tags=["catalog"])
 
 
+CatalogSort = Literal["date_desc", "date_asc", "title_asc", "title_desc", "popular", "size"]
+
+
+def _catalog_ordering(columns, sort: CatalogSort):
+    return {
+        "date_desc": (columns.created_at.desc(), columns.id),
+        "date_asc": (columns.created_at, columns.id),
+        "title_asc": (func.lower(columns.title), columns.id),
+        "title_desc": (func.lower(columns.title).desc(), columns.id),
+        "popular": (columns.additions_count.desc(), columns.id),
+        "size": (columns.file_size_bytes.desc().nulls_last(), columns.id),
+    }[sort]
+
+
 @router.get(
     "",
     response_model=MaterialPage,
-    summary="Получить каталог публичных материалов",
-    responses={503: {"description": "Ошибка получения каталога из БД"}},
+    summary="Получить каталог материалов",
+    responses={
+        404: {"description": "Выбранное пространство недоступно"},
+        503: {"description": "Ошибка получения каталога из БД"},
+    },
 )
 def list_catalog_materials(
     subject_id: uuid.UUID | None = Query(default=None, description="UUID предмета"),
-    search: str | None = Query(default=None, min_length=1, max_length=200, description="Часть названия без учёта регистра"),
-    sort: Literal["date_desc", "title_asc"] = "date_desc",
+    space_id: uuid.UUID | None = Query(default=None, description="Материалы своего или публичного пространства"),
+    search: str | None = Query(default=None, min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
+    sort: CatalogSort = "date_desc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = select(Material).join(Space, Space.id == Material.space_id).where(Space.is_public.is_(True))
-    if subject_id is not None:
-        query = query.where(Material.subject_id == subject_id)
-    if search is not None:
-        query = query.where(Material.title.icontains(search.strip(), autoescape=True))
-
-    # Одна SQL-команда даёт странице и total общий снимок данных.
-    filtered = query.cte("catalog_materials")
-    ordering = (
-        (filtered.c.created_at.desc(), filtered.c.id)
-        if sort == "date_desc"
-        else (func.lower(filtered.c.title), filtered.c.id)
-    )
-    page = select(filtered).order_by(*ordering).limit(limit).offset(offset).subquery()
-    totals = select(func.count().label("total")).select_from(filtered).subquery()
-    material = aliased(Material, page)
-    page_ordering = (
-        (page.c.created_at.desc(), page.c.id)
-        if sort == "date_desc"
-        else (func.lower(page.c.title), page.c.id)
-    )
-    statement = (
-        select(material, totals.c.total)
-        .select_from(totals)
-        .outerjoin(page, true())
-        .order_by(*page_ordering)
-    )
     try:
-        rows = db.execute(statement).all()
-        return MaterialPage(
-            items=[row[0] for row in rows if row[0] is not None],
-            total=rows[0].total,
-            limit=limit,
-            offset=offset,
+        additions = (
+            select(SpaceMaterial.material_id, func.count().label("additions_count"))
+            .group_by(SpaceMaterial.material_id)
+            .subquery()
         )
+        query = (
+            accessible_material_query(user, db, space_id)
+            .add_columns(func.coalesce(additions.c.additions_count, 0).label("additions_count"))
+            .outerjoin(additions, additions.c.material_id == Material.id)
+        )
+        if space_id is None:
+            query = query.where(Space.is_public.is_(True))
+        if subject_id is not None:
+            query = query.where(Material.subject_id == subject_id)
+        if search is not None:
+            needle = search.strip()
+            query = query.where(or_(
+                Material.title.icontains(needle, autoescape=True),
+                Material.authors.icontains(needle, autoescape=True),
+                Material.description.icontains(needle, autoescape=True),
+            ))
+        # Страница и total читаются одной SQL-командой в общем снимке данных.
+        filtered = query.cte("catalog_materials")
+        page = (
+            select(filtered).order_by(*_catalog_ordering(filtered.c, sort))
+            .limit(limit).offset(offset).subquery()
+        )
+        totals = select(func.count().label("total")).select_from(filtered).subquery()
+        material = aliased(Material, page)
+        statement = (
+            select(material, page.c.additions_count, totals.c.total)
+            .select_from(totals).outerjoin(page, true())
+            .order_by(*_catalog_ordering(page.c, sort))
+        )
+        rows = db.execute(statement).all()
+        items = [
+            CatalogMaterialRead(
+                **MaterialRead.model_validate(row[0]).model_dump(), additions_count=row.additions_count
+            )
+            for row in rows if row[0] is not None
+        ]
+        return MaterialPage(items=items, total=rows[0].total, limit=limit, offset=offset)
     except SQLAlchemyError as exc:
         db.rollback()
         logger.error("Не удалось получить каталог материалов: %s", type(exc).__name__)

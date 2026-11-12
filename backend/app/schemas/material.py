@@ -15,10 +15,23 @@ class MaterialRead(BaseModel):
     file_url: str | None
     file_type: str | None
     created_at: datetime
+    authors: str | None = None
+    description: str | None = None
+    page_count: int | None = None
+    file_size_bytes: int | None = None
+
+
+class CatalogMaterialRead(MaterialRead):
+    additions_count: int
+
+
+class MaterialDuplicateRead(BaseModel):
+    is_duplicate: bool
+    material: MaterialRead | None
 
 
 class MaterialPage(BaseModel):
-    items: list[MaterialRead]
+    items: list[CatalogMaterialRead]
     total: int
     limit: int
     offset: int

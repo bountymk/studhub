@@ -5,6 +5,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -15,7 +17,7 @@ from app.core.database import get_db
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
-from app.schemas.material import MaterialRead
+from app.schemas.material import MaterialDuplicateRead, MaterialRead
 from app.schemas.space_material import SpaceMaterialRead
 
 logger = logging.getLogger(__name__)
@@ -27,6 +29,11 @@ FILE_TYPES = {
     "txt": "text/plain",
 }
 CHUNK_SIZE = 1024 * 1024
+
+
+@router.get("/materials/upload-options", summary="Получить ограничения загрузки")
+def material_upload_options(user: CurrentUser = Depends(get_current_user)):
+    return {"max_size_bytes": settings.MAX_UPLOAD_SIZE_MB * CHUNK_SIZE, "allowed_extensions": list(FILE_TYPES)}
 
 
 async def _get_upload_title(
@@ -79,6 +86,8 @@ def upload_material(
     file: UploadFile = File(..., description="Файл PDF, DOCX или TXT", json_schema_extra={"format": "binary"}),
     user: CurrentUser = Depends(get_current_user),
     title: str | None = Depends(_get_upload_title),
+    authors: str | None = Form(default=None, max_length=500),
+    description: str | None = Form(default=None, max_length=5000),
     db: Session = Depends(get_db),
 ):
     space = _get_own_space(space_id, user, db)
@@ -98,6 +107,8 @@ def upload_material(
         user_id=user.id,
         title=material_title,
         file_type=file_type,
+        authors=(authors or "").strip() or None,
+        description=(description or "").strip() or None,
     )
     file_path = None
     file_created = False
@@ -131,6 +142,14 @@ def upload_material(
             raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
 
         material.file_url = f"/materials/{material.id}/file"
+        material.file_size_bytes = size
+        if file_type == "pdf":
+            try:
+                reader = PdfReader(file_path)
+                if not reader.is_encrypted:
+                    material.page_count = len(reader.pages)
+            except (PdfReadError, ValueError, KeyError, TypeError, IndexError, RecursionError):
+                logger.info("Число страниц PDF определить не удалось")
         # Готовим ответ до commit, чтобы после успешного сохранения не делать новый запрос к БД.
         result = MaterialRead.model_validate(material)
         db.commit()
@@ -146,6 +165,47 @@ def upload_material(
             raise HTTPException(status_code=503, detail="Не удалось сохранить материал") from exc
         raise
     return result
+
+
+@router.post(
+    "/materials/duplicates/check",
+    response_model=MaterialDuplicateRead,
+    summary="Проверить файл на дубли во всём каталоге",
+    responses={
+        400: {"description": "Пустой файл"},
+        413: {"description": "Превышен допустимый размер файла"},
+        415: {"description": "Расширение файла не поддерживается"},
+        503: {"description": "Ошибка чтения хранилища или БД"},
+    },
+)
+def check_material_duplicate(
+    file: UploadFile = File(..., json_schema_extra={"format": "binary"}),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if Path(file.filename or "").suffix.lower().lstrip(".") not in FILE_TYPES:
+        raise HTTPException(status_code=415, detail="Поддерживаются только PDF, DOCX и TXT")
+    size = 0
+    digest = hashlib.sha256()
+    try:
+        while chunk := file.file.read(CHUNK_SIZE):
+            size += len(chunk)
+            if size > settings.MAX_UPLOAD_SIZE_MB * CHUNK_SIZE:
+                raise HTTPException(status_code=413, detail=f"Размер файла превышает {settings.MAX_UPLOAD_SIZE_MB} МиБ")
+            digest.update(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="Файл не должен быть пустым")
+        duplicate = find_duplicate_material(digest.hexdigest(), db)
+        accessible = None
+        if duplicate is not None:
+            source = db.get(Space, duplicate.space_id)
+            if source is not None and (source.user_id == user.id or source.is_public):
+                accessible = MaterialRead.model_validate(duplicate)
+        return MaterialDuplicateRead(is_duplicate=duplicate is not None, material=accessible)
+    except (OSError, SQLAlchemyError) as exc:
+        db.rollback()
+        logger.error("Не удалось проверить файл на дубли: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось проверить файл на дубли") from exc
 
 
 @router.post(
@@ -213,26 +273,31 @@ def list_materials(
     db: Session = Depends(get_db),
 ):
     try:
-        query = (
-            select(Material)
-            .join(Space, Space.id == Material.space_id)
-            .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
-        )
-        if space_id is not None:
-            space = db.get(Space, space_id)
-            if space is None or (space.user_id != user.id and not space.is_public):
-                raise HTTPException(status_code=404, detail="Пространство не найдено")
-            added_to_space = (
-                select(SpaceMaterial.id)
-                .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
-                .exists()
-            )
-            query = query.where(or_(Material.space_id == space_id, added_to_space))
+        query = accessible_material_query(user, db, space_id)
         return db.scalars(query.order_by(Material.created_at.desc(), Material.id)).all()
     except SQLAlchemyError as exc:
         db.rollback()
         logger.error("Не удалось получить материалы: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось получить материалы") from exc
+
+
+def accessible_material_query(user: CurrentUser, db: Session, space_id: uuid.UUID | None = None):
+    query = (
+        select(Material)
+        .join(Space, Space.id == Material.space_id)
+        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
+    )
+    if space_id is not None:
+        space = db.get(Space, space_id)
+        if space is None or (space.user_id != user.id and not space.is_public):
+            raise HTTPException(status_code=404, detail="Пространство не найдено")
+        added_to_space = (
+            select(SpaceMaterial.id)
+            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
+            .exists()
+        )
+        query = query.where(or_(Material.space_id == space_id, added_to_space))
+    return query
 
 
 @router.get("/materials/{material_id}/file", summary="Скачать файл материала")

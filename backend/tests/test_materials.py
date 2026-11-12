@@ -76,7 +76,7 @@ def test_upload_persists_metadata_and_file(
     resp = _upload(db_client, space, owner, filename, content, data={"title": "  Первая лекция  "})
     assert resp.status_code == 201
     data = resp.json()
-    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at"}
+    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
     assert data["space_id"] == str(space.id)
     assert data["subject_id"] == str(space.subject_id)
     assert data["user_id"] == str(owner)
@@ -474,3 +474,87 @@ def test_legacy_materials_do_not_expose_local_paths(db_client, db_session, space
     db_session.flush()
     resp = db_client.get(f"/materials/{material.id}/file", headers=auth_header(make_token(owner)))
     assert resp.status_code == 404
+
+
+
+def test_upload_saves_authors_description_size_and_pdf_pages(db_client, db_session, space, owner):
+    from pypdf import PdfWriter
+
+    pdf = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.add_blank_page(width=100, height=100)
+    writer.write(pdf)
+    content = pdf.getvalue()
+    response = _upload(db_client, space, owner, 'pages.pdf', content,
+                       data={'authors': '  Иванов И.  ', 'description': '  Лекции  '})
+    assert response.status_code == 201
+    data = response.json()
+    assert data['authors'] == 'Иванов И.'
+    assert data['description'] == 'Лекции'
+    assert data['file_size_bytes'] == len(content)
+    assert data['page_count'] == 2
+    saved = db_session.get(Material, uuid.UUID(data['id']))
+    assert saved.authors == data['authors']
+    assert saved.page_count == 2
+
+
+@pytest.mark.parametrize('field,content', [('authors', 'x' * 501), ('description', 'x' * 5001)], ids=['authors-too-long', 'description-too-long'])
+def test_upload_rejects_excessive_metadata(db_client, space, owner, field, content):
+    assert _upload(db_client, space, owner, data={field: content}).status_code == 422
+
+
+def test_upload_options_match_configured_limit(client, monkeypatch):
+    monkeypatch.setattr(settings, 'MAX_UPLOAD_SIZE_MB', 7)
+    assert client.get('/materials/upload-options').status_code == 401
+    response = client.get('/materials/upload-options', headers=auth_header(make_token()))
+    assert response.status_code == 200
+    assert response.json() == {'max_size_bytes': 7 * 1024 * 1024, 'allowed_extensions': ['pdf', 'docx', 'txt']}
+
+
+def test_duplicate_check_finds_renamed_file_and_performs_no_writes(db_client, db_session, space, owner, upload_dir):
+    original = _upload(db_client, space, owner).json()
+    before = set(upload_dir.iterdir())
+    response = db_client.post('/materials/duplicates/check', headers=auth_header(make_token(owner)),
+                              files={'file': ('renamed.PDF', b'Lecture notes')})
+    assert response.status_code == 200
+    assert response.json()['is_duplicate'] is True
+    assert response.json()['material']['id'] == original['id']
+    assert set(upload_dir.iterdir()) == before
+    assert len(db_session.scalars(select(Material).where(Material.space_id == space.id)).all()) == 1
+
+
+@pytest.mark.parametrize('is_public', [False, True])
+def test_duplicate_check_hides_private_metadata(db_client, db_session, space, owner, is_public):
+    space.is_public = is_public
+    db_session.flush()
+    original = _upload(db_client, space, owner).json()
+    response = db_client.post('/materials/duplicates/check', headers=auth_header(make_token(uuid.uuid4())),
+                              files={'file': ('lecture.txt', b'Lecture notes')})
+    assert response.status_code == 200
+    data = response.json()
+    assert data['is_duplicate'] is True
+    if is_public:
+        assert data['material']['id'] == original['id']
+    else:
+        assert data['material'] is None
+        assert original['id'] not in response.text
+        assert original['title'] not in response.text
+
+
+@pytest.mark.parametrize('filename,content,expected', [
+    ('lecture.txt', b'', 400), ('lecture.exe', b'Notes', 415),
+    ('lecture.txt', b'x' * (1024 * 1024 + 1), 413), ('lecture.txt', b'Unique contents', 200),
+], ids=['empty', 'unsupported', 'too-large', 'unique'])
+def test_duplicate_check_validation(db_client, owner, monkeypatch, filename, content, expected):
+    monkeypatch.setattr(settings, 'MAX_UPLOAD_SIZE_MB', 1)
+    response = db_client.post('/materials/duplicates/check', headers=auth_header(make_token(owner)),
+                              files={'file': (filename, content)})
+    assert response.status_code == expected
+    if expected == 200:
+        assert response.json() == {'is_duplicate': False, 'material': None}
+
+
+def test_duplicate_check_requires_auth(client):
+    response = client.post('/materials/duplicates/check', files={'file': ('lecture.txt', b'Notes')})
+    assert response.status_code == 401

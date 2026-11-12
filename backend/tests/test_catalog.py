@@ -111,13 +111,13 @@ def test_search_treats_special_characters_literally(db_client, catalog_data, val
     assert page["items"][0]["id"] == str(material.id)
 
 
-@pytest.mark.parametrize("sort", ["date_desc", "title_asc"])
+@pytest.mark.parametrize("sort", ["date_desc", "date_asc", "title_asc", "title_desc"])
 def test_sort_and_pagination_are_stable(db_client, catalog_data, sort):
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
     alpha, _ = catalog_data.create("Alpha", created_at=now)
     beta, _ = catalog_data.create("beta", created_at=now - timedelta(days=1))
     gamma, _ = catalog_data.create("Gamma", created_at=now + timedelta(days=1))
-    expected = [gamma, alpha, beta] if sort == "date_desc" else [alpha, beta, gamma]
+    expected = {"date_desc": [gamma, alpha, beta], "date_asc": [beta, alpha, gamma], "title_asc": [alpha, beta, gamma], "title_desc": [gamma, beta, alpha]}[sort]
     rows = [_page(db_client, catalog_data, sort=sort, limit=1, offset=i) for i in range(3)]
     assert [page["items"][0]["id"] for page in rows] == [str(item.id) for item in expected]
     assert all(page["total"] == 3 and page["limit"] == 1 for page in rows)
@@ -145,7 +145,7 @@ def test_equal_sort_values_use_uuid_and_links_do_not_duplicate_rows(db_client, d
 
 @pytest.mark.parametrize("params", [
     {"limit": 0}, {"limit": 101}, {"limit": "bad"}, {"offset": -1},
-    {"subject_id": "bad"}, {"sort": "popular"}, {"search": ""}, {"search": "x" * 201},
+    {"subject_id": "bad"}, {"sort": "unknown"}, {"search": ""}, {"search": "x" * 201},
 ])
 def test_invalid_catalog_parameters(db_client, params):
     response = db_client.get(CATALOG_URL, params=params, headers=auth_header(make_token()))
@@ -262,6 +262,52 @@ def test_catalog_is_documented(client):
     paths = client.get("/openapi.json").json()["paths"]
     operation = paths[CATALOG_URL]["get"]
     assert operation["security"] == [{"HTTPBearer": []}]
-    assert {param["name"] for param in operation["parameters"]} == {"subject_id", "search", "sort", "limit", "offset"}
+    assert {param["name"] for param in operation["parameters"]} == {"subject_id", "space_id", "search", "sort", "limit", "offset"}
     assert paths[CATALOG_URL + "/{material_id}/download-link"]["post"]["security"] == [{"HTTPBearer": []}]
     assert "security" not in paths[CATALOG_URL + "/{material_id}/file"]["get"]
+
+
+
+def test_catalog_searches_authors_and_description(db_client, db_session, catalog_data):
+    material, _ = catalog_data.create()
+    material.authors = 'ИВАНОВ ' + catalog_data.prefix
+    material.description = 'ИНТЕГРАЛЫ ' + catalog_data.prefix
+    db_session.flush()
+    for search in ['иванов ' + catalog_data.prefix, 'интегралы ' + catalog_data.prefix]:
+        page = _page(db_client, catalog_data, search=search)
+        assert page['total'] == 1
+        assert page['items'][0]['id'] == str(material.id)
+
+
+def test_catalog_sorts_real_link_counts_and_file_sizes(db_client, db_session, catalog_data):
+    smaller, _ = catalog_data.create('Smaller')
+    larger, target = catalog_data.create('Larger')
+    unknown, _ = catalog_data.create('Unknown')
+    smaller.file_size_bytes = 10
+    larger.file_size_bytes = 100
+    db_session.add(SpaceMaterial(space_id=target.id, material_id=smaller.id))
+    db_session.flush()
+    by_popularity = _page(db_client, catalog_data, sort='popular')['items']
+    assert by_popularity[0]['id'] == str(smaller.id)
+    assert by_popularity[0]['additions_count'] == 1
+    assert all(row['additions_count'] == 0 for row in by_popularity[1:])
+    by_size = _page(db_client, catalog_data, sort='size')['items']
+    assert [row['id'] for row in by_size] == [str(larger.id), str(smaller.id), str(unknown.id)]
+
+
+def test_catalog_space_scope_uses_source_permissions(db_client, db_session, catalog_data):
+    own_private, target = catalog_data.create('Own private', public=False)
+    public, _ = catalog_data.create('Public', owner=uuid.uuid4())
+    foreign_private, _ = catalog_data.create('Foreign private', public=False, owner=uuid.uuid4())
+    db_session.add_all([
+        SpaceMaterial(space_id=target.id, material_id=public.id),
+        SpaceMaterial(space_id=target.id, material_id=foreign_private.id),
+    ])
+    db_session.flush()
+    rows = _page(db_client, catalog_data, space_id=str(target.id))
+    assert {row['id'] for row in rows['items']} == {str(own_private.id), str(public.id)}
+    global_rows = _page(db_client, catalog_data)
+    assert str(own_private.id) not in {row['id'] for row in global_rows['items']}
+    response = db_client.get(CATALOG_URL, params={'space_id': str(foreign_private.space_id)},
+                             headers=auth_header(make_token(catalog_data.user_id)))
+    assert response.status_code == 404
