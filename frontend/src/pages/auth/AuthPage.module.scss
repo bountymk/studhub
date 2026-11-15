@@ -1,0 +1,101 @@
+@use 'sass:color';
+@use '@/shared/styles/variables' as *;
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: $bg-base;
+  padding: $sp-5;
+}
+
+.card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: $sp-5;
+}
+
+.logo {
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.logoStud {
+  color: $text-primary;
+}
+
+.logoHub {
+  color: $accent;
+}
+
+.tabs {
+  display: flex;
+  background-color: $surface;
+  border-radius: $radius-pill;
+  padding: $sp-1;
+}
+
+.tab {
+  flex: 1;
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: $text-secondary;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: $radius-pill;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.tabActive {
+  background-color: $accent;
+  color: #fff;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: $sp-4;
+}
+
+.forgot {
+  align-self: flex-end;
+  color: $text-secondary;
+  font-size: 13px;
+  transition: color 0.15s;
+
+  &:hover {
+    color: $text-primary;
+  }
+}
+
+.success {
+  color: color.adjust($success, $lightness: 20%);
+  background-color: color.change($success, $alpha: 0.12);
+  border: 1px solid color.change($success, $alpha: 0.4);
+  border-radius: $radius-md;
+  padding: $sp-3 $sp-4;
+  font-size: 13px;
+}
+
+.eyeButton {
+  background: none;
+  border: none;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  padding: 0;
+  transition: color 0.15s;
+
+  &:hover {
+    color: $text-primary;
+  }
+}
