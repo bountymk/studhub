@@ -1,7 +1,16 @@
 node_modules
 dist
-.env.local
+.env*
+!.env.example
 *.local
+.npmrc
+.git
+.idea
+.vscode
+test-results
+playwright-report
+tests
+*.log
 .husky
 Dockerfile
 .dockerignore
