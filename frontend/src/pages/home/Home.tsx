@@ -4,12 +4,18 @@ import { Sidebar } from '../../components/Sidebar/Sidebar'
 import { Header } from '../../components/Header/Header'
 import { SubjectCard } from '../../components/SubjectCard/SubjectCard'
 import { RecentSummaries } from '../../components/RecentSummaries/RecentSummaries'
-import { getSpace } from '@/shared/api/spaces'
+import {
+  deleteSpace,
+  getSpace,
+  unsubscribe,
+  updateSpace,
+} from '@/shared/api/spaces'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { subjectLook } from '@/shared/subjects'
 import {
   downloadMaterial,
   materialFormat,
+  notifyDataChanged,
   shareMaterial,
 } from '@/shared/api/materials'
 import type { Subject, Summary } from '../../data/dashboard'
@@ -25,6 +31,7 @@ export function Home() {
     error,
   } = useWorkspaceData()
   const [search, setSearch] = useState('')
+  const [actionError, setActionError] = useState('')
 
   const normalizedSearch = search.trim().toLocaleLowerCase('ru')
   const subjectNames = useMemo(
@@ -97,6 +104,45 @@ export function Home() {
     }
   }
 
+  async function handleDeleteSpace(id: string) {
+    const space = spaces.find((item) => item.id === id)
+    if (!space) return
+
+    const confirmText = space.isOwn
+      ? 'Вы уверены, что хотите удалить это пространство?'
+      : 'Вы уверены, что хотите отписаться от этого пространства?'
+    if (!window.confirm(confirmText)) return
+
+    setActionError('')
+    try {
+      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
+      notifyDataChanged()
+    } catch (reason) {
+      setActionError(
+        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+      )
+    }
+  }
+
+  async function handleRenameSpace(id: string, newTitle: string) {
+    const space = spaces.find((item) => item.id === id)
+    if (!space) return
+
+    setActionError('')
+    if (!space.isOwn) {
+      setActionError('Переименовать можно только своё пространство')
+      return
+    }
+    try {
+      await updateSpace(id, { title: newTitle })
+      notifyDataChanged()
+    } catch (reason) {
+      setActionError(
+        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+      )
+    }
+  }
+
   async function handleShare(item: Summary) {
     try {
       await shareMaterial(item.id)
@@ -126,15 +172,22 @@ export function Home() {
                   key={subject.id}
                   subject={subject}
                   onOpen={handleOpenSubject}
+                  onDelete={handleDeleteSpace}
+                  onRename={handleRenameSpace}
                 />
               ))}
             </div>
 
-            {(loading || error || filteredSubjects.length === 0) && (
+            {(loading ||
+              error ||
+              actionError ||
+              filteredSubjects.length === 0) && (
               <p className={styles.empty}>
                 {loading
                   ? 'Загрузка…'
-                  : error || 'Предметные пространства не найдены.'}
+                  : error ||
+                    actionError ||
+                    'Предметные пространства не найдены.'}
               </p>
             )}
           </section>
