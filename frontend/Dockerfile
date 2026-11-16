@@ -3,9 +3,10 @@ FROM node:24-alpine AS build
 
 WORKDIR /app
 
+ENV HUSKY=0
 COPY package.json package-lock.json ./
-# --ignore-scripts: не запускать husky (в контейнере нет .git)
-RUN npm ci --ignore-scripts
+# Husky отключён; необходимые install-скрипты зависимостей выполняются.
+RUN npm ci --no-audit --no-fund
 
 COPY . .
 

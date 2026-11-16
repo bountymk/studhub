@@ -13,7 +13,9 @@ RUN pip install -r requirements.txt
 
 COPY app ./app
 COPY scripts ./scripts
+COPY docker_entrypoint.py ./docker_entrypoint.py
 
 EXPOSE 8000
 
+ENTRYPOINT ["python", "/app/docker_entrypoint.py"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
