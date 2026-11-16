@@ -1,0 +1,41 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
+from app.api import auth, catalog, materials, spaces, subjects, subscriptions
+from app.core import database
+from app.core.config import settings
+
+app = FastAPI(title="StudyHub API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth.router)
+app.include_router(subjects.router)
+# subscriptions подключён раньше spaces: иначе /spaces/subscribed совпадёт с /spaces/{space_id}
+app.include_router(subscriptions.router)
+app.include_router(spaces.router)
+app.include_router(materials.router)
+app.include_router(catalog.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/health/db")
+def health_db():
+    if database.engine is None:
+        raise HTTPException(status_code=503, detail="DATABASE_URL не задан")
+    try:
+        with database.engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        # детали ошибки не отдаём наружу: в них может быть хост или имя пользователя БД
+        raise HTTPException(status_code=503, detail="База данных недоступна")
+    return {"status": "ok", "db": "ok"}

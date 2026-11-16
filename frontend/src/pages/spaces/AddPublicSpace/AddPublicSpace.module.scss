@@ -1,0 +1,355 @@
+@use '@/shared/styles/variables' as *;
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $sp-4;
+  background: rgb(0 0 0 / 60%);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 700px;
+  max-height: 90vh;
+  border: 1px solid $input-border;
+  border-radius: $radius-lg;
+  background: $surface;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 40%);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $sp-4 $sp-5;
+  border-bottom: 1px solid $input-border;
+
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: $text-primary;
+    display: flex;
+    align-items: center;
+    gap: $sp-2;
+  }
+}
+
+.closeButton {
+  background: transparent;
+  border: none;
+  color: $text-secondary;
+  cursor: pointer;
+  padding: $sp-1;
+  border-radius: $radius-sm;
+  display: flex;
+
+  &:hover {
+    color: $text-primary;
+    background: $surface-hover;
+  }
+}
+
+.content {
+  padding: $sp-5;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: $sp-5;
+}
+
+/* Поиск и фильтры */
+.filtersWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: $sp-4;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: $sp-3;
+  min-height: 44px;
+  padding: 0 $sp-4;
+  background: $input-bg;
+  border: 1px solid $input-border;
+  border-radius: $radius-md;
+  color: $text-muted;
+
+  &:focus-within {
+    border-color: $accent;
+  }
+
+  input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: $text-primary;
+    outline: none;
+
+    &::placeholder {
+      color: $text-muted;
+    }
+  }
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $sp-2;
+}
+
+.filter {
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: $input-bg;
+  color: $text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+
+  &:hover {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+.filterActive {
+  border-color: $accent;
+  background: rgb(18 52 153 / 25%);
+  color: $text-primary;
+}
+
+/* Список пространств */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: $sp-3;
+}
+
+.listTitle {
+  margin: 0 0 $sp-2;
+  font-size: 15px;
+  color: $text-primary;
+  font-weight: 500;
+}
+
+.empty {
+  text-align: center;
+  color: $text-secondary;
+  padding: $sp-4;
+}
+
+/* Карточка пространства */
+.card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $sp-4;
+  padding: $sp-3 $sp-4;
+  border: 1px solid transparent;
+  border-radius: $radius-md;
+  transition: transform 150ms ease;
+
+  &:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.cardInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cardTitle {
+  font-size: 15px;
+  font-weight: 500;
+  color: #fff;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: $sp-2;
+}
+
+.subjectTag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.cardMeta {
+  font-size: 13px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.cardDetails {
+  font-size: 12px;
+  color: rgb(255 255 255 / 50%);
+  margin-top: 2px;
+}
+
+/* Кнопка добавить */
+.addButton {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  background: transparent;
+  color: $text-primary;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+
+  &:hover {
+    background: rgb(255 255 255 / 10%);
+  }
+}
+
+/* Кнопка отмена внизу */
+.footer {
+  padding: $sp-4 $sp-5;
+  border-top: 1px solid $input-border;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cancelButton {
+  padding: 8px 16px;
+  background: transparent;
+  color: $text-secondary;
+  border: 1px solid $input-border;
+  border-radius: $radius-sm;
+  cursor: pointer;
+
+  &:hover {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+/* Градиенты для карточек и стили кнопок */
+.math {
+  background: linear-gradient(
+    160deg,
+    rgb(124 58 237 / 80%),
+    rgb(124 58 237 / 20%)
+  );
+  border-color: rgb(124 58 237 / 40%);
+
+  .subjectTag {
+    background: rgb(124 58 237 / 30%);
+    color: $subject-math-icon;
+  }
+
+  .addButton {
+    border-color: $subject-math;
+    color: $subject-math-icon;
+    &:hover {
+      background: rgb(124 58 237 / 20%);
+    }
+  }
+}
+
+.computer {
+  background: linear-gradient(
+    160deg,
+    rgb(13 148 136 / 80%),
+    rgb(13 148 136 / 20%)
+  );
+  border-color: rgb(13 148 136 / 40%);
+
+  .subjectTag {
+    background: rgb(13 148 136 / 30%);
+    color: $subject-computer-icon;
+  }
+
+  .addButton {
+    border-color: $subject-computer;
+    color: $subject-computer-icon;
+    &:hover {
+      background: rgb(13 148 136 / 20%);
+    }
+  }
+}
+
+.biology {
+  background: linear-gradient(
+    160deg,
+    rgb(5 150 105 / 80%),
+    rgb(5 150 105 / 20%)
+  );
+  border-color: rgb(5 150 105 / 40%);
+
+  .subjectTag {
+    background: rgb(5 150 105 / 30%);
+    color: $subject-biology-icon;
+  }
+
+  .addButton {
+    border-color: $subject-biology;
+    color: $subject-biology-icon;
+    &:hover {
+      background: rgb(5 150 105 / 20%);
+    }
+  }
+}
+
+.physics {
+  background: linear-gradient(
+    160deg,
+    rgb(37 99 235 / 80%),
+    rgb(37 99 235 / 20%)
+  );
+  border-color: rgb(37 99 235 / 40%);
+
+  .subjectTag {
+    background: rgb(37 99 235 / 30%);
+    color: $subject-physics-icon;
+  }
+
+  .addButton {
+    border-color: $subject-physics;
+    color: $subject-physics-icon;
+    &:hover {
+      background: rgb(37 99 235 / 20%);
+    }
+  }
+}
+
+.english {
+  background: linear-gradient(
+    160deg,
+    rgb(220 38 38 / 80%),
+    rgb(220 38 38 / 20%)
+  );
+  border-color: rgb(220 38 38 / 40%);
+
+  .subjectTag {
+    background: rgb(220 38 38 / 30%);
+    color: $subject-english-icon;
+  }
+
+  .addButton {
+    border-color: $subject-english;
+    color: $subject-english-icon;
+    &:hover {
+      background: rgb(220 38 38 / 20%);
+    }
+  }
+}
