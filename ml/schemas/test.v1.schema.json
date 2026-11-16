@@ -1,0 +1,333 @@
+{
+  "$defs": {
+    "AnswerOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "AnswerOption",
+      "type": "object"
+    },
+    "GenerationInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provider": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "pipeline_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pipeline Version",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "provider",
+        "model",
+        "pipeline_version",
+        "prompt_version"
+      ],
+      "title": "GenerationInfo",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "MultipleChoiceQuestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "prompt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/AnswerOption"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "points": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Points",
+          "type": "integer"
+        },
+        "extensions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Extensions",
+          "type": "object"
+        },
+        "type": {
+          "const": "multiple",
+          "title": "Type",
+          "type": "string"
+        },
+        "correct_answer_ids": {
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[\\w-]+$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Correct Answer Ids",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "prompt",
+        "options",
+        "explanation",
+        "type",
+        "correct_answer_ids"
+      ],
+      "title": "MultipleChoiceQuestion",
+      "type": "object"
+    },
+    "SingleChoiceQuestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[\\w-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "prompt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/AnswerOption"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Options",
+          "type": "array"
+        },
+        "explanation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "points": {
+          "default": 1,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Points",
+          "type": "integer"
+        },
+        "extensions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Extensions",
+          "type": "object"
+        },
+        "type": {
+          "const": "single",
+          "title": "Type",
+          "type": "string"
+        },
+        "correct_answer_ids": {
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "pattern": "^[\\w-]+$",
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Correct Answer Ids",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "prompt",
+        "options",
+        "explanation",
+        "type",
+        "correct_answer_ids"
+      ],
+      "title": "SingleChoiceQuestion",
+      "type": "object"
+    },
+    "TestMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "material_id": {
+          "format": "uuid",
+          "title": "Material Id",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "language": {
+          "maxLength": 35,
+          "minLength": 2,
+          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$",
+          "title": "Language",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "generation": {
+          "$ref": "#/$defs/GenerationInfo"
+        },
+        "extensions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Extensions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "material_id",
+        "title",
+        "language",
+        "created_at",
+        "generation"
+      ],
+      "title": "TestMetadata",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/TestMetadata"
+    },
+    "questions": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "multiple": "#/$defs/MultipleChoiceQuestion",
+            "single": "#/$defs/SingleChoiceQuestion"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/SingleChoiceQuestion"
+          },
+          {
+            "$ref": "#/$defs/MultipleChoiceQuestion"
+          }
+        ]
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Extensions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "metadata",
+    "questions"
+  ],
+  "title": "TestDocument",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:studyhub:test:1.0"
+}

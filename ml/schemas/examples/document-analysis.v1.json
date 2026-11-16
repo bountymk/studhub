@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "id": "c40c0bc4-375a-47d3-aa8d-b98cbdd51209",
+  "material_id": "3e8cc602-e164-41d1-aa11-c3f377631e72",
+  "created_at": "2026-10-30T08:00:00Z",
+  "source": {
+    "filename": "docker.txt",
+    "format": "txt",
+    "sha256": "6b50640fdd06b1908f0c9b7dece15007d96572624e085867af456ed88a2cd921",
+    "size_bytes": 818,
+    "text_characters": 473,
+    "page_count": null,
+    "warnings": []
+  },
+  "topic": "Docker: контейнеры, сеть и хранение данных",
+  "summary": {
+    "content": "Docker изолирует приложения в контейнерах. Внутри контейнера localhost указывает на сам контейнер. Сервисы Compose в общей сети доступны друг другу по имени. Volume сохраняет данные при пересоздании контейнера; при удалении самого тома данные удаляются.",
+    "length": "short",
+    "language": "ru",
+    "max_words": 100,
+    "word_count": 34
+  },
+  "generation": {
+    "kind": "document_summary",
+    "provider": "manual-example",
+    "model": "not-a-model",
+    "pipeline_version": "1.0.0",
+    "prompt_version": "example-v1",
+    "parameters": {
+      "synthetic_example": true
+    }
+  }
+}
