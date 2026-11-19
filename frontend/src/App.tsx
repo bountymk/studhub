@@ -1,15 +1,26 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router-dom'
+
 import { AuthPage } from '@/pages/auth/AuthPage'
 import { Home } from '@/pages/home/Home'
 import { CatalogPage } from '@/pages/catalog/CatalogPage'
 import { SpacesPage } from '@/pages/spaces/SpacesPage'
+import { SpaceDetailPage } from '@/pages/spaces/SpaceDetailPage/SpaceDetailPage'
 import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
 
 export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/auth" element={<AuthPage />} />
+        <Route
+          path="/auth"
+          element={<AuthPage />}
+        />
+
         <Route
           path="/"
           element={
@@ -18,6 +29,7 @@ export function App() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/catalog"
           element={
@@ -26,6 +38,7 @@ export function App() {
             </ProtectedRoute>
           }
         />
+
         <Route
           path="/spaces"
           element={
@@ -34,7 +47,20 @@ export function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="*" element={<Navigate to="/" replace />} />
+
+        <Route
+          path="/spaces/:id"
+          element={
+            <ProtectedRoute>
+              <SpaceDetailPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </BrowserRouter>
   )

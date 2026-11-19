@@ -1,3 +1,4 @@
+
 @use '@/shared/styles/variables' as *;
 
 .header {
@@ -37,10 +38,6 @@
     &::placeholder {
       color: $text-muted;
     }
-
-    &:focus-visible {
-      outline: none;
-    }
   }
 }
 
@@ -51,7 +48,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  cursor: pointer;
+  cursor: default;
 }
 
 .greeting {
@@ -63,11 +60,13 @@
   display: grid;
   width: 46px;
   height: 46px;
+  flex-shrink: 0;
   place-items: center;
   border-radius: 50%;
   background: $surface;
   color: $text-primary;
-  font-size: 17px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 @media (max-width: 600px) {
@@ -87,6 +86,5 @@
   .avatar {
     width: 40px;
     height: 40px;
-    flex-shrink: 0;
   }
 }

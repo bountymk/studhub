@@ -1,6 +1,6 @@
+
 import { api } from './http'
 
-// типы повторяют ответы бэкенда (SubjectRead, SpaceRead)
 export interface SubjectDto {
   id: string
   name: string
@@ -42,10 +42,14 @@ export const getPublicSpaces = (signal?: AbortSignal) =>
 export const getSubscribedSpaces = (signal?: AbortSignal) =>
   api<SpaceDto[]>('/spaces/subscribed', { signal })
 
-export const getSpace = (id: string) => api<SpaceDto>(`/spaces/${id}`)
+export const getSpace = (id: string, signal?: AbortSignal) =>
+  api<SpaceDto>(`/spaces/${id}`, { signal })
 
 export const createSpace = (data: SpaceCreateDto) =>
-  api<SpaceDto>('/spaces', { method: 'POST', body: JSON.stringify(data) })
+  api<SpaceDto>('/spaces', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
 
 export const updateSpace = (id: string, data: SpaceUpdateDto) =>
   api<SpaceDto>(`/spaces/${id}`, {
@@ -57,7 +61,11 @@ export const deleteSpace = (id: string) =>
   api<void>(`/spaces/${id}`, { method: 'DELETE' })
 
 export const subscribe = (id: string) =>
-  api<SubscriptionDto>(`/spaces/${id}/subscription`, { method: 'POST' })
+  api<SubscriptionDto>(`/spaces/${id}/subscription`, {
+    method: 'POST',
+  })
 
 export const unsubscribe = (id: string) =>
-  api<void>(`/spaces/${id}/subscription`, { method: 'DELETE' })
+  api<void>(`/spaces/${id}/subscription`, {
+    method: 'DELETE',
+  })
