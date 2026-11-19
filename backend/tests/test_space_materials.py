@@ -1,9 +1,11 @@
 import uuid
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.sql.dml import Delete
 
 from app.core.config import settings
 from app.models import Material, Space, SpaceMaterial, Subject
@@ -438,6 +440,36 @@ def test_remove_database_error_rolls_back_deletion(
         response = _remove(db_client, space_id, material_id, reader_id)
     assert response.status_code == 503
     assert response.json() == {"detail": "Не удалось отвязать материал от пространства"}
+    assert _link_count(db_session, space_id, material_id) == 1
+    assert db_session.get(Material, material_id) is not None
+    assert (upload_dir / f"{material_id}.txt").read_bytes() == b"Original lecture"
+
+
+def test_remove_delete_error_after_owner_check_rolls_back(
+    db_client, db_session, target_space, material, reader_id, upload_dir, monkeypatch
+):
+    space_id, material_id = target_space.id, material.id
+    assert _add(db_client, space_id, material_id, reader_id).status_code == 201
+    original_scalar = db_session.scalar
+    rollback = Mock(wraps=db_session.rollback)
+    attempted_deletes = []
+
+    def fail_delete(statement, *args, **kwargs):
+        if isinstance(statement, Delete):
+            attempted_deletes.append(statement)
+            raise SQLAlchemyError("Simulated DELETE failure with internal details")
+        return original_scalar(statement, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, "scalar", fail_delete)
+        patch.setattr(db_session, "rollback", rollback)
+        response = _remove(db_client, space_id, material_id, reader_id)
+
+    assert len(attempted_deletes) == 1
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Не удалось отвязать материал от пространства"}
+    rollback.assert_called_once_with()
+    db_session.expire_all()
     assert _link_count(db_session, space_id, material_id) == 1
     assert db_session.get(Material, material_id) is not None
     assert (upload_dir / f"{material_id}.txt").read_bytes() == b"Original lecture"
