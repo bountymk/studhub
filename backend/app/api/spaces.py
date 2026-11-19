@@ -22,8 +22,12 @@ logger = logging.getLogger(__name__)
 
 def _get_own_space(space_id: uuid.UUID, user: CurrentUser, db: Session) -> Space:
     # чужое и несуществующее пространство неотличимы: 404, чтобы не раскрывать, что оно есть
-    space = db.get(Space, space_id)
-    if space is None or space.user_id != user.id:
+    # Оба условия входят в параметризованный SQL: чужая запись не загружается в сессию.
+    space = db.scalar(
+        select(Space).where(Space.id == space_id, Space.user_id == user.id)
+        .execution_options(autoflush=False)
+    )
+    if space is None:
         raise HTTPException(status_code=404, detail="Пространство не найдено")
     return space
 
