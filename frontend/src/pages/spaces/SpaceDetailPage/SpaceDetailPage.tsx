@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -63,6 +64,9 @@ export function SpaceDetailPage() {
     const [summary, setSummary] = useState('')
     const [summaryReady, setSummaryReady] = useState(false)
 
+    const [slideDirection, setSlideDirection] = useState<'next' | 'previous'>('next')
+    const [slideKey, setSlideKey] = useState(0)
+
     const spaceQuery = useQuery({
         queryKey: ['space', id],
         queryFn: ({ signal }) => getSpace(id!, signal),
@@ -89,10 +93,10 @@ export function SpaceDetailPage() {
                     { signal },
                 )
             } catch (error) {
-                // Отсутствие необязательного endpoint не должно ломать страницу.
                 if (error instanceof ApiError && error.status === 404) {
                     return []
                 }
+
                 throw error
             }
         },
@@ -105,14 +109,12 @@ export function SpaceDetailPage() {
     const allMaterials = materialsQuery.data ?? []
     const tests = testsQuery.data ?? []
 
-    // Выбираем иконку пространства по его предмету.
     const currentSubject = subjects.find(
         (subject) => subject.id === space?.subject_id,
     )
 
     const SpaceIcon = subjectLook(currentSubject?.name).icon
 
-    // Если выбранный материал был удалён, выбираем первый доступный.
     useEffect(() => {
         if (allMaterials.length === 0) {
             setActiveMaterialId(null)
@@ -134,8 +136,6 @@ export function SpaceDetailPage() {
         ),
     )
 
-    // Показываем предыдущий, выбранный и следующий материал.
-    // Выбранная карточка всегда находится в центральной колонке.
     const visibleMaterials = useMemo<VisibleMaterial[]>(() => {
         const length = allMaterials.length
 
@@ -151,24 +151,27 @@ export function SpaceDetailPage() {
         }
 
         if (length === 2) {
-            const previousIndex = (activeIndex + 1) % length
+            const previousMaterial = allMaterials[(activeIndex + 1) % length]
 
             return [
                 {
-                    material: allMaterials[previousIndex],
+                    material: previousMaterial,
                     position: 'left',
                 },
                 {
                     material: allMaterials[activeIndex],
                     position: 'center',
                 },
+                {
+                    material: previousMaterial,
+                    position: 'right',
+                },
             ]
         }
 
         return [
             {
-                material:
-                    allMaterials[(activeIndex - 1 + length) % length],
+                material: allMaterials[(activeIndex - 1 + length) % length],
                 position: 'left',
             },
             {
@@ -176,14 +179,12 @@ export function SpaceDetailPage() {
                 position: 'center',
             },
             {
-                material:
-                    allMaterials[(activeIndex + 1) % length],
+                material: allMaterials[(activeIndex + 1) % length],
                 position: 'right',
             },
         ]
     }, [allMaterials, activeIndex])
 
-    // Ошибки загрузки
     useEffect(() => {
         if (spaceQuery.isError) {
             toast.error(
@@ -232,8 +233,6 @@ export function SpaceDetailPage() {
         notifyDataChanged()
     }
 
-    // Удаление связи материала с пространством.
-    // Сам материал остаётся в каталоге.
     const removeMutation = useMutation({
         mutationFn: (materialId: string) =>
             removeMaterialFromSpace(id!, materialId),
@@ -262,7 +261,6 @@ export function SpaceDetailPage() {
                 setActiveMaterialId(nextMaterial?.id ?? null)
             }
 
-            // Убираем карточку сразу, не ожидая повторного GET-запроса.
             queryClient.setQueryData<MaterialDto[]>(
                 queryKey,
                 (old) =>
@@ -288,9 +286,7 @@ export function SpaceDetailPage() {
                 )
             }
 
-            toast.error(
-                error.message || 'Не удалось убрать материал',
-            )
+            toast.error(error.message || 'Не удалось убрать материал')
         },
 
         onSettled: () => {
@@ -300,7 +296,6 @@ export function SpaceDetailPage() {
         },
     })
 
-    // Настройки пространства
     const updateMutation = useMutation({
         mutationFn: (data: SpaceUpdateDto) =>
             updateSpace(id!, data),
@@ -320,13 +315,10 @@ export function SpaceDetailPage() {
         },
 
         onError: (error: Error) => {
-            toast.error(
-                error.message || 'Не удалось изменить пространство',
-            )
+            toast.error(error.message || 'Не удалось изменить пространство')
         },
     })
 
-    // Удаление пространства
     const deleteMutation = useMutation({
         mutationFn: () => deleteSpace(id!),
 
@@ -337,13 +329,10 @@ export function SpaceDetailPage() {
         },
 
         onError: (error: Error) => {
-            toast.error(
-                error.message || 'Не удалось удалить пространство',
-            )
+            toast.error(error.message || 'Не удалось удалить пространство')
         },
     })
 
-    // Генерация выжимки
     const summaryMutation = useMutation({
         mutationFn: () =>
             api<SummaryDto>(
@@ -358,13 +347,10 @@ export function SpaceDetailPage() {
         },
 
         onError: (error: Error) => {
-            toast.error(
-                error.message || 'Не удалось сформировать выжимку',
-            )
+            toast.error(error.message || 'Не удалось сформировать выжимку')
         },
     })
 
-    // Генерация теста
     const testMutation = useMutation({
         mutationFn: () =>
             api<SpaceTestDto>(
@@ -381,9 +367,7 @@ export function SpaceDetailPage() {
         },
 
         onError: (error: Error) => {
-            toast.error(
-                error.message || 'Не удалось сгенерировать тест',
-            )
+            toast.error(error.message || 'Не удалось сгенерировать тест')
         },
     })
 
@@ -436,14 +420,13 @@ export function SpaceDetailPage() {
             (activeIndex + direction + allMaterials.length) %
             allMaterials.length
 
+        setSlideDirection(direction > 0 ? 'next' : 'previous')
+        setSlideKey((current) => current + 1)
         setActiveMaterialId(allMaterials[next].id)
         setOpenMenuId(null)
     }
 
-    if (
-        spaceQuery.isLoading ||
-        materialsQuery.isLoading
-    ) {
+    if (spaceQuery.isLoading || materialsQuery.isLoading) {
         return (
             <div className={styles.dashboard}>
                 <Sidebar />
@@ -517,7 +500,6 @@ export function SpaceDetailPage() {
                 />
 
                 <div className={styles.content}>
-                    {/* Заголовок пространства */}
                     <section className={styles.topBar}>
                         <div className={styles.titleGroup}>
                             <button
@@ -600,6 +582,7 @@ export function SpaceDetailPage() {
                     </section>
 
                     {/* Карусель материалов */}
+
                     <section
                         className={styles.materialSection}
                         aria-label="Материалы пространства"
@@ -614,97 +597,138 @@ export function SpaceDetailPage() {
                                 <ChevronLeft size={20} />
                             </button>
 
-                            <div className={styles.carousel}>
+                            <div
+                                className={`${styles.carousel} ${
+                                    allMaterials.length > 0
+                                        ? styles.hasMaterials
+                                        : ''
+                                }`}
+                            >
                                 {allMaterials.length === 0 ? (
                                     <div className={styles.noMaterials}>
                                         В пространстве пока нет материалов.
                                         Перейдите в каталог, чтобы добавить файл.
                                     </div>
                                 ) : (
-                                    visibleMaterials.map(
-                                        ({ material, position }) => (
-                                            <article
-                                                key={material.id}
-                                                className={`
-                          ${styles.materialCard}
-                          ${styles[position]}
-                          ${activeMaterialId === material.id
-                                                        ? styles.activeCard
-                                                        : ''
-                                                    }
-                        `}
-                                                onClick={() =>
-                                                    setActiveMaterialId(material.id)
-                                                }
-                                            >
-                                                <div className={styles.cardHeader}>
-                                                    <div className={styles.cardTitleBlock}>
-                                                        <span className={styles.fileFormat}>
-                                                            {materialFormat(material.file_type)}
+                                    <div
+                                        key={slideKey}
+                                        className={`${styles.carouselTrack} ${
+                                            slideDirection === 'next'
+                                                ? styles.slideNext
+                                                : styles.slidePrevious
+                                        }`}
+                                    >
+                                        {visibleMaterials.map(
+                                            ({ material, position }) => {
+                                                const format = materialFormat(
+                                                    material.file_type,
+                                                )
+
+                                                const isDocx =
+                                                    format.toLowerCase() === 'docx'
+
+                                                return (
+                                                    <article
+                                                        key={position}
+                                                        className={`
+                                                            ${styles.materialCard}
+                                                            ${styles[position]}
+                                                            ${
+                                                                position === 'center'
+                                                                    ? styles.activeCard
+                                                                    : ''
+                                                            }
+                                                        `}
+                                                        onClick={() => {
+                                                            if (position !== 'center') {
+                                                                setActiveMaterialId(material.id)
+                                                                setOpenMenuId(null)
+                                                            }
+                                                        }}
+                                                    >
+                                                        <span
+                                                            className={styles.fileFormat}
+                                                            data-format={format.toLowerCase()}
+                                                            style={
+                                                                isDocx
+                                                                    ? { color: 'rgb(101 185 232 / 22%)' }
+                                                                    : undefined
+                                                            }
+                                                            aria-hidden="true"
+                                                        >
+                                                            {format}
                                                         </span>
 
-                                                        <h3>{material.title}</h3>
-                                                    </div>
-
-                                                    <div className={styles.menuWrapper}>
-                                                        <button
-                                                            type="button"
-                                                            className={styles.moreButton}
-                                                            aria-label={`Меню материала ${material.title}`}
-                                                            aria-expanded={
-                                                                openMenuId === material.id
-                                                            }
-                                                            onClick={(event) => {
-                                                                event.stopPropagation()
-
-                                                                setOpenMenuId((current) =>
-                                                                    current === material.id
-                                                                        ? null
-                                                                        : material.id,
-                                                                )
-                                                            }}
+                                                        <div
+                                                            className={styles.cardContent}
+                                                            key={material.id}
                                                         >
-                                                            <MoreVertical size={19} />
-                                                        </button>
+                                                            <div className={styles.cardHeader}>
+                                                                <div className={styles.cardTitleBlock}>
+                                                                    <h3>{material.title}</h3>
+                                                                </div>
 
-                                                        {openMenuId === material.id && (
-                                                            <div className={styles.contextMenu}>
-                                                                <button
-                                                                    type="button"
-                                                                    className={styles.removeButton}
-                                                                    disabled={removeMutation.isPending}
-                                                                    onClick={(event) => {
-                                                                        event.stopPropagation()
-
-                                                                        const confirmed =
-                                                                            window.confirm(
-                                                                                'Убрать материал из пространства? Сам файл останется в каталоге.',
-                                                                            )
-
-                                                                        // Меню закрывается до выполнения запроса.
-                                                                        setOpenMenuId(null)
-
-                                                                        if (confirmed) {
-                                                                            removeMutation.mutate(
-                                                                                material.id,
-                                                                            )
+                                                                <div className={styles.menuWrapper}>
+                                                                    <button
+                                                                        type="button"
+                                                                        className={styles.moreButton}
+                                                                        aria-label={`Меню материала ${material.title}`}
+                                                                        aria-expanded={
+                                                                            openMenuId === material.id
                                                                         }
-                                                                    }}
-                                                                >
-                                                                    <Trash2 size={16} />
-                                                                    Убрать
-                                                                </button>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
+                                                                        onClick={(event) => {
+                                                                            event.stopPropagation()
 
-                                                <span className={styles.cardAuthor}>
-                                                    {material.authors || 'Автор не указан'}
-                                                </span>
-                                            </article>
-                                        ),
-                                    )
+                                                                            setOpenMenuId((current) =>
+                                                                                current === material.id
+                                                                                    ? null
+                                                                                    : material.id,
+                                                                            )
+                                                                        }}
+                                                                    >
+                                                                        <MoreVertical size={19} />
+                                                                    </button>
+
+                                                                    {openMenuId === material.id && (
+                                                                        <div className={styles.contextMenu}>
+                                                                            <button
+                                                                                type="button"
+                                                                                className={styles.removeButton}
+                                                                                disabled={removeMutation.isPending}
+                                                                                onClick={(event) => {
+                                                                                    event.stopPropagation()
+
+                                                                                    const confirmed =
+                                                                                        window.confirm(
+                                                                                            'Убрать материал из пространства? Сам файл останется в каталоге.',
+                                                                                        )
+
+                                                                                    setOpenMenuId(null)
+
+                                                                                    if (confirmed) {
+                                                                                        removeMutation.mutate(
+                                                                                            material.id,
+                                                                                        )
+                                                                                    }
+                                                                                }}
+                                                                            >
+                                                                                <Trash2 size={16} />
+                                                                                Убрать
+                                                                            </button>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <span className={styles.cardAuthor}>
+                                                                {material.authors || 'Автор не указан'}
+                                                            </span>
+                                                        </div>
+                                                    </article>
+                                                )
+                                            },
+                                        )}
+                                    </div>
                                 )}
                             </div>
 
@@ -726,6 +750,7 @@ export function SpaceDetailPage() {
                     </section>
 
                     {/* Выжимка */}
+
                     <section className={styles.section}>
                         <div className={styles.sectionHeader}>
                             <h2>Выжимка</h2>
@@ -758,7 +783,7 @@ export function SpaceDetailPage() {
                         <div className={styles.summaryBox}>
                             {summaryMutation.isPending ? (
                                 <div className={styles.summaryLoading}>
-                                    Формируем конспект по материалам пространства...
+                                    <span>Генерация выжимки...</span>
                                 </div>
                             ) : summaryReady ? (
                                 <div className={styles.summaryText}>
@@ -769,16 +794,13 @@ export function SpaceDetailPage() {
                                     <p>
                                         Здесь появится ИИ-выжимка по материалам пространства.
                                     </p>
-
-                                    <span>
-                                        Нажмите «Сгенерировать выжимку», чтобы создать конспект.
-                                    </span>
                                 </div>
                             )}
                         </div>
                     </section>
 
                     {/* Тестирование */}
+
                     <section className={styles.section}>
                         <div className={styles.sectionHeader}>
                             <h2>Тестирование</h2>

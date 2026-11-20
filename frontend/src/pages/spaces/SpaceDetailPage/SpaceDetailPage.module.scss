@@ -1,3 +1,4 @@
+
 @use '@/shared/styles/variables' as *;
 
 .dashboard {
@@ -7,21 +8,25 @@
     background: $bg-base;
 }
 
+/* Основная геометрия */
+
 .main {
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
     min-width: 0;
+    width: 0;
     padding: 24px 30px 32px;
 }
 
 .content {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
     width: 100%;
     min-width: 0;
-    padding-top: 22px;
+    padding-top: 24px;
 }
 
 .topBar {
@@ -43,6 +48,18 @@
         color: $text-primary;
         font-size: 22px;
         font-weight: 650;
+        overflow-wrap: anywhere;
+    }
+}
+
+.headingBlock {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+
+    span {
+        color: $text-muted;
+        font-size: 11px;
     }
 }
 
@@ -56,8 +73,8 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    min-height: 36px;
-    padding: 0 13px;
+    min-height: 34px;
+    padding: 0 12px;
     border: 1px solid $input-border;
     border-radius: 8px;
     background: $surface;
@@ -82,13 +99,14 @@
 
 .subjectIcon {
     display: grid;
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
+    flex: 0 0 33px;
+    width: 33px;
+    height: 33px;
     place-items: center;
-    border-radius: 9px;
+    border-radius: 8px;
     background: #4c1d95;
     color: #d8b4fe;
+    font-weight: 700;
 }
 
 .settings {
@@ -125,16 +143,16 @@
 
 .attachButton {
     white-space: nowrap;
-    padding: 0 20px;
 }
 
-/* Карусель */
+/* Колода материалов */
 
 .materialSection {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 5px;
+    width: 100%;
     min-width: 0;
 }
 
@@ -142,10 +160,11 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 24px;
+    gap: 12px;
     width: 100%;
+    max-width: 1050px;
     min-width: 0;
-    padding: 10px 0;
+    margin: 0 auto;
 }
 
 .carouselArrow {
@@ -159,6 +178,7 @@
     background: $surface;
     color: $text-secondary;
     cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
 
     &:hover:not(:disabled) {
         background: $surface-hover;
@@ -171,77 +191,123 @@
     }
 }
 
+/* Внешний контейнер карусели */
+
 .carousel {
-    display: grid;
-    flex: 1;
-    grid-template-columns:
-        minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 14px;
+    display: block !important;
+    flex: 1 1 0;
     width: 100%;
-    max-width: 960px;
     min-width: 0;
-    min-height: 170px;
+    min-height: 164px;
+    padding: 0;
     overflow: visible;
 }
 
-/* Карточка материала */
+/* Сетка непосредственно для карточек */
+
+.carouselTrack {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-rows: minmax(130px, auto);
+    grid-auto-flow: row !important;
+    align-items: center;
+    justify-content: stretch;
+    gap: 14px;
+    width: 100%;
+    min-width: 0;
+    min-height: 164px;
+    padding: 10px 0;
+    box-sizing: border-box;
+}
+
+/* Карточки материалов */
 
 .materialCard {
     position: relative;
-    display: flex;
+    display: flex !important;
     flex-direction: column;
     justify-content: space-between;
-    box-sizing: border-box;
-    width: 100%;
+    width: 100% !important;
     min-width: 0;
+    max-width: 100%;
+    height: 130px;
     min-height: 130px;
-    padding: 19px 20px;
+    margin: 0 !important;
+    padding: 16px 20px;
     border: 1px solid $input-border;
     border-radius: 13px;
-    background: #18181e;
+    background: $surface;
+    box-sizing: border-box;
     cursor: pointer;
-    overflow: visible;
-    transition:
-        background 180ms ease,
-        border-color 180ms ease,
-        box-shadow 180ms ease;
+    overflow: hidden;
+    isolation: isolate;
+    transition: border-color 180ms ease, background-color 180ms ease;
 
     &:hover {
         border-color: #52525b;
-        background: #1d1d24;
+        background: $surface-hover;
     }
 }
 
-/* Позиции карточек фиксированы и не зависят от выбора */
+/* Позиции карточек */
 
-.left {
-    grid-column: 1;
-}
-
-.center {
-    grid-column: 2;
-}
-
+.left,
+.center,
 .right {
-    grid-column: 3;
+    position: relative !important;
+    grid-column: auto !important;
+    grid-row: auto !important;
+    justify-self: stretch !important;
+    align-self: center !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
 }
 
-/* Выбранная карточка */
+/* Центральная активная карточка */
 
 .activeCard {
+    position: relative;
     z-index: 2;
+    width: 100% !important;
+    height: 147px;
     min-height: 147px;
+    padding: 18px 22px;
     border: 2px solid #ef4444;
-    border-radius: 13px;
-    background: #241719;
-    box-shadow: 0 0 0 1px rgb(239 68 68 / 8%);
-    transform: scale(1.04);
-    transform-origin: center;
+    background: #1b171a;
+    box-shadow: none;
+    cursor: default;
 
     &:hover {
         border-color: #ef4444;
-        background: #29191c;
+        background: #1b171a;
+    }
+}
+
+/* Содержимое карточки */
+
+.cardContent {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: space-between;
+    animation: cardContentIn 180ms ease both;
+}
+
+@keyframes cardContentIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
     }
 }
 
@@ -253,51 +319,56 @@
 }
 
 .cardTitleBlock {
-    position: relative;
-    z-index: 1;
     min-width: 0;
-    text-align: left;
 
     h3 {
         position: relative;
-        z-index: 1;
-        max-width: 210px;
+        z-index: 2;
+        max-width: 220px;
         margin: 0;
         color: $text-primary;
         font-size: 14px;
         font-weight: 650;
-        line-height: 1.4;
-        text-align: left;
+        line-height: 1.35;
         overflow-wrap: anywhere;
     }
 }
 
+/* Формат файла — строго по центру карточки */
+
 .fileFormat {
     position: absolute;
-    top: 8px;
-    left: 65px;
-    z-index: 0;
-    color: rgb(239 68 68 / 13%);
-    font-size: 46px;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    display: block;
+    width: max-content;
+    max-width: 90%;
+    color: rgb(239 68 68 / 17%);
+    font-size: 43px;
     font-weight: 800;
     line-height: 1;
     pointer-events: none;
+    transform: translate(-50%, -50%);
     user-select: none;
 }
 
-.activeCard .fileFormat {
-    color: rgb(239 68 68 / 20%);
+/* DOCX — голубой оттенок */
+.materialCard:has(.fileFormat.docx) .fileFormat {
+    color: rgb(101 185 232 / 22%);
+}
+
+/* PDF — красноватый оттенок */
+.materialCard:has(.fileFormat.pdf) .fileFormat {
+    color: rgb(239 68 68 / 22%);
 }
 
 .cardAuthor {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     color: $text-secondary;
     font-size: 12px;
-    text-align: left;
 }
-
-/* Контекстное меню */
 
 .menuWrapper {
     position: relative;
@@ -310,13 +381,11 @@
     height: 27px;
     place-items: center;
     border: 0;
-    border-radius: 5px;
     background: transparent;
     color: $text-secondary;
     cursor: pointer;
 
     &:hover {
-        background: rgb(255 255 255 / 5%);
         color: $text-primary;
     }
 }
@@ -366,7 +435,8 @@
 .noMaterials {
     display: grid;
     grid-column: 1 / -1;
-    min-height: 130px;
+    width: 100%;
+    min-height: 125px;
     place-items: center;
     padding: 20px;
     border: 1px dashed $input-border;
@@ -375,12 +445,12 @@
     text-align: center;
 }
 
-/* Секции */
+/* Общие секции */
 
 .section {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 8px;
     min-width: 0;
 }
 
@@ -406,15 +476,14 @@
     flex-wrap: wrap;
 }
 
-/* Выжимка */
-
 .generateButton,
 .passButton {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 34px;
-    padding: 0 14px;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 13px;
     border: 0;
     border-radius: 8px;
     background: #7c3aed;
@@ -433,18 +502,25 @@
     }
 }
 
-.downloadButton,
+.downloadButton {
+    white-space: nowrap;
+}
+
 .addTestButton {
     white-space: nowrap;
 }
 
+/* Выжимка */
+
 .summaryBox {
     display: flex;
-    min-height: 270px;
-    padding: 18px 23px;
+    min-height: clamp(145px, 21vh, 190px);
+    max-height: 250px;
+    padding: 14px 18px;
     border: 1px solid $input-border;
     border-radius: 14px;
     background: $surface;
+    overflow: auto;
 }
 
 .summaryPlaceholder,
@@ -454,11 +530,16 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    gap: 10px;
     color: $text-secondary;
     text-align: center;
 
+    svg {
+        color: #8b5cf6;
+    }
+
     p {
+        margin: 0;
         color: $text-primary;
         font-size: 14px;
     }
@@ -472,11 +553,15 @@
     width: 100%;
     color: $text-primary;
     font-size: 13px;
-    line-height: 1.75;
+    line-height: 1.6;
     white-space: pre-wrap;
 }
 
-/* Тесты */
+.summaryLoading {
+    flex-direction: row;
+}
+
+/* Тестирование */
 
 .testsList {
     display: flex;
@@ -489,8 +574,8 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 22px;
-    min-height: 49px;
-    padding: 8px 12px 8px 20px;
+    min-height: 42px;
+    padding: 6px 12px 6px 18px;
     border: 1px solid $input-border;
     background: $surface;
 
@@ -550,9 +635,9 @@
 
 .emptyTests {
     display: grid;
-    min-height: 80px;
+    min-height: 65px;
     place-items: center;
-    padding: 20px;
+    padding: 15px;
     border: 1px solid $input-border;
     border-radius: 9px;
     color: $text-secondary;
@@ -560,7 +645,7 @@
     text-align: center;
 }
 
-/* Ошибка загрузки */
+/* Ошибки */
 
 .errorState {
     display: flex;
@@ -593,18 +678,176 @@
     }
 }
 
-/* Скелетоны */
+/* Модальное окно каталога */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgb(0 0 0 / 65%);
+}
+
+.catalogModal {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+    max-width: 600px;
+    max-height: 80vh;
+    padding: 22px;
+    border: 1px solid $input-border;
+    border-radius: 14px;
+    background: $bg-sidebar;
+}
+
+.modalHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+
+    h2 {
+        font-size: 18px;
+    }
+}
+
+.catalogSearch {
+    width: 100%;
+    height: 39px;
+    padding: 0 12px;
+    border: 1px solid $input-border;
+    border-radius: 8px;
+    outline: none;
+    background: $surface;
+    color: $text-primary;
+    font-size: 13px;
+
+    &:focus {
+        border-color: $accent;
+    }
+}
+
+.catalogList {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    overflow-y: auto;
+    color: $text-secondary;
+    font-size: 13px;
+}
+
+.catalogItem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid $input-border;
+    border-radius: 8px;
+    background: $surface;
+
+    > div {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        color: $text-primary;
+        font-size: 13px;
+    }
+
+    > div span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.addCatalogButton {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 11px;
+    cursor: pointer;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.catalogError {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    button {
+        border: 0;
+        background: transparent;
+        color: #93c5fd;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+}
+
+/* Скелетон */
 
 .skeletonPage {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 18px;
     width: 100%;
 }
 
 .skeletonHeader {
     display: flex;
     gap: 12px;
+}
+
+.skeletonTopBar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+}
+
+.skeletonBack {
+    width: 128px;
+    height: 34px;
+    border-radius: 8px;
+    background: $surface;
+}
+
+.skeletonIcon {
+    width: 33px;
+    height: 33px;
+    border-radius: 8px;
+    background: $surface;
+}
+
+.skeletonHeading {
+    width: 180px;
+    height: 22px;
+    border-radius: 7px;
+    background: $surface;
+}
+
+.skeletonActions {
+    width: 260px;
+    height: 36px;
+    margin-left: auto;
+    border-radius: 8px;
+    background: $surface;
 }
 
 .skeletonBlock,
@@ -617,10 +860,12 @@
 .skeletonAuthor {
     display: block;
     border-radius: 7px;
-    background: linear-gradient(90deg,
-            #1e1e24 25%,
-            #2a2a35 50%,
-            #1e1e24 75%);
+    background: linear-gradient(
+        90deg,
+        #1e1e24 25%,
+        #2a2a35 50%,
+        #1e1e24 75%
+    );
     background-size: 200% 100%;
     animation: skeletonPulse 1.5s infinite linear;
 }
@@ -638,10 +883,16 @@
 .skeletonCarousel {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
     gap: 14px;
+    width: 100%;
+    max-width: 925px;
+    min-height: 164px;
+    margin: 0 auto;
 }
 
 .skeletonCard {
+    width: 100%;
     min-width: 0;
     height: 130px;
     padding: 20px;
@@ -679,8 +930,8 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    height: 270px;
-    padding: 24px;
+    height: 180px;
+    padding: 20px;
 
     .skeletonLine {
         margin-bottom: 18px;
@@ -689,7 +940,7 @@
 
 .skeletonTest {
     width: 100%;
-    height: 49px;
+    height: 42px;
 }
 
 @keyframes skeletonPulse {
@@ -702,7 +953,7 @@
     }
 }
 
-/* Адаптивность */
+/* Планшеты */
 
 @media (max-width: 1100px) {
     .topBar {
@@ -719,13 +970,34 @@
     }
 
     .carouselWrapper {
-        gap: 12px;
+        gap: 8px;
+    }
+
+    .carouselTrack {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px;
+    }
+
+    .materialCard {
+        padding: 12px;
+    }
+
+    .activeCard {
+        height: 140px;
+        min-height: 140px;
     }
 }
+
+/* Мобильные устройства */
 
 @media (max-width: 650px) {
     .main {
         padding: 18px 14px;
+    }
+
+    .content {
+        gap: 16px;
+        padding-top: 12px;
     }
 
     .titleGroup {
@@ -741,25 +1013,41 @@
     }
 
     .carouselWrapper {
-        gap: 8px;
+        gap: 5px;
     }
 
-    .carousel {
-        grid-template-columns: minmax(0, 1fr);
-        min-height: 155px;
+    .carouselTrack {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-template-rows: 120px;
+        gap: 5px;
+        min-height: 130px;
     }
 
     .materialCard {
-        grid-column: 1 !important;
-    }
-
-    .left,
-    .right {
-        display: none;
+        display: flex !important;
+        width: 100% !important;
+        min-width: 0;
+        height: 110px;
+        min-height: 110px;
+        padding: 7px;
     }
 
     .activeCard {
-        transform: scale(1.02);
+        height: 120px;
+        min-height: 120px;
+        padding: 8px;
+    }
+
+    .cardTitleBlock h3 {
+        font-size: 11px;
+    }
+
+    .cardAuthor {
+        font-size: 10px;
+    }
+
+    .fileFormat {
+        font-size: 25px;
     }
 
     .sectionHeader {
@@ -769,6 +1057,11 @@
 
     .sectionActions {
         flex-wrap: wrap;
+    }
+
+    .summaryBox {
+        min-height: 160px;
+        max-height: none;
     }
 
     .testRow {
@@ -781,10 +1074,35 @@
     }
 
     .skeletonCarousel {
-        grid-template-columns: minmax(0, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
     }
 
-    .skeletonCarousel .skeletonCard:not(:first-child) {
-        display: none;
+    .skeletonCarousel .skeletonCard {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+/* Уменьшение анимации */
+
+@media (prefers-reduced-motion: reduce) {
+    .materialCard,
+    .carouselArrow,
+    .cardContent {
+        animation: none;
+        transition: none;
+    }
+
+    .skeletonBlock,
+    .skeletonCard,
+    .skeletonSummary,
+    .skeletonTest,
+    .skeletonTitle,
+    .skeletonLine,
+    .skeletonLineShort,
+    .skeletonAuthor {
+        animation: none;
     }
 }

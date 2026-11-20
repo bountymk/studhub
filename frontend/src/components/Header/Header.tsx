@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { getMe } from '@/shared/api/http'
 import { Search } from 'lucide-react'
@@ -82,6 +83,9 @@ function loadUserName(): Promise<string> {
 
       return fallback
     })
+    .finally(() => {
+      userNameRequest = null
+    })
 
   return userNameRequest
 }
@@ -97,7 +101,9 @@ function getInitials(name: string): string {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
   }
 
-  return name.slice(0, 2).toUpperCase()
+  return (parts[0] || 'П')
+    .slice(0, 2)
+    .toUpperCase()
 }
 
 export function Header({
@@ -108,10 +114,6 @@ export function Header({
   const [userName, setUserName] = useState(getInitialUserName)
 
   useEffect(() => {
-    if (!showGreeting || userName !== 'Пользователь') {
-      return
-    }
-
     let active = true
 
     loadUserName().then((name) => {
@@ -123,7 +125,7 @@ export function Header({
     return () => {
       active = false
     }
-  }, [showGreeting, userName])
+  }, [])
 
   const initials = getInitials(userName)
 
@@ -136,9 +138,7 @@ export function Header({
           type="search"
           placeholder="Поиск..."
           value={search}
-          onChange={(event) =>
-            onSearchChange(event.target.value)
-          }
+          onChange={(event) => onSearchChange(event.target.value)}
           aria-label="Поиск по документам и предметам"
         />
       </label>
@@ -146,11 +146,7 @@ export function Header({
       <button
         type="button"
         className={styles.profile}
-        aria-label={
-          showGreeting
-            ? `Профиль пользователя ${userName}`
-            : 'ИИ'
-        }
+        aria-label={`Профиль пользователя ${userName}`}
       >
         {showGreeting && (
           <span className={styles.greeting}>
@@ -159,7 +155,7 @@ export function Header({
         )}
 
         <span className={styles.avatar}>
-          {showGreeting ? initials : 'ИИ'}
+          {initials}
         </span>
       </button>
     </header>
