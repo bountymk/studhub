@@ -110,3 +110,19 @@ class DocumentAnalysis(DocumentAnalysisBase):
 class DocumentAnalysisV2(DocumentAnalysisBase):
     schema_version: Literal["2.0"]
     summary: StructuredSummaryContent
+
+
+class SpaceSummarySource(ContractModel):
+    material_id: UUID
+    source: SourceDocument
+
+
+class SpaceSummary(ContractModel):
+    schema_version: Literal["1.0"]
+    id: UUID
+    space_id: UUID
+    created_at: AwareDatetime
+    materials: list[SpaceSummarySource] = Field(min_length=1)
+    topic: NonEmptyText = Field(max_length=200)
+    summary: StructuredSummaryContent
+    generation: GenerationInfo
