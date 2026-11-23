@@ -1,15 +1,20 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, select, true
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
+from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
-from app.models import Space, Subject
-from app.schemas.space import SpaceCreate, SpaceRead, SpaceUpdate
+from app.models import Material, Space, Subject, Summary, Test
+from app.schemas.material import MaterialRead
+from app.schemas.space import (
+    SpaceCreate, SpaceDetailsRead, SpaceMaterialsPage, SpaceRead,
+    SpaceSummaryRead, SpaceTestRead, SpaceUpdate,
+)
 
 router = APIRouter(prefix="/spaces", tags=["spaces"])
 logger = logging.getLogger(__name__)
@@ -55,9 +60,73 @@ def list_public_spaces(db: Session = Depends(get_db)):
     return db.scalars(select(Space).where(Space.is_public.is_(True)).order_by(Space.created_at)).all()
 
 
-@router.get("/{space_id}", response_model=SpaceRead)
-def get_space(space_id: uuid.UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return _get_own_space(space_id, user, db)
+@router.get(
+    "/{space_id}",
+    response_model=SpaceDetailsRead,
+    summary="Получить своё пространство с материалами, тестами и выжимками",
+    description=(
+        "Поля пространства остаются на верхнем уровне. Материалы включают оригиналы и доступные "
+        "привязки; limit/offset применяются только к materials.items. tests содержит тесты выбранного "
+        "пространства, summaries — все сохранённые выжимки его доступных материалов. "
+        "Чужой приватный оригинал не становится доступным из-за привязки или подписки."
+    ),
+    responses={
+        401: {"description": "Требуется авторизация"},
+        404: {"description": "Своё пространство не найдено"},
+        503: {"description": "Ошибка получения пространства из БД"},
+    },
+)
+def get_space(
+    space_id: uuid.UUID,
+    limit: int = Query(default=10, ge=1, le=100, description="Количество материалов на странице"),
+    offset: int = Query(default=0, ge=0, description="Количество пропускаемых материалов"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        space = _get_own_space(space_id, user, db)
+        # Общие правила чтения оригиналов и привязок; EXISTS не размножает строки.
+        material_ids = (
+            accessible_material_query(user, db, space_id)
+            .with_only_columns(Material.id)
+            .cte("space_material_ids")
+        )
+        accessible_ids = select(material_ids.c.id)
+        page = (
+            select(Material).where(Material.id.in_(accessible_ids))
+            .order_by(Material.created_at.desc(), Material.id)
+            .limit(limit).offset(offset).subquery()
+        )
+        totals = select(func.count().label("total")).select_from(material_ids).subquery()
+        material = aliased(Material, page)
+        # Страница и total читаются одним запросом; total остаётся и для пустой страницы.
+        rows = db.execute(
+            select(material, totals.c.total)
+            .select_from(totals).outerjoin(page, true())
+            .order_by(page.c.created_at.desc(), page.c.id)
+        ).all()
+        tests = db.scalars(
+            select(Test)
+            .where(Test.space_id == space_id, Test.material_id.in_(accessible_ids))
+            .order_by(Test.created_at.desc(), Test.id)
+        ).all()
+        summaries = db.scalars(
+            select(Summary).where(Summary.material_id.in_(accessible_ids))
+            .order_by(Summary.created_at.desc(), Summary.id)
+        ).all()
+        return SpaceDetailsRead(
+            **SpaceRead.model_validate(space).model_dump(),
+            materials=SpaceMaterialsPage(
+                items=[MaterialRead.model_validate(row[0]) for row in rows if row[0] is not None],
+                total=rows[0].total, limit=limit, offset=offset,
+            ),
+            tests=[SpaceTestRead.model_validate(test) for test in tests],
+            summaries=[SpaceSummaryRead.model_validate(summary) for summary in summaries],
+        )
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Не удалось получить пространство: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось получить пространство") from exc
 
 
 @router.patch("/{space_id}", response_model=SpaceRead)

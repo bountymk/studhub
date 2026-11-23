@@ -7,13 +7,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from sqlalchemy import or_, select, text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
@@ -279,25 +280,6 @@ def list_materials(
         db.rollback()
         logger.error("Не удалось получить материалы: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось получить материалы") from exc
-
-
-def accessible_material_query(user: CurrentUser, db: Session, space_id: uuid.UUID | None = None):
-    query = (
-        select(Material)
-        .join(Space, Space.id == Material.space_id)
-        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
-    )
-    if space_id is not None:
-        space = db.get(Space, space_id)
-        if space is None or (space.user_id != user.id and not space.is_public):
-            raise HTTPException(status_code=404, detail="Пространство не найдено")
-        added_to_space = (
-            select(SpaceMaterial.id)
-            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
-            .exists()
-        )
-        query = query.where(or_(Material.space_id == space_id, added_to_space))
-    return query
 
 
 @router.get("/materials/{material_id}/file", summary="Скачать файл материала")

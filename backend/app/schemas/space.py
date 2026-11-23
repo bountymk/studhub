@@ -3,6 +3,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.material import MaterialRead
+
 
 class SpaceCreate(BaseModel):
     # user_id не принимаем от клиента: он берётся из токена
@@ -27,3 +29,38 @@ class SpaceRead(BaseModel):
     title: str
     is_public: bool
     created_at: datetime
+
+
+class SpaceMaterialsPage(BaseModel):
+    items: list[MaterialRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class SpaceTestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    space_id: uuid.UUID
+    material_id: uuid.UUID
+    title: str
+    created_at: datetime
+
+
+class SpaceSummaryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    material_id: uuid.UUID
+    content: str
+    length: str
+    created_at: datetime
+
+
+class SpaceDetailsRead(SpaceRead):
+    materials: SpaceMaterialsPage
+    tests: list[SpaceTestRead] = Field(description="Тесты этого пространства по доступным материалам")
+    summaries: list[SpaceSummaryRead] = Field(
+        description="Все сохранённые выжимки доступных материалов пространства, независимо от страницы"
+    )

@@ -12,9 +12,10 @@ from sqlalchemy import func, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, aliased
 
-from app.api.materials import _get_material_file_path, _material_file_response, accessible_material_query
+from app.api.materials import _get_material_file_path, _material_file_response
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
 from app.schemas.material import CatalogMaterialRead, MaterialDownloadLink, MaterialPage, MaterialRead
