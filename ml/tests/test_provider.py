@@ -5,7 +5,7 @@ import httpx
 import pytest
 from openai import OpenAI
 
-from app.core.errors import ProviderError
+from app.core.errors import MLServiceError, ProviderError
 from app.providers.deepseek import DeepSeekProvider
 
 
@@ -158,6 +158,25 @@ def test_generation_retries_transient_failure_with_backoff(settings, monkeypatch
     assert json.loads(body["messages"][1]["content"])["excerpts"] == {
         "section-1": "Lecture source."
     }
+
+
+def test_generation_maps_request_timeout_when_limited_by_job_deadline(settings):
+    def handler(request):
+        raise httpx.ReadTimeout("private transport details", request=request)
+
+    provider = make_provider(settings, handler)
+    try:
+        with pytest.raises(MLServiceError) as caught:
+            provider.generate_questions(
+                {"e1": "Lecture source."},
+                counts={"single": 5},
+                difficulty="medium",
+                deadline=monotonic() + 5,
+            )
+    finally:
+        provider.close()
+    assert caught.value.code == "TIMEOUT_EXCEEDED"
+    assert caught.value.status_code == 504
 
 
 @pytest.mark.parametrize(

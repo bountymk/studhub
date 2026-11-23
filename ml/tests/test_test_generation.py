@@ -149,7 +149,7 @@ def test_generation_ignores_expired_jobs(settings):
     provider = StubQuestions()
     with pytest.raises(MLServiceError) as exc:
         build_test(settings, provider, deadline=monotonic() - 1)
-    assert exc.value.code == "generation_timeout"
+    assert exc.value.code == "TIMEOUT_EXCEEDED"
     assert provider.received is None
 
 

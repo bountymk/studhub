@@ -18,6 +18,7 @@ def test_openapi_contains_health():
         "/health",
         "/v1/documents/analyze",
         "/v1/tests/jobs",
+        "/v1/tests/jobs/batch",
         "/v1/tests/jobs/{job_id}",
         "/v1/tests/review",
     }
