@@ -4,12 +4,20 @@ from uuid import UUID, uuid4
 from app.core.config import Settings, get_settings
 from app.core.errors import MLServiceError
 from app.parsers.documents import parse_document
-from app.providers.deepseek import PROMPT_VERSION, DeepSeekProvider, SummaryProvider
+from app.providers.deepseek import (
+    STRUCTURED_SUMMARY_PROMPT_VERSION,
+    DeepSeekProvider,
+    StructuredSummaryProvider,
+)
 from app.schemas.common import GenerationInfo
-from app.schemas.documents import DocumentAnalysis, SummaryContent, SummaryOptions
-from app.services.summaries import summarize_text
+from app.schemas.documents import (
+    DocumentAnalysisV2,
+    StructuredSummaryContent,
+    SummaryOptions,
+)
+from app.services.summaries import summarize_structured_text
 
-PIPELINE_VERSION = "1.0.0"
+PIPELINE_VERSION = "2.0.0"
 
 
 def process_document(
@@ -18,9 +26,9 @@ def process_document(
     *,
     material_id: UUID | None = None,
     options: SummaryOptions | None = None,
-    provider: SummaryProvider | None = None,
+    provider: StructuredSummaryProvider | None = None,
     settings: Settings | None = None,
-) -> DocumentAnalysis:
+) -> DocumentAnalysisV2:
     """Extract text, generate a topic and summary, return a serializable contract.
 
     Raises MLServiceError on invalid files or provider failures. Makes no storage
@@ -37,32 +45,35 @@ def process_document(
     owned_provider = DeepSeekProvider(settings) if provider is None else None
     selected_provider = owned_provider if owned_provider is not None else provider
     try:
-        draft, chunks, calls, effective_limit = summarize_text(
+        draft, content, chunks, calls = summarize_structured_text(
             parsed.text, options, selected_provider, settings
         )
     finally:
         if owned_provider is not None:
             owned_provider.close()
-    return DocumentAnalysis(
-        schema_version="1.0",
+    return DocumentAnalysisV2(
+        schema_version="2.0",
         id=uuid4(),
         material_id=material_id,
         created_at=datetime.now(timezone.utc),
         source=source,
         topic=draft.topic,
-        summary=SummaryContent(
-            content=draft.summary,
+        summary=StructuredSummaryContent(
+            content=content,
             length=options.length,
             language=options.language,
-            max_words=effective_limit,
-            word_count=len(draft.summary.split()),
+            max_words=options.word_limit,
+            word_count=len(content.split()),
+            sections=draft.sections,
+            key_definitions=draft.key_definitions,
+            conclusions=draft.conclusions,
         ),
         generation=GenerationInfo(
             kind="document_summary",
             provider=selected_provider.provider_name,
             model=selected_provider.model_name,
             pipeline_version=PIPELINE_VERSION,
-            prompt_version=PROMPT_VERSION,
+            prompt_version=STRUCTURED_SUMMARY_PROMPT_VERSION,
             parameters={
                 "requested_max_words": options.word_limit,
                 "chunk_chars": settings.summary_chunk_chars,

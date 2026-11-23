@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.schemas.documents import DocumentAnalysis
 from app.schemas.export import SCHEMA_DIRECTORY, contracts
 from app.schemas.tests import TestDocument
+from app.services.storage import AnalysisStore
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "schemas/examples/test.v1.json"
 
@@ -38,7 +39,7 @@ def test_example_validates_and_roundtrips(test_payload):
     assert TestDocument.model_validate_json(encoded) == document
 
 
-def test_document_analysis_example_is_valid_and_clearly_synthetic():
+def test_document_analysis_example_is_valid_and_clearly_synthetic(tmp_path):
     payload = json.loads(
         (SCHEMA_DIRECTORY / "examples/document-analysis.v1.json").read_text(encoding="utf-8")
     )
@@ -47,6 +48,9 @@ def test_document_analysis_example_is_valid_and_clearly_synthetic():
     result = DocumentAnalysis.model_validate(payload)
     assert result.generation.provider == "manual-example"
     assert result.summary.word_count == len(result.summary.content.split())
+    store = AnalysisStore(tmp_path)
+    store.save(result)
+    assert store.load(result.id) == result
 
 
 @pytest.mark.parametrize(

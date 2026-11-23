@@ -1,11 +1,18 @@
 """Bounded hierarchical summarization. Every source chunk is processed."""
 
+import re
+
 from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.errors import MLServiceError, ProviderError
-from app.providers.deepseek import SummaryProvider
-from app.schemas.documents import SummaryDraft, SummaryOptions
+from app.providers.deepseek import StructuredSummaryProvider, SummaryProvider
+from app.schemas.documents import (
+    MAX_SUMMARY_CHARS,
+    StructuredSummaryDraft,
+    SummaryDraft,
+    SummaryOptions,
+)
 
 
 def split_text(text: str, max_chars: int) -> list[str]:
@@ -24,8 +31,14 @@ def split_text(text: str, max_chars: int) -> list[str]:
 
 
 def _generate(
-    provider: SummaryProvider, text: str, *, max_words: int, max_chars: int, language: str
+    provider: SummaryProvider,
+    text: str,
+    *,
+    max_words: int,
+    max_chars: int,
+    language: str,
 ) -> SummaryDraft:
+    fallback = None
     for attempt in range(2):
         try:
             draft = provider.summarize(
@@ -39,30 +52,52 @@ def _generate(
             draft = SummaryDraft.model_validate(draft.model_dump())
             if len(draft.summary.split()) <= max_words and len(draft.summary) <= max_chars:
                 return draft
+            fallback = _fit_note(draft, max_words, max_chars) or fallback
         except ProviderError as exc:
             if exc.code != "invalid_model_response":
                 raise
         except ValidationError:
             pass
+    if fallback is not None:
+        return fallback
     raise ProviderError(
         "invalid_model_response", "Модель дважды нарушила формат или лимит выжимки."
     )
 
 
-def summarize_text(
-    text: str, options: SummaryOptions, provider: SummaryProvider, settings: Settings
-) -> tuple[SummaryDraft, int, int, int]:
-    if not isinstance(text, str) or not text.strip():
+def _fit_note(draft: SummaryDraft, max_words: int, max_chars: int) -> SummaryDraft | None:
+    """Keep whole sentences from a valid but verbose intermediate note."""
+    sentences = []
+    for piece in re.split(r"\n+|(?<=[.!?])\s+", draft.summary):
+        sentence = piece.strip()
+        words = len(sentence.split())
+        if sentence and len(sentence) <= max_chars and words <= max_words:
+            sentences.append(sentence)
+            max_chars -= len(sentence) + 1
+            max_words -= words
+    if sentences:
+        return SummaryDraft(topic=draft.topic, summary="\n".join(sentences))
+    return None
+
+
+def _reduce_text(
+    chunks: list[str],
+    *,
+    max_words: int,
+    language: str,
+    provider: SummaryProvider,
+    settings: Settings,
+) -> tuple[str, int, int]:
+    if not chunks:
         raise MLServiceError("empty_document", "Документ не содержит текста.")
-    chunks = split_text(text, settings.summary_chunk_chars)
     chunk_count = len(chunks)
     if chunk_count > settings.summary_max_chunks:
         raise MLServiceError(
             "too_many_chunks", "Документ требует слишком много вызовов модели.", 413
         )
-    effective_limit = min(options.word_limit, len(text.split()))
     map_calls = 0
     reduction_rounds = 0
+    note_chars = settings.summary_chunk_chars // 3
     # Note bounds guarantee that every reduction level shrinks the input.
     while len(chunks) > 1:
         notes = []
@@ -70,9 +105,9 @@ def summarize_text(
             draft = _generate(
                 provider,
                 chunk,
-                max_words=min(150, effective_limit, max(1, len(chunk.split()))),
-                max_chars=settings.summary_chunk_chars // 3,
-                language=options.language,
+                max_words=min(150, max_words, max(1, len(chunk.split())), note_chars // 10),
+                max_chars=note_chars,
+                language=language,
             )
             notes.append(f"{draft.topic}\n{draft.summary}")
             map_calls += 1
@@ -82,11 +117,40 @@ def summarize_text(
             raise ProviderError(
                 "reduction_failed", "Не удалось объединить выжимки в пределах лимита."
             )
-    final = _generate(
-        provider,
-        chunks[0],
-        max_words=effective_limit,
-        max_chars=32000,
+    return chunks[0], chunk_count, map_calls
+
+
+def summarize_structured_text(
+    text: str,
+    options: SummaryOptions,
+    provider: StructuredSummaryProvider,
+    settings: Settings,
+) -> tuple[StructuredSummaryDraft, str, int, int]:
+    reduced, chunks, map_calls = _reduce_text(
+        split_text(text, settings.summary_chunk_chars),
+        max_words=options.word_limit,
         language=options.language,
+        provider=provider,
+        settings=settings,
     )
-    return final, chunk_count, map_calls + 1, effective_limit
+    for attempt in range(2):
+        try:
+            target_words = max(1, options.word_limit * (4 - attempt) // 5)
+            draft = provider.summarize_structured(
+                reduced,
+                max_words=target_words,
+                language=options.language,
+                repair=bool(attempt),
+            )
+            draft = StructuredSummaryDraft.model_validate(draft.model_dump())
+            content = draft.render(options.language)
+            if len(content.split()) <= options.word_limit and len(content) <= MAX_SUMMARY_CHARS:
+                return draft, content, chunks, map_calls + 1
+        except ProviderError as exc:
+            if exc.code != "invalid_model_response":
+                raise
+        except ValidationError:
+            pass
+    raise ProviderError(
+        "invalid_model_response", "Модель дважды нарушила формат или лимит выжимки."
+    )
