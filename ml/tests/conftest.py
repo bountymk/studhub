@@ -7,7 +7,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.core.config import Settings
-from app.schemas.documents import SummaryDraft
+from app.schemas.documents import StructuredSummaryDraft, SummaryDraft
 
 
 def pytest_make_parametrize_id(config, val, argname):
@@ -71,6 +71,15 @@ class StubProvider:
             {"text": text, "max_words": max_words, "max_chars": max_chars, "repair": repair}
         )
         return SummaryDraft(topic="Учебная тема", summary="Краткая выжимка.")
+
+    def summarize_structured(self, text, *, max_words, language, repair=False):
+        self.calls.append({"text": text, "max_words": max_words, "repair": repair})
+        return StructuredSummaryDraft(
+            topic="Учебная тема",
+            sections=[{"heading": "Тема", "key_points": ["Тезис."]}],
+            key_definitions=[],
+            conclusions=["Итог."],
+        )
 
 
 @pytest.fixture

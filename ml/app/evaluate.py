@@ -10,11 +10,11 @@ from time import perf_counter
 from app.core.config import get_settings
 from app.core.errors import MLServiceError
 from app.parsers.documents import parse_document
-from app.schemas.documents import DocumentAnalysis, SummaryOptions
+from app.schemas.documents import DocumentAnalysisV2, SummaryOptions
 from app.services.documents import process_document
 
 
-def lexical_metrics(result: DocumentAnalysis, case: dict) -> dict:
+def lexical_metrics(result: DocumentAnalysisV2, case: dict) -> dict:
     """Cheap diagnostic heuristics, not semantic quality or factuality scores."""
     topic = result.topic.casefold()
     summary = result.summary.content.casefold()

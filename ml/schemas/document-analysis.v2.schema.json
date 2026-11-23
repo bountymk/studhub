@@ -1,0 +1,309 @@
+{
+  "$defs": {
+    "GenerationInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Kind",
+          "type": "string"
+        },
+        "provider": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Model",
+          "type": "string"
+        },
+        "pipeline_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Pipeline Version",
+          "type": "string"
+        },
+        "prompt_version": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "provider",
+        "model",
+        "pipeline_version",
+        "prompt_version"
+      ],
+      "title": "GenerationInfo",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "KeyDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "term": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Term",
+          "type": "string"
+        },
+        "definition": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Definition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term",
+        "definition"
+      ],
+      "title": "KeyDefinition",
+      "type": "object"
+    },
+    "SourceDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "filename": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "pdf",
+            "docx",
+            "txt"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "exclusiveMinimum": 0,
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "text_characters": {
+          "exclusiveMinimum": 0,
+          "title": "Text Characters",
+          "type": "integer"
+        },
+        "page_count": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Count"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "filename",
+        "format",
+        "sha256",
+        "size_bytes",
+        "text_characters"
+      ],
+      "title": "SourceDocument",
+      "type": "object"
+    },
+    "StructuredSummaryContent": {
+      "additionalProperties": false,
+      "properties": {
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/SummarySection"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Sections",
+          "type": "array"
+        },
+        "key_definitions": {
+          "items": {
+            "$ref": "#/$defs/KeyDefinition"
+          },
+          "maxItems": 20,
+          "title": "Key Definitions",
+          "type": "array"
+        },
+        "conclusions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Conclusions",
+          "type": "array"
+        },
+        "content": {
+          "maxLength": 32000,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Content",
+          "type": "string"
+        },
+        "length": {
+          "enum": [
+            "short",
+            "medium",
+            "detailed"
+          ],
+          "title": "Length",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "max_words": {
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Max Words",
+          "type": "integer"
+        },
+        "word_count": {
+          "minimum": 1,
+          "title": "Word Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sections",
+        "key_definitions",
+        "conclusions",
+        "content",
+        "length",
+        "language",
+        "max_words",
+        "word_count"
+      ],
+      "title": "StructuredSummaryContent",
+      "type": "object"
+    },
+    "SummarySection": {
+      "additionalProperties": false,
+      "properties": {
+        "heading": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Heading",
+          "type": "string"
+        },
+        "key_points": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Key Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "heading",
+        "key_points"
+      ],
+      "title": "SummarySection",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "material_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Material Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceDocument"
+    },
+    "topic": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Topic",
+      "type": "string"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationInfo"
+    },
+    "schema_version": {
+      "const": "2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/StructuredSummaryContent"
+    }
+  },
+  "required": [
+    "id",
+    "material_id",
+    "created_at",
+    "source",
+    "topic",
+    "generation",
+    "schema_version",
+    "summary"
+  ],
+  "title": "DocumentAnalysisV2",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:studyhub:document-analysis:2.0"
+}

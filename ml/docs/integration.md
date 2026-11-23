@@ -1,24 +1,26 @@
 # Интеграция с Backend
 
-Статус: реализация ML API готова; согласование контракта с Backend-командой
-подтверждено пользователем 30 октября 2026 года.
-Изменения API и БД основного Backend не выполнялись.
+ML запускается отдельным сервисом. Ниже описан контракт для будущего вызова из Backend.
 
 ## Доступные маршруты
 
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | /health | Проверить запуск процесса |
-| POST | /v1/documents/analyze | Передать PDF/DOCX/TXT и получить тему с выжимкой |
+| POST | /v1/documents/analyze | Получить структурированную выжимку одного PDF, DOCX или TXT |
+| POST | /v1/tests/jobs | Запустить генерацию теста по одному файлу |
+| GET | /v1/tests/jobs/{job_id} | Получить статус, тест или причину сбоя |
+| POST | /v1/tests/review | Оценить ответы и получить ID вопросов для повтора |
 
 Вход анализа — multipart/form-data: file, необязательные material_id (UUID),
 length (short/medium/detailed), max_words (10–2000), language (по умолчанию ru).
-Успех возвращает DocumentAnalysis с UUID, material_id, метаданными источника,
+Успех возвращает результат версии `2.0` с UUID, `material_id`, метаданными источника,
 темой, выжимкой и сведениями о генерации. Ошибки имеют единый объект error
 с полями code и message.
 
-Подробная спецификация и примеры: docs/document-analysis.md.
-Машиночитаемая схема: schemas/document-analysis.v1.schema.json.
+Для отображения можно использовать структурированные поля `summary.sections`,
+`summary.key_definitions` и `summary.conclusions` или Markdown `summary.content`.
+[Контракт выжимки](document-analysis.md) · [JSON-схема](../schemas/document-analysis.v2.schema.json).
 
 ## Сохранение результата
 
