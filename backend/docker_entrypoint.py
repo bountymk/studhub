@@ -50,7 +50,8 @@ def main() -> None:
     if len(sys.argv) < 2:
         print("Не указана команда запуска контейнера", file=sys.stderr)
         raise SystemExit(1)
-    os.execvp(sys.argv[1], sys.argv[1:])
+    # Команда задаётся CMD контейнера, аргументы передаются напрямую без shell.
+    os.execvp(sys.argv[1], sys.argv[1:])  # nosec B606
 
 
 if __name__ == "__main__":
