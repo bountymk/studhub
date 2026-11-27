@@ -235,6 +235,32 @@
           ],
           "default": null,
           "title": "Page"
+        },
+        "page_number": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Number"
+        },
+        "material_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Id"
         }
       },
       "required": [
@@ -403,13 +429,21 @@
       "title": "SourcedSingleQuestion",
       "type": "object"
     },
-    "TestMetadata": {
+    "TestMetadataV2": {
       "additionalProperties": false,
       "properties": {
         "material_id": {
-          "format": "uuid",
-          "title": "Material Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Id"
         },
         "title": {
           "minLength": 1,
@@ -438,16 +472,33 @@
           },
           "title": "Extensions",
           "type": "object"
+        },
+        "material_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Material Ids"
         }
       },
       "required": [
-        "material_id",
         "title",
         "language",
         "created_at",
         "generation"
       ],
-      "title": "TestMetadata",
+      "title": "TestMetadataV2",
       "type": "object"
     }
   },
@@ -464,7 +515,7 @@
       "type": "string"
     },
     "metadata": {
-      "$ref": "#/$defs/TestMetadata"
+      "$ref": "#/$defs/TestMetadataV2"
     },
     "questions": {
       "items": {

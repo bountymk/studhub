@@ -1,12 +1,15 @@
 import json
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
+from pypdf import PdfReader, PdfWriter
 
 from app.main import app
 from app.schemas.export import contracts
+from tests.conftest import make_pdf
 from tests.test_test_generation import StubQuestions, build_test
 
 
@@ -110,3 +113,45 @@ def test_review_reads_legacy_tests():
     assert response.status_code == 200
     assert response.json()["recommendations"] == []
     assert all(item["source"] is None for item in response.json()["review"])
+
+
+def test_pdf_review_and_retry_keep_real_page_and_only_errored_question(settings):
+    writer = PdfWriter()
+    writer.add_blank_page(width=600, height=800)
+    writer.add_page(PdfReader(BytesIO(make_pdf())).pages[0])
+    file = BytesIO()
+    writer.write(file)
+    test = build_test(settings, StubQuestions(), file.getvalue(), "lecture.pdf").model_dump(
+        mode="json"
+    )
+    test["metadata"].pop("material_ids")
+    answers = []
+    for question in test["questions"]:
+        # Exercise v2 payloads persisted before page_number existed.
+        question["source"]["section"].pop("page_number")
+        answer = {"type": question["type"], "question_id": question["id"]}
+        if question["type"] == "matching":
+            answer["pairs"] = question["correct_pairs"]
+        else:
+            answer["option_ids"] = question["correct_answer_ids"]
+        answers.append(answer)
+
+    wrong_answer = {**answers[0], "option_ids": ["b"]}
+    with TestClient(app) as client:
+        review = client.post(
+            "/v1/tests/review", json={"test": test, "answers": [wrong_answer, *answers[1:]]}
+        )
+        assert review.status_code == 200, review.text
+        items = review.json()["review"]
+        assert len(items) == 1
+        section = items[0]["source"]["section"]
+        assert section["page_number"] == section["page"] == 2
+        assert section["url"].endswith("#page=2")
+        assert items[0]["source"]["quote"] == "TCP provides reliable delivery."
+        assert items[0]["explanation"]
+        retry_ids = {item["question_id"] for item in items}
+        retry_test = {**test, "questions": [q for q in test["questions"] if q["id"] in retry_ids]}
+        retry = client.post("/v1/tests/review", json={"test": retry_test, "answers": answers[:1]})
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["review"] == []
+    assert retry.json()["points"] == retry.json()["max_points"] == 1
