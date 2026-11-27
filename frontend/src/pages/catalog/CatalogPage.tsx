@@ -77,8 +77,6 @@ export function CatalogPage() {
   const [allSpaces, setAllSpaces] = useState<SpaceDto[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
 
-  const [catalogTotal, setCatalogTotal] = useState(0)
-
   const [page, setPage] = useState<MaterialPage>({
     items: [],
     total: 0,
@@ -114,8 +112,7 @@ export function CatalogPage() {
           own,
           publicSpaces,
           subscribedSpaces,
-          subjectList,
-          all,
+          subjectList
         ]) => {
           if (signal.aborted) return
 
@@ -133,7 +130,6 @@ export function CatalogPage() {
           setAllSpaces(Array.from(uniqueSpaces.values()))
 
           setSubjects(subjectList)
-          setCatalogTotal(all.total)
         }
       )
       .catch((reason) => {
@@ -422,52 +418,39 @@ export function CatalogPage() {
             <div className={styles.filters}>
               <button
                 type="button"
-                className={`${styles.filter} ${activeFilter === 'Все'
-                    ? styles.filterActive
-                    : ''
-                  }`}
+                className={`${styles.filter} ${
+                  activeFilter === 'Все' ? styles.filterActive : ''
+                }`}
                 onClick={() => handleFilterChange('Все')}
               >
-                Все ({catalogTotal})
+                Все
               </button>
 
               {subjects.map((subject) => (
                 <button
-                  key={subject.id}
                   type="button"
+                  key={subject.id}
                   className={`${styles.filter} ${styles[subjectLook(subject.name).theme]
                     } ${activeFilter === subject.id
                       ? styles.filterActive
                       : ''
                     }`}
-                  onClick={() =>
-                    handleFilterChange(subject.id)
-                  }
+                  onClick={() => handleFilterChange(subject.id)}
                 >
                   {subject.name}
                 </button>
               ))}
             </div>
 
-            <div
-              className={styles.sortWrapper}
-              ref={sortRef}
-            >
+            <div className={styles.sortWrapper} ref={sortRef}>
               <button
                 type="button"
                 className={styles.sortButton}
-                onClick={() => setIsSortOpen(!isSortOpen)}
+                onClick={() => setIsSortOpen((value) => !value)}
+                aria-expanded={isSortOpen}
               >
                 <ArrowUpDown size={16} />
-
-                Сортировка:{' '}
-
-                {
-                  sortOptions
-                    .find((option) => option.value === sortType)
-                    ?.label.split(' (')[0]
-                }
-
+                {sortOptions.find((option) => option.value === sortType)?.label}
                 <ChevronLeft
                   size={16}
                   className={
@@ -586,7 +569,14 @@ export function CatalogPage() {
                       </span>
                     </div>
 
-                    <div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-start',
+                        minWidth: 0,
+                      }}
+                    >
                       <span
                         className={`${styles.subjectTag
                           } ${styles[subjectLook(item.subject).theme]

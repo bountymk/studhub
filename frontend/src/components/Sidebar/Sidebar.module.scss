@@ -24,24 +24,28 @@
 }
 
 .logo {
-  align-self: flex-start;
+  transform: translateX(-8px);
+  align-self: center;
   flex-shrink: 0;
 
-  margin: 0 0 40px 12px;
+  margin: 0 0 40px;
   padding: 0;
 
   border: 0;
   background: none;
 
-  color: $text-primary;
-  font-size: 29px;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 26px;
   font-weight: 800;
-  letter-spacing: -1.1px;
+  letter-spacing: -0.7px;
+  line-height: 1;
+  text-align: center;
 
   cursor: pointer;
 
   span:last-child {
-    color: $accent;
+    color: #123499;
   }
 }
 
@@ -149,8 +153,8 @@
   }
 
   .logo {
-    margin-left: 6px;
-    font-size: 25px;
+    margin-left: 0px;
+    font-size: 26px;
   }
 
   .uploadButton {

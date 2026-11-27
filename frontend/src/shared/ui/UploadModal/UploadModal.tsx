@@ -1,3 +1,4 @@
+
 import { useEffect, useState, useRef } from 'react'
 import { Modal } from '../Modal'
 import { UploadCloud, Trash2, AlertCircle, ChevronDown } from 'lucide-react'
@@ -228,7 +229,14 @@ export function UploadModal({
         {/* Выбранный файл */}
         {file && (
           <div className={styles.fileCard}>
-            <div className={styles.fileIcon}>
+            <div
+              className={styles.fileIcon}
+              style={
+                file.name.split('.').pop()?.toLowerCase() === 'docx'
+                  ? { background: 'rgb(37 99 235 / 16%)', color: '#60a5fa' }
+                  : undefined
+              }
+            >
               <span>{file.name.split('.').pop()?.toUpperCase()}</span>
             </div>
             <div className={styles.fileInfo}>

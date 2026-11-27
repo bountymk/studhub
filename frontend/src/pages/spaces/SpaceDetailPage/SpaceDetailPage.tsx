@@ -34,6 +34,10 @@ import {
 } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
 import { SpaceSkeleton } from './SpaceSkeleton'
+import {
+    TestGenerationModal,
+    type TestGenerationSettings,
+} from './TestGenerationModal'
 import styles from './SpaceDetailPage.module.scss'
 
 interface SpaceTestDto {
@@ -63,6 +67,7 @@ export function SpaceDetailPage() {
     const [openMenuId, setOpenMenuId] = useState<string | null>(null)
     const [summary, setSummary] = useState('')
     const [summaryReady, setSummaryReady] = useState(false)
+    const [isTestModalOpen, setIsTestModalOpen] = useState(false)
 
     const [slideDirection, setSlideDirection] = useState<'next' | 'previous'>('next')
     const [slideKey, setSlideKey] = useState(0)
@@ -113,7 +118,60 @@ export function SpaceDetailPage() {
         (subject) => subject.id === space?.subject_id,
     )
 
-    const SpaceIcon = subjectLook(currentSubject?.name).icon
+    const currentSubjectLook = subjectLook(currentSubject?.name)
+    const SpaceIcon = currentSubjectLook.icon
+
+    const subjectIconColors = {
+        math: { background: 'rgb(124 58 237 / 20%)', color: '#c4a2ff' },
+        computer: { background: 'rgb(13 148 136 / 20%)', color: '#38d5dc' },
+        biology: { background: 'rgb(5 150 105 / 20%)', color: '#5ee08c' },
+        physics: { background: 'rgb(37 99 235 / 20%)', color: '#60a5fa' },
+        english: { background: 'rgb(220 38 38 / 20%)', color: '#f87171' },
+    }
+
+    const activeIndex = useMemo(() => {
+        if (allMaterials.length === 0) return 0
+
+        const index = allMaterials.findIndex(
+            (material) => material.id === activeMaterialId,
+        )
+
+        return index >= 0 ? index : 0
+    }, [allMaterials, activeMaterialId])
+
+    const visibleMaterials = useMemo<VisibleMaterial[]>(() => {
+        if (allMaterials.length === 0) return []
+
+        if (allMaterials.length === 1) {
+            return [
+                {
+                    material: allMaterials[0],
+                    position: 'center',
+                },
+            ]
+        }
+
+        const leftIndex =
+            (activeIndex - 1 + allMaterials.length) % allMaterials.length
+
+        const rightIndex =
+            (activeIndex + 1) % allMaterials.length
+
+        return [
+            {
+                material: allMaterials[leftIndex],
+                position: 'left',
+            },
+            {
+                material: allMaterials[activeIndex],
+                position: 'center',
+            },
+            {
+                material: allMaterials[rightIndex],
+                position: 'right',
+            },
+        ]
+    }, [allMaterials, activeIndex])
 
     useEffect(() => {
         if (allMaterials.length === 0) {
@@ -129,62 +187,6 @@ export function SpaceDetailPage() {
         }
     }, [allMaterials, activeMaterialId])
 
-    const activeIndex = Math.max(
-        0,
-        allMaterials.findIndex(
-            (material) => material.id === activeMaterialId,
-        ),
-    )
-
-    const visibleMaterials = useMemo<VisibleMaterial[]>(() => {
-        const length = allMaterials.length
-
-        if (length === 0) return []
-
-        if (length === 1) {
-            return [
-                {
-                    material: allMaterials[0],
-                    position: 'center',
-                },
-            ]
-        }
-
-        if (length === 2) {
-            const previousMaterial = allMaterials[(activeIndex + 1) % length]
-
-            return [
-                {
-                    material: previousMaterial,
-                    position: 'left',
-                },
-                {
-                    material: allMaterials[activeIndex],
-                    position: 'center',
-                },
-                {
-                    material: previousMaterial,
-                    position: 'right',
-                },
-            ]
-        }
-
-        return [
-            {
-                material: allMaterials[(activeIndex - 1 + length) % length],
-                position: 'left',
-            },
-            {
-                material: allMaterials[activeIndex],
-                position: 'center',
-            },
-            {
-                material: allMaterials[(activeIndex + 1) % length],
-                position: 'right',
-            },
-        ]
-    }, [allMaterials, activeIndex])
-
     useEffect(() => {
         if (spaceQuery.isError) {
             toast.error(
@@ -194,144 +196,6 @@ export function SpaceDetailPage() {
             )
         }
     }, [spaceQuery.isError, spaceQuery.error])
-
-    useEffect(() => {
-        if (materialsQuery.isError) {
-            toast.error(
-                materialsQuery.error instanceof Error
-                    ? materialsQuery.error.message
-                    : 'Не удалось загрузить материалы',
-            )
-        }
-    }, [materialsQuery.isError, materialsQuery.error])
-
-    useEffect(() => {
-        if (
-            testsQuery.isError &&
-            !(
-                testsQuery.error instanceof ApiError &&
-                testsQuery.error.status === 404
-            )
-        ) {
-            toast.error(
-                testsQuery.error instanceof Error
-                    ? testsQuery.error.message
-                    : 'Не удалось загрузить тесты',
-            )
-        }
-    }, [testsQuery.isError, testsQuery.error])
-
-    const refreshMaterials = async () => {
-        await queryClient.invalidateQueries({
-            queryKey: ['space-materials', id],
-        })
-
-        await queryClient.invalidateQueries({
-            queryKey: ['workspace'],
-        })
-
-        notifyDataChanged()
-    }
-
-    const removeMutation = useMutation({
-        mutationFn: (materialId: string) =>
-            removeMaterialFromSpace(id!, materialId),
-
-        onMutate: async (materialId) => {
-            const queryKey = ['space-materials', id]
-
-            await queryClient.cancelQueries({ queryKey })
-
-            const previousMaterials =
-                queryClient.getQueryData<MaterialDto[]>(queryKey)
-
-            const index =
-                previousMaterials?.findIndex(
-                    (material) => material.id === materialId,
-                ) ?? -1
-
-            const nextMaterial =
-                index >= 0 && previousMaterials
-                    ? previousMaterials[index + 1] ??
-                    previousMaterials[index - 1] ??
-                    null
-                    : null
-
-            if (activeMaterialId === materialId) {
-                setActiveMaterialId(nextMaterial?.id ?? null)
-            }
-
-            queryClient.setQueryData<MaterialDto[]>(
-                queryKey,
-                (old) =>
-                    old?.filter((material) => material.id !== materialId) ?? [],
-            )
-
-            return { previousMaterials }
-        },
-
-        onSuccess: async () => {
-            setOpenMenuId(null)
-
-            await refreshMaterials()
-
-            toast.success('Материал убран из пространства')
-        },
-
-        onError: (error: Error, _materialId, context) => {
-            if (context?.previousMaterials) {
-                queryClient.setQueryData(
-                    ['space-materials', id],
-                    context.previousMaterials,
-                )
-            }
-
-            toast.error(error.message || 'Не удалось убрать материал')
-        },
-
-        onSettled: () => {
-            void queryClient.invalidateQueries({
-                queryKey: ['space-materials', id],
-            })
-        },
-    })
-
-    const updateMutation = useMutation({
-        mutationFn: (data: SpaceUpdateDto) =>
-            updateSpace(id!, data),
-
-        onSuccess: async () => {
-            await queryClient.invalidateQueries({
-                queryKey: ['space', id],
-            })
-
-            await queryClient.invalidateQueries({
-                queryKey: ['workspace'],
-            })
-
-            notifyDataChanged()
-
-            toast.success('Настройки пространства обновлены')
-        },
-
-        onError: (error: Error) => {
-            toast.error(error.message || 'Не удалось изменить пространство')
-        },
-    })
-
-    const deleteMutation = useMutation({
-        mutationFn: () => deleteSpace(id!),
-
-        onSuccess: () => {
-            notifyDataChanged()
-            toast.success('Пространство удалено')
-            navigate('/spaces')
-        },
-
-        onError: (error: Error) => {
-            toast.error(error.message || 'Не удалось удалить пространство')
-        },
-    })
 
     const summaryMutation = useMutation({
         mutationFn: () =>
@@ -352,13 +216,23 @@ export function SpaceDetailPage() {
     })
 
     const testMutation = useMutation({
-        mutationFn: () =>
+        mutationFn: (settings: TestGenerationSettings) =>
             api<SpaceTestDto>(
                 `/spaces/${encodeURIComponent(id!)}/tests/generate`,
-                { method: 'POST' },
+                {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        material_ids: settings.materialIds,
+                        questions_count: settings.questionsCount,
+                        question_types: settings.questionTypes,
+                        difficulty: settings.difficulty,
+                    }),
+                },
             ),
 
         onSuccess: async () => {
+            setIsTestModalOpen(false)
+
             await queryClient.invalidateQueries({
                 queryKey: ['space-tests', id],
             })
@@ -368,6 +242,84 @@ export function SpaceDetailPage() {
 
         onError: (error: Error) => {
             toast.error(error.message || 'Не удалось сгенерировать тест')
+        },
+    })
+
+    const updateMutation = useMutation({
+        mutationFn: (data: SpaceUpdateDto) => updateSpace(id!, data),
+
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({
+                queryKey: ['space', id],
+            })
+
+            await queryClient.invalidateQueries({
+                queryKey: ['workspace'],
+            })
+
+            toast.success('Пространство обновлено')
+        },
+
+        onError: (error: Error) => {
+            toast.error(error.message || 'Не удалось обновить пространство')
+        },
+    })
+
+    const deleteMutation = useMutation({
+        mutationFn: () => deleteSpace(id!),
+
+        onSuccess: () => {
+            notifyDataChanged()
+            toast.success('Пространство удалено')
+            navigate('/spaces')
+        },
+
+        onError: (error: Error) => {
+            toast.error(error.message || 'Не удалось удалить пространство')
+        },
+    })
+
+    const removeMutation = useMutation({
+        mutationFn: (materialId: string) =>
+            removeMaterialFromSpace(id!, materialId),
+
+        onMutate: async (materialId) => {
+            await queryClient.cancelQueries({
+                queryKey: ['space-materials', id],
+            })
+
+            const previousMaterials = queryClient.getQueryData<MaterialDto[]>([
+                'space-materials',
+                id,
+            ])
+
+            queryClient.setQueryData<MaterialDto[]>(
+                ['space-materials', id],
+                (current) =>
+                    current?.filter((material) => material.id !== materialId) ?? [],
+            )
+
+            return { previousMaterials }
+        },
+
+        onError: (error: Error, _materialId, context) => {
+            if (context?.previousMaterials) {
+                queryClient.setQueryData(
+                    ['space-materials', id],
+                    context.previousMaterials,
+                )
+            }
+
+            toast.error(error.message || 'Не удалось убрать материал')
+        },
+
+        onSuccess: async () => {
+            await queryClient.invalidateQueries({
+                queryKey: ['space-materials', id],
+            })
+
+            notifyDataChanged()
+            toast.success('Материал убран из пространства')
         },
     })
 
@@ -401,14 +353,12 @@ export function SpaceDetailPage() {
             anchor.download = `${space?.title ?? 'summary'}.pdf`
             anchor.click()
 
-            window.setTimeout(() => {
-                URL.revokeObjectURL(url)
-            }, 1000)
+            URL.revokeObjectURL(url)
         } catch (error) {
             toast.error(
                 error instanceof Error
                     ? error.message
-                    : 'Не удалось скачать PDF',
+                    : 'Не удалось скачать выжимку',
             )
         }
     }
@@ -416,13 +366,13 @@ export function SpaceDetailPage() {
     function moveActive(direction: -1 | 1) {
         if (allMaterials.length < 2) return
 
-        const next =
+        const nextIndex =
             (activeIndex + direction + allMaterials.length) %
             allMaterials.length
 
-        setSlideDirection(direction > 0 ? 'next' : 'previous')
+        setSlideDirection(direction === 1 ? 'next' : 'previous')
         setSlideKey((current) => current + 1)
-        setActiveMaterialId(allMaterials[next].id)
+        setActiveMaterialId(allMaterials[nextIndex].id)
         setOpenMenuId(null)
     }
 
@@ -430,17 +380,13 @@ export function SpaceDetailPage() {
         return (
             <div className={styles.dashboard}>
                 <Sidebar />
-
                 <main className={styles.main}>
                     <Header
                         search={search}
                         onSearchChange={setSearch}
                         showGreeting={false}
                     />
-
-                    <div className={styles.content}>
-                        <SpaceSkeleton />
-                    </div>
+                    <SpaceSkeleton />
                 </main>
             </div>
         )
@@ -450,38 +396,30 @@ export function SpaceDetailPage() {
         return (
             <div className={styles.dashboard}>
                 <Sidebar />
-
                 <main className={styles.main}>
                     <Header
                         search={search}
                         onSearchChange={setSearch}
                         showGreeting={false}
                     />
-
                     <div className={styles.errorState}>
-                        <h1>Не удалось открыть пространство</h1>
-
                         <p>
                             {spaceQuery.error instanceof Error
                                 ? spaceQuery.error.message
-                                : 'Пространство не найдено.'}
+                                : 'Не удалось загрузить пространство'}
                         </p>
-
-                        <div className={styles.errorActions}>
-                            <button
-                                className={styles.secondaryButton}
-                                onClick={() => void spaceQuery.refetch()}
-                            >
-                                Повторить
-                            </button>
-
-                            <button
-                                className={styles.primaryButton}
-                                onClick={() => navigate('/spaces')}
-                            >
-                                ← Пространства
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => void spaceQuery.refetch()}
+                        >
+                            Повторить
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/spaces')}
+                        >
+                            К пространствам
+                        </button>
                     </div>
                 </main>
             </div>
@@ -510,7 +448,10 @@ export function SpaceDetailPage() {
                                 Пространства
                             </button>
 
-                            <span className={styles.subjectIcon}>
+                            <span
+                                className={styles.subjectIcon}
+                                style={subjectIconColors[currentSubjectLook.theme]}
+                            >
                                 <SpaceIcon size={20} strokeWidth={2} />
                             </span>
 
@@ -639,6 +580,14 @@ export function SpaceDetailPage() {
                                                                     : ''
                                                             }
                                                         `}
+                                                        style={
+                                                            isDocx && position === 'center'
+                                                                ? {
+                                                                    borderColor: '#60a5fa',
+                                                                    background: 'rgb(30 58 95 / 18%)',
+                                                                }
+                                                                : undefined
+                                                        }
                                                         onClick={() => {
                                                             if (position !== 'center') {
                                                                 setActiveMaterialId(material.id)
@@ -651,7 +600,7 @@ export function SpaceDetailPage() {
                                                             data-format={format.toLowerCase()}
                                                             style={
                                                                 isDocx
-                                                                    ? { color: 'rgb(101 185 232 / 22%)' }
+                                                                    ? { color: 'rgb(96 165 250 / 24%)' }
                                                                     : undefined
                                                             }
                                                             aria-hidden="true"
@@ -807,15 +756,13 @@ export function SpaceDetailPage() {
 
                             <button
                                 className={styles.addTestButton}
-                                onClick={() => testMutation.mutate()}
+                                onClick={() => setIsTestModalOpen(true)}
                                 disabled={
                                     testMutation.isPending ||
                                     allMaterials.length === 0
                                 }
                             >
-                                {testMutation.isPending
-                                    ? 'Генерация...'
-                                    : '+ Сгенерировать тест'}
+                                + Сгенерировать тест
                             </button>
                         </div>
 
@@ -865,6 +812,16 @@ export function SpaceDetailPage() {
                             )}
                         </div>
                     </section>
+
+                    <TestGenerationModal
+                        isOpen={isTestModalOpen}
+                        onClose={() => setIsTestModalOpen(false)}
+                        materials={allMaterials}
+                        isGenerating={testMutation.isPending}
+                        onGenerate={(settings) =>
+                            testMutation.mutate(settings)
+                        }
+                    />
                 </div>
             </main>
         </div>
