@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   getMaterials,
@@ -90,7 +90,11 @@ export function SpacePreview({
         title={`Предпросмотр: ${space.title}`}
         onClose={onClose}
         className={`${styles.dialog} ${styles.spaceDialog}`}
-        overlayClassName={styles.spaceOverlay}
+        overlayClassName={
+          onAdd
+            ? `${styles.spaceOverlay} ${styles.addSpaceOverlay}`
+            : styles.spaceOverlay
+        }
       >
         <div className={styles.spaceContent}>
           <header className={styles.spaceHeader}>
@@ -110,9 +114,14 @@ export function SpacePreview({
             <span className={styles.spaceAvatar}>
               <SubjectIcon size={21} aria-hidden="true" />
             </span>
-            <div className={styles.metadata}>
+            <div className={styles.identityMetadata}>
               <strong>{space.title}</strong>
-              {subject && <span className={styles.subjectPill}>{subject}</span>}
+              <div className={styles.identityDetails}>
+                <span>Автор не указан</span>
+                {subject && (
+                  <span className={styles.subjectPill}>{subject}</span>
+                )}
+              </div>
             </div>
             {onAdd && (
               <button
@@ -163,7 +172,9 @@ export function SpacePreview({
                           {materialFormat(item.file_type)}
                         </span>
                         <strong>{item.title}</strong>
-                        <span className={styles.fileAction}>Просмотр</span>
+                        <span className={styles.fileAction}>
+                          <FileText size={13} aria-hidden="true" /> Просмотр
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -182,7 +193,7 @@ export function SpacePreview({
           </section>
           {summaries.length > 0 && (
             <section>
-              <h3>ИИ-выжимки ({summaries.length})</h3>
+              <h3>ИИ-Выжимки ({summaries.length})</h3>
               <ul className={styles.summaryGrid}>
                 {summaries.map((item) => (
                   <li key={item.id}>
@@ -201,7 +212,7 @@ export function SpacePreview({
                         }
                       }}
                     >
-                      Копировать себе
+                      Скопировать себе
                     </button>
                   </li>
                 ))}
