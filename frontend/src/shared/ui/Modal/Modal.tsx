@@ -9,6 +9,7 @@ interface ModalProps {
   onClose?: () => void
   children: ReactNode
   className?: string
+  overlayClassName?: string
 }
 
 export function Modal({
@@ -17,6 +18,7 @@ export function Modal({
   onClose,
   children,
   className,
+  overlayClassName,
 }: ModalProps) {
   useEffect(() => {
     if (!isOpen) return
@@ -38,7 +40,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className={styles.overlay}
+      className={`${styles.overlay} ${overlayClassName ?? ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose?.()

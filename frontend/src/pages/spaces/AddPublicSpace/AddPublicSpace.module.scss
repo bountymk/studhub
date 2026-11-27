@@ -25,6 +25,39 @@
   overflow: hidden;
 }
 
+.emptyModal {
+  max-width: 880px;
+  min-height: min(680px, calc(90vh - 32px));
+  background: #18181e;
+
+  .content {
+    flex: 1;
+  }
+
+  .header,
+  .footer {
+    border: 0;
+  }
+}
+
+.overlay:has(.emptyModal) {
+  background: rgb(255 255 255 / 20%);
+  backdrop-filter: none;
+}
+
+@media (min-height: 820px) {
+  .emptyModal {
+    translate: 0 -40px;
+  }
+}
+
+.emptyList {
+  min-height: 300px;
+  flex: 1;
+  display: grid;
+  align-items: center;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -131,6 +164,10 @@
   border-color: $accent;
   background: rgb(18 52 153 / 25%);
   color: $text-primary;
+}
+
+.filter:not(.filterActive) {
+  @include subject-filter-colors;
 }
 
 /* Список пространств */

@@ -81,6 +81,7 @@ class TestAttemptRead(ContractModel):
         ge=0, le=100, description="Процент набранных баллов, от 0 до 100"
     )
     completed_at: datetime
+    answers: list[Submission] = Field(default_factory=list)
     result: ReviewResult
 
 

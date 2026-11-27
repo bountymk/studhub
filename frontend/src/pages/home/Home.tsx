@@ -10,6 +10,7 @@ import {
   updateSpace,
 } from '@/shared/api/spaces'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
+import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { subjectLook } from '@/shared/subjects'
 import {
   downloadMaterial,
@@ -238,6 +239,9 @@ export function Home() {
               actionError ||
               filteredSubjects.length === 0) && (
                 <p className={styles.empty}>
+                  {normalizedSearch && !loading && !error && !actionError && (
+                    <SearchEmptyIcon />
+                  )}
                   {loading
                     ? 'Загрузка…'
                     : error ||
@@ -249,6 +253,7 @@ export function Home() {
 
           <RecentSummaries
             items={filteredSummaries}
+            showSearchEmptyIcon={Boolean(normalizedSearch && !loading && !error)}
             onPreview={handlePreview}
             onShare={handleShare}
           />

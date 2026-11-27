@@ -34,15 +34,15 @@ const QUESTION_TYPES: {
 }[] = [
   {
     value: 'single',
-    label: 'Одиночный выбор (радиокнопки)',
+    label: 'Одиночный выбор',
   },
   {
     value: 'multiple',
-    label: 'Множественный выбор (чекбоксы)',
+    label: 'Множественный выбор',
   },
   {
     value: 'matching',
-    label: 'Сопоставление элементов (Matching)',
+    label: 'Сопоставление элементов',
   },
 ]
 
@@ -74,6 +74,7 @@ export function TestGenerationModal({
   const [questionTypes, setQuestionTypes] = useState<QuestionType[]>([
     'single',
     'multiple',
+    'matching',
   ])
   const [difficulty, setDifficulty] = useState<TestDifficulty>('medium')
   const [validationError, setValidationError] = useState('')
@@ -86,7 +87,7 @@ export function TestGenerationModal({
       setSourceMode('all')
       setSelectedMaterialIds([])
       setQuestionsCount(15)
-      setQuestionTypes(['single', 'multiple'])
+      setQuestionTypes(['single', 'multiple', 'matching'])
       setDifficulty('medium')
       setValidationError('')
     }
@@ -189,6 +190,7 @@ export function TestGenerationModal({
       title="Генерация теста"
       onClose={handleClose}
       className={styles.modalWidth}
+      overlayClassName={styles.overlay}
     >
       <div className={styles.content}>
         <div className={styles.heading}>
@@ -211,7 +213,7 @@ export function TestGenerationModal({
         {/* Материалы для теста */}
 
         <section className={styles.formSection}>
-          <h3>Материалы для теста</h3>
+          <h3>Материалы для теста (выбор источников)</h3>
 
           <label className={styles.checkboxRow}>
             <input
@@ -276,7 +278,8 @@ export function TestGenerationModal({
                       : styles.countButton
                   }
                   onClick={() => setQuestionsCount(count)}
-                  disabled={isGenerating}
+                  disabled={isGenerating || count > 15}
+                  title={count > 15 ? 'Сервер поддерживает до 15 вопросов' : undefined}
                   aria-pressed={questionsCount === count}
                 >
                   {count}
@@ -289,7 +292,7 @@ export function TestGenerationModal({
         {/* Типы вопросов */}
 
         <section className={styles.formSection}>
-          <h3>Типы вопросов</h3>
+          <h3>Типы вопросов (выбор одного или нескольких)</h3>
 
           <div className={styles.questionTypes}>
             {QUESTION_TYPES.map((type) => (

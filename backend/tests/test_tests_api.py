@@ -702,6 +702,7 @@ def test_submit_and_saved_owner_only_result(
     assert result.status_code == 200, result.text
     assert result.json()["score"] == score
     assert result.json()["completed_at"].endswith("Z")
+    assert result.json()["answers"] == submitted
     attempt = db_session.get(Attempt, uuid.UUID(result.json()["id"]))
     assert attempt.user_id == data.owner and attempt.answers == submitted
     assert attempt.completed_at.utcoffset().total_seconds() == 4 * 3600

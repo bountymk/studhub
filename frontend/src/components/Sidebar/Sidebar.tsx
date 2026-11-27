@@ -32,7 +32,7 @@ const navigation = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -95,7 +95,9 @@ export function Sidebar() {
     if (path === '/spaces') {
       return (
         location.pathname === '/spaces' ||
-        location.pathname.startsWith('/spaces/')
+        location.pathname.startsWith('/spaces/') ||
+        location.pathname.startsWith('/tests/') ||
+        location.pathname.startsWith('/test-attempts/')
       )
     }
 
@@ -137,15 +139,17 @@ export function Sidebar() {
       </nav>
 
       {/* Кнопка загрузки всегда внизу меню */}
-      <button
-        type="button"
-        className={styles.uploadButton}
-        onClick={() => setIsUploadModalOpen(true)}
-      >
-        <Plus size={21} />
+      {showUpload && (
+        <button
+          type="button"
+          className={styles.uploadButton}
+          onClick={() => setIsUploadModalOpen(true)}
+        >
+          <Plus size={21} />
 
-        <span>Загрузить материал</span>
-      </button>
+          <span>Загрузить материал</span>
+        </button>
+      )}
 
       {/* Модальное окно загрузки */}
       <UploadModal

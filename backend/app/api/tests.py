@@ -251,6 +251,7 @@ def _attempt_read(row):
             test_id=row.test_id,
             score=row.score,
             completed_at=row.completed_at.astimezone(timezone.utc),
+            answers=row.answers or [],
             result=result,
         )
     except (ValidationError, ValueError):

@@ -59,7 +59,7 @@ interface VisibleMaterial {
 
 export function SpaceDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const navigateTo = useNavigate()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   const [search, setSearch] = useState('')
@@ -109,14 +109,6 @@ export function SpaceDetailPage() {
   }))
   const summary = space?.space_summary?.summary.content ?? ''
   const summaryReady = Boolean(space?.space_summary)
-
-  function navigate(path: string) {
-    if (path.startsWith('/tests/')) {
-      toast.info('Страница прохождения теста ещё не подключена')
-      return
-    }
-    void navigateTo(path)
-  }
 
   const currentSubject = subjects.find(
     (subject) => subject.id === space?.subject_id
@@ -493,6 +485,7 @@ export function SpaceDetailPage() {
 
               <button
                 className={styles.attachButton}
+                type="button"
                 onClick={() => navigate('/catalog')}
               >
                 В каталог

@@ -67,6 +67,7 @@ def main() -> int:
         from tests.conftest import PROJECT_KEY, TEST_SUPABASE_URL, make_token
         from tests.test_summaries import _result as summary_result
         from tests.test_tests_api import document as test_document
+        from tests.test_tests_api import review as test_review
 
         owner = uuid.uuid4()
         other = uuid.uuid4()
@@ -146,6 +147,12 @@ def main() -> int:
                 fields = {name: [str(item) for item in form.getlist(name)] for name in ("material_ids", "source_urls", "types")}
                 fields.update(count=str(form["count"]), difficulty=str(form["difficulty"]))
                 return test_document(uuid.UUID(str(form["test_id"])), fields)
+
+            @app.post("/__ml_stub__/v1/tests/review", include_in_schema=False)
+            async def test_review_stub(request: Request):
+                assert "authorization" not in request.headers
+                submission = await request.json()
+                return test_review(submission["test"], submission["answers"])
 
             server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=backend_port, log_level="warning"))
             thread = threading.Thread(target=server.run, daemon=True)

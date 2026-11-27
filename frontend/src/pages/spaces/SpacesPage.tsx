@@ -16,6 +16,7 @@ import {
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
+import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { notifyDataChanged } from '@/shared/api/materials'
 import { CreateSpace } from './CreateSpace'
 import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
@@ -241,6 +242,9 @@ export function SpacesPage() {
 
           {statusText && (
             <p className={styles.empty}>
+              {search.trim() && !loading && !loadError && !actionError && (
+                <SearchEmptyIcon />
+              )}
               {statusText}
             </p>
           )}

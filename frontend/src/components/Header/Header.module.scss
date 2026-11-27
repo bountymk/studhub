@@ -51,9 +51,42 @@
   cursor: default;
 }
 
+.header[data-catalog-search] {
+  .search {
+    width: min(580px, 80%);
+    border-radius: 25px;
+    background: #222228;
+  }
+}
+
+.profile[aria-expanded] {
+  cursor: pointer;
+}
+
 .greeting {
   color: $text-secondary;
   white-space: nowrap;
+}
+
+.profileMenu {
+  position: relative;
+}
+
+.profileLink {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 170px;
+  padding: 12px 16px;
+  border: 1px solid $input-border;
+  border-radius: 8px;
+  background: $surface;
+
+  &:hover,
+  &:focus-visible {
+    background: $surface-hover;
+  }
 }
 
 .avatar {

@@ -467,6 +467,34 @@
   }
 }
 
+.emptyTable {
+  gap: 8px;
+  border: 0;
+  background: transparent;
+
+  .tableHeader {
+    border: 1px solid $input-border;
+    border-radius: 10px;
+  }
+}
+
+.emptyPanel {
+  min-height: min(48.3vh, 522px);
+  border: 1px solid $input-border;
+  border-radius: 12px;
+  background: #141418;
+}
+
+.emptyTable + .footer {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  .main:has(.emptyTable) {
+    padding-inline-end: 76px;
+  }
+}
+
 .empty {
   padding: 32px;
   text-align: center;

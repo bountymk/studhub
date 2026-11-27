@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
+import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import {
   addExistingMaterial,
   DATA_CHANGED_EVENT,
@@ -385,12 +386,8 @@ export function CatalogPage() {
     Math.min(currentPage - 2, totalPages - 4)
   )
 
-  const statusText = loading
-    ? 'Загрузка…'
-    : error ||
-    (page.items.length === 0
-      ? 'Ничего не найдено.'
-      : '')
+  const showEmptyResults = !loading && !error && page.items.length === 0
+  const statusText = loading ? 'Загрузка…' : error
 
   const selectedSpace = allSpaces.find(
     (space) => space.id === spaceId
@@ -404,6 +401,8 @@ export function CatalogPage() {
         <Header
           search={search}
           onSearchChange={handleSearchChange}
+          showGreeting={false}
+          searchPlaceholder="Поиск по каталогу публичных материалов..."
         />
 
         <div className={styles.content}>
@@ -502,7 +501,7 @@ export function CatalogPage() {
           </div>
 
           {/* Таблица материалов */}
-          <div className={styles.tableWrapper}>
+          <div className={`${styles.tableWrapper} ${showEmptyResults ? styles.emptyTable : ''}`}>
             <div className={styles.tableHeader}>
               <span>ФОРМАТ</span>
               <span>НАЗВАНИЕ МАТЕРИАЛА</span>
@@ -677,6 +676,11 @@ export function CatalogPage() {
                 )
               })}
 
+              {showEmptyResults && (
+                <div className={styles.emptyPanel}>
+                  <SearchEmptyState description="Попробуйте изменить поисковый запрос или выбрать другой предмет" />
+                </div>
+              )}
               {statusText && (
                 <p className={styles.empty} role="status">
                   {statusText}

@@ -543,25 +543,12 @@ test('space details persist summary and tests with real API contracts', async ({
     .getByRole('button', { name: '+ Сгенерировать тест', exact: true })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Генерация теста' })
-  let generationCalls = 0
-  page.on('request', (request) => {
-    if (
-      request.method() === 'POST' &&
-      request.url().endsWith('/tests/generate')
-    )
-      generationCalls += 1
-  })
   await expect(
     dialog
       .getByRole('group', { name: 'Количество вопросов' })
       .getByRole('button')
   ).toHaveCount(6)
-  await dialog.getByRole('button', { name: '30', exact: true }).click()
-  await dialog
-    .getByRole('button', { name: 'Сгенерировать тест', exact: true })
-    .click()
-  await expect(dialog.getByRole('alert')).toContainText('5 до 15')
-  expect(generationCalls).toBe(0)
+  await expect(dialog.getByRole('button', { name: '30', exact: true })).toBeDisabled()
   await dialog.getByRole('button', { name: '5', exact: true }).click()
   const generatedTest = page.waitForResponse((response) =>
     response.url().endsWith(`/spaces/${space.id}/tests/generate`)
@@ -574,7 +561,7 @@ test('space details persist summary and tests with real API contracts', async ({
   expect(response.request().postDataJSON()).toEqual({
     material_ids: [material.id],
     count: 5,
-    types: ['single', 'multiple'],
+    types: ['single', 'multiple', 'matching'],
     difficulty: 'medium',
   })
   await expect(dialog).toHaveCount(0)
@@ -586,12 +573,33 @@ test('space details persist summary and tests with real API contracts', async ({
     'Важный тезис.'
   )
   await page.getByRole('button', { name: 'Пройти тест', exact: true }).click()
-  await expect(
-    page.getByText('Страница прохождения теста ещё не подключена', {
-      exact: true,
-    })
-  ).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/spaces/${space.id}$`))
+  await expect(page).toHaveURL(/\/tests\//)
+  await page.getByRole('radio', { name: 'a', exact: true }).check()
+  await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+  await page.getByRole('checkbox', { name: 'c', exact: true }).check()
+  await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+  const matching = page.getByRole('button', { name: /^Term one:/ })
+  const nextMatching = page.getByRole('button', { name: 'Term two: Выбрать вариант' })
+  await expect(nextMatching).toBeVisible()
+  const before = await nextMatching.boundingBox()
+  await matching.focus()
+  await page.keyboard.press('Enter')
+  await expect(matching).toHaveAttribute('aria-expanded', 'true')
+  expect(await nextMatching.boundingBox()).toEqual(before)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Definition two' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(matching).toHaveAttribute('aria-expanded', 'false')
+  await expect(matching).toHaveAccessibleName('Term one: Definition two')
+  await page.getByRole('button', { name: 'Завершить тест', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Результаты тестирования' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Вопрос 1: верно' })).toBeVisible()
+  const submittedPair = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Term one', exact: true }) })
+  await page.getByRole('button', { name: 'Вопрос 3: есть ошибка' }).click()
+  await expect(submittedPair.getByRole('cell', { name: 'Definition two', exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Вопрос 3: есть ошибка' }).click()
+  await expect(submittedPair.getByRole('cell', { name: 'Definition two', exact: true })).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 

@@ -7,6 +7,7 @@ import {
 } from '@/shared/api/spaces'
 import { getCatalog } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
+import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
@@ -102,10 +103,8 @@ export function AddPublicSpace({
     }
   }
 
-  // загрузка и ошибки выводятся в существующей строке «Ничего не найдено»
-  const statusText = loading
-    ? 'Загрузка…'
-    : error || (filteredSpaces.length === 0 ? 'Ничего не найдено.' : '')
+  const showEmptyResults = !loading && !error && filteredSpaces.length === 0
+  const statusText = loading ? 'Загрузка…' : error
 
   if (!isOpen) return null
 
@@ -114,9 +113,14 @@ export function AddPublicSpace({
       className={styles.overlay}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <section className={styles.modal}>
+      <section
+        className={`${styles.modal} ${showEmptyResults ? styles.emptyModal : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="public-space-title"
+      >
         <header className={styles.header}>
-          <h2>
+          <h2 id="public-space-title">
             <Globe size={20} />
             Добавление публичного пространства
           </h2>
@@ -147,6 +151,10 @@ export function AddPublicSpace({
                 <button
                   key={filter}
                   type="button"
+                  data-subject={
+                    filter === 'Все' ? undefined : subjectLook(filter).theme
+                  }
+                  aria-pressed={activeFilter === filter}
                   className={`${styles.filter} ${activeFilter === filter ? styles.filterActive : ''}`}
                   onClick={() => setActiveFilter(filter)}
                 >
@@ -156,38 +164,48 @@ export function AddPublicSpace({
             </div>
           </div>
 
-          <div className={styles.list}>
-            <h3 className={styles.listTitle}>Доступные пространства</h3>
+          {showEmptyResults ? (
+            <div className={styles.emptyList}>
+              <SearchEmptyState description="Публичные пространства по выбранному предмету не найдены" />
+            </div>
+          ) : (
+            <div className={styles.list}>
+              <h3 className={styles.listTitle}>Доступные пространства</h3>
 
-            {filteredSpaces.map((space) => (
-              <div
-                key={space.id}
-                className={`${styles.card} ${styles[space.theme]}`}
-              >
-                <div className={styles.cardInfo}>
-                  <p className={styles.cardTitle}>
-                    {space.title}
-                    <span className={styles.subjectTag}>{space.subject}</span>
-                  </p>
-                  {/* автора и счётчиков пока нет в API */}
-                  <span className={styles.cardMeta}>Автор: —</span>
-                  <span className={styles.cardDetails}>
-                    {space.files} файла, — тестов, — выжимки
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  className={styles.addButton}
-                  onClick={() => handleAdd(space)}
+              {filteredSpaces.map((space) => (
+                <div
+                  key={space.id}
+                  className={`${styles.card} ${styles[space.theme]}`}
                 >
-                  Добавить к себе
-                </button>
-              </div>
-            ))}
+                  <div className={styles.cardInfo}>
+                    <p className={styles.cardTitle}>
+                      {space.title}
+                      <span className={styles.subjectTag}>{space.subject}</span>
+                    </p>
+                    {/* автора и счётчиков пока нет в API */}
+                    <span className={styles.cardMeta}>Автор: —</span>
+                    <span className={styles.cardDetails}>
+                      {space.files} файла, — тестов, — выжимки
+                    </span>
+                  </div>
 
-            {statusText && <p className={styles.empty}>{statusText}</p>}
-          </div>
+                  <button
+                    type="button"
+                    className={styles.addButton}
+                    onClick={() => handleAdd(space)}
+                  >
+                    Добавить к себе
+                  </button>
+                </div>
+              ))}
+
+              {statusText && (
+                <p className={styles.empty} role="status">
+                  {statusText}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <footer className={styles.footer}>
