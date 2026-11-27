@@ -65,7 +65,7 @@ function waitForScroll(end: HTMLElement, signal: AbortSignal) {
 }
 
 export function CatalogPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const spaceId = params.get('space_id') ?? undefined
 
   const [activeFilter, setActiveFilter] = useState('Все')
@@ -86,7 +86,8 @@ export function CatalogPage() {
   const [materials, setMaterials] = useState<CatalogMaterialDto[]>([])
 
   const [preview, setPreview] = useState<MaterialDto | null>(null)
-  const [spacePreview, setSpacePreview] = useState<SpaceDto | null>(null)
+  const [selectedSpacePreview, setSelectedSpacePreview] =
+    useState<SpaceDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [linking, setLinking] = useState(false)
@@ -94,6 +95,22 @@ export function CatalogPage() {
   const linkingRef = useRef(false)
 
   const [revision, setRevision] = useState(0)
+
+  // Reuse the existing public preview when opening a subscribed space.
+  const requestedPreview =
+    params.get('preview') === 'space'
+      ? (allSpaces.find((space) => space.id === spaceId) ?? null)
+      : null
+  const spacePreview = selectedSpacePreview ?? requestedPreview
+
+  function setSpacePreview(space: SpaceDto | null) {
+    setSelectedSpacePreview(space)
+    if (space === null && params.has('preview')) {
+      const next = new URLSearchParams(params)
+      next.delete('preview')
+      setParams(next, { replace: true })
+    }
+  }
 
   // Загружаем пространства и предметы.
   useEffect(() => {

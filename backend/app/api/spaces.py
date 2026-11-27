@@ -101,8 +101,45 @@ def get_space(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    return _space_details(space_id, limit, offset, user, db)
+
+
+@router.get(
+    "/{space_id}/preview",
+    response_model=SpaceDetailsRead,
+    summary="Предпросмотр своего или публичного пространства",
+    description=(
+        "Только чтение. Материалы, выжимки и тесты проверяются по доступности исходных "
+        "пространств. Привязка и подписка не открывают приватные источники. "
+        "limit/offset применяются только к materials.items."
+    ),
+    responses={
+        401: {"description": "Требуется авторизация"},
+        404: {"description": "Пространство не найдено или недоступно"},
+        503: {"description": "Ошибка получения пространства"},
+    },
+)
+def preview_space(
+    space_id: uuid.UUID,
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _space_details(space_id, limit, offset, user, db, allow_public=True)
+
+
+def _space_details(space_id, limit, offset, user, db, *, allow_public=False):
     try:
-        space = _get_own_space(space_id, user, db)
+        if allow_public:
+            space = db.scalar(select(Space).where(
+                Space.id == space_id,
+                or_(Space.user_id == user.id, Space.is_public.is_(True)),
+            ))
+            if space is None:
+                raise HTTPException(status_code=404, detail="Пространство не найдено")
+        else:
+            space = _get_own_space(space_id, user, db)
         # Общие правила чтения оригиналов и привязок; EXISTS не размножает строки.
         material_ids = (
             accessible_material_query(user, db, space_id)

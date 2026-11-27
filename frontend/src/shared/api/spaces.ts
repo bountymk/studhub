@@ -59,6 +59,9 @@ export const getSubscribedSpaces = (signal?: AbortSignal) =>
 export const getSpace = (id: string, signal?: AbortSignal) =>
   api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}`, { signal })
 
+export const getSpacePreview = (id: string, signal?: AbortSignal) =>
+  api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}/preview`, { signal })
+
 export const createSpace = (data: SpaceCreateDto) =>
   api<SpaceDto>('/spaces', {
     method: 'POST',

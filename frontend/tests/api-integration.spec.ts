@@ -8,6 +8,134 @@ import { readFile } from 'node:fs/promises'
 
 const backend = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786'
 
+test('public preview shows saved content, copies tests and opens subscriptions read only', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const author = await (
+    await request.get(`${backend}/__test__/session?other_user=true`)
+  ).json()
+  const headers = { Authorization: `Bearer ${author.access_token}` }
+  const destination = await createSpace(
+    request,
+    auth.access_token,
+    'Копии публичных тестов E2E'
+  )
+  const source = await createSpace(
+    request,
+    author.access_token,
+    'Открытые лекции E2E предпросмотр',
+    true
+  )
+  const material = await uploadForDetails(
+    request,
+    author.access_token,
+    source.id,
+    'Открытый конспект'
+  )
+  const summary = await request.post(
+    `${backend}/api/v1/spaces/${source.id}/summary/generate`,
+    { headers }
+  )
+  expect(summary.status()).toBe(200)
+  const generated = await request.post(
+    `${backend}/api/v1/spaces/${source.id}/tests/generate`,
+    {
+      headers,
+      data: {
+        material_ids: [material.id],
+        types: ['single'],
+        count: 5,
+        difficulty: 'easy',
+      },
+    }
+  )
+  expect(generated.status()).toBe(200)
+  const originalTest = await generated.json()
+  const forbiddenOwnerDetails = await request.get(
+    `${backend}/spaces/${source.id}`,
+    {
+      headers: { Authorization: `Bearer ${auth.access_token}` },
+    }
+  )
+  expect(forbiddenOwnerDetails.status()).toBe(404)
+
+  await page.goto(`/catalog?space_id=${source.id}&preview=space`)
+  const preview = page.getByRole('dialog', {
+    name: `Предпросмотр: ${source.title}`,
+    exact: true,
+  })
+  await expect(preview).toBeVisible()
+  await expect(
+    preview.getByRole('button', { name: /Открытый конспект/ })
+  ).toBeVisible()
+  await preview.getByText('Общая выжимка пространства', { exact: true }).click()
+  await expect(preview.getByText(/Важный тезис/)).toBeVisible()
+  await preview
+    .getByRole('button', { name: 'Скопировать тест', exact: true })
+    .click()
+  const copied = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/tests/${originalTest.id}/copy`) &&
+      response.request().method() === 'POST'
+  )
+  await preview
+    .getByRole('button', { name: destination.title, exact: true })
+    .click()
+  expect((await copied).status()).toBe(201)
+  await expect(page.getByText('Тест скопирован', { exact: true })).toBeVisible()
+  await preview.getByRole('link', { name: /Generated test/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/tests/${originalTest.id}$`))
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    source.title
+  )
+  await page.getByRole('link', { name: '← Выйти из теста' }).click()
+  await expect(preview).toBeVisible()
+
+  const subscribed = await request.post(
+    `${backend}/spaces/${source.id}/subscription`,
+    {
+      headers: { Authorization: `Bearer ${auth.access_token}` },
+    }
+  )
+  expect(subscribed.status()).toBe(201)
+  for (const path of ['/', '/spaces']) {
+    await page.goto(path)
+    await page
+      .getByRole('button', {
+        name: `Открыть пространство: ${source.title}`,
+        exact: true,
+      })
+      .click()
+    await expect(preview).toBeVisible()
+    await preview.getByRole('button', { name: 'Закрыть', exact: true }).click()
+    await expect(preview).toHaveCount(0)
+  }
+  await page.goto(`/spaces/${destination.id}`)
+  await expect(page.getByText('Generated test', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Generated test', { exact: true })).toBeVisible()
+
+  const closed = await request.patch(`${backend}/spaces/${source.id}`, {
+    headers,
+    data: { is_public: false },
+  })
+  expect(closed.status()).toBe(200)
+  await page.goto(`/spaces/${destination.id}`)
+  await expect(
+    page.getByRole('heading', { level: 1, name: destination.title })
+  ).toBeVisible()
+  await expect(page.getByText('Generated test', { exact: true })).toHaveCount(0)
+  const unavailable = await request.get(
+    `${backend}/spaces/${source.id}/preview`,
+    {
+      headers: { Authorization: `Bearer ${auth.access_token}` },
+    }
+  )
+  expect(unavailable.status()).toBe(404)
+})
+
 async function session(request: APIRequestContext) {
   const response = await request.get(`${backend}/__test__/session`)
   return response.json()
@@ -461,7 +589,7 @@ test('upload validates server limits and accepts drag and drop', async ({
     mimeType: 'text/plain',
     buffer: Buffer.alloc(1024 * 1024 + 1),
   })
-  await expect(notice.getByText(/до 1 МиБ/)).toBeVisible()
+  await expect(notice.getByText(/до 1 МБ/)).toBeVisible()
   await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer()

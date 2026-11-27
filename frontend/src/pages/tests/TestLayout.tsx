@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { ProfileButton } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
-import { getSpace } from '@/shared/api/spaces'
+import { getSpacePreview } from '@/shared/api/spaces'
+import { useSession } from '@/shared/auth/useSession'
 import type { TestReadDto } from '@/shared/api/tests'
 import styles from './TestPage.module.scss'
 
@@ -18,14 +19,17 @@ export function TestLayout({
   actions?: ReactNode
   children: ReactNode
 }) {
+  const { session } = useSession()
   const { data: space } = useQuery({
-    queryKey: ['space', test?.space_id],
-    queryFn: ({ signal }) => getSpace(test!.space_id, signal),
+    queryKey: ['space-preview', test?.space_id],
+    queryFn: ({ signal }) => getSpacePreview(test!.space_id, signal),
     enabled: Boolean(test?.space_id),
   })
   const title = [space?.title, test?.title].filter(Boolean).join(' • ')
   const returnPath = test
-    ? `/spaces/${encodeURIComponent(test.space_id)}`
+    ? space && space.user_id !== session?.user.id
+      ? `/catalog?space_id=${encodeURIComponent(test.space_id)}&preview=space`
+      : `/spaces/${encodeURIComponent(test.space_id)}`
     : '/spaces'
 
   return (

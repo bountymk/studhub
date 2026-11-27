@@ -119,12 +119,14 @@ def main() -> int:
                 (settings.UPLOAD_DIR / f"{material_id}.txt").write_bytes(b"private-content")
 
             @app.get("/__test__/session", include_in_schema=False)
-            def test_session():
+            def test_session(other_user: bool = False):
+                user_id = other if other_user else owner
+                email = "other@example.test" if other_user else "owner@example.test"
                 return {
-                    "access_token": make_token(owner, email="owner@example.test"), "refresh_token": "e2e-refresh-token",
+                    "access_token": make_token(user_id, email=email), "refresh_token": "e2e-refresh-token",
                     "token_type": "bearer", "expires_in": 3600, "expires_at": int(time.time()) + 3600,
-                    "user": {"id": str(owner), "aud": "authenticated", "role": "authenticated",
-                             "email": "owner@example.test", "created_at": "2026-01-01T00:00:00Z"},
+                    "user": {"id": str(user_id), "aud": "authenticated", "role": "authenticated",
+                             "email": email, "created_at": "2026-01-01T00:00:00Z"},
                 }
 
             # Only the provider boundary is replaced; browser requests use real API/DB/auth.

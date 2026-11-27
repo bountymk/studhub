@@ -6,9 +6,14 @@ import { toast } from 'sonner'
 import {
   getMaterials,
   materialFormat,
+  notifyDataChanged,
   type MaterialDto,
 } from '@/shared/api/materials'
-import { getMySpaces, getSpace, type SpaceDto } from '@/shared/api/spaces'
+import {
+  getMySpaces,
+  getSpacePreview,
+  type SpaceDto,
+} from '@/shared/api/spaces'
 import { copyTest } from '@/shared/api/tests'
 import { subjectLook } from '@/shared/subjects'
 import { MaterialPreview } from './MaterialPreview'
@@ -47,14 +52,18 @@ export function SpacePreview({
     }) => copyTest(testId, destination),
     onSuccess: (_, { destination }) => {
       void queryClient.invalidateQueries({ queryKey: ['space', destination] })
+      void queryClient.invalidateQueries({
+        queryKey: ['space-preview', destination],
+      })
+      notifyDataChanged()
       setCopyId(null)
       toast.success('Тест скопирован')
     },
     onError: (error) => showError(error.message, 'Не удалось скопировать тест'),
   })
   const details = useQuery({
-    queryKey: ['space', space.id],
-    queryFn: ({ signal }) => getSpace(space.id, signal),
+    queryKey: ['space-preview', space.id],
+    queryFn: ({ signal }) => getSpacePreview(space.id, signal),
   })
   const files = useQuery({
     queryKey: ['space-materials', space.id],

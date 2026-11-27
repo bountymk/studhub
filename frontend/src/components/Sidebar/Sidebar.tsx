@@ -48,6 +48,7 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
     const handleDataChanged = () => {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['space'] }),
+        queryClient.invalidateQueries({ queryKey: ['space-preview'] }),
         queryClient.invalidateQueries({
           queryKey: ['space-materials'],
         }),

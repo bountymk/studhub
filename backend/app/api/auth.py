@@ -15,8 +15,8 @@ def me(user: CurrentUser = Depends(get_current_user)):
 
 @router.api_route("/v1/{action}", methods=["GET", "POST"], include_in_schema=False)
 async def auth_gateway(action: str, request: Request):
-    allowed = {"token": "POST", "signup": "POST", "logout": "POST", "user": "GET"}
-    if allowed.get(action) != request.method:
+    allowed = {"POST": {"token", "signup", "logout"}, "GET": {"user"}}
+    if action not in allowed.get(request.method, set()):
         raise HTTPException(status_code=404)
 
     params = {}
@@ -46,7 +46,7 @@ async def auth_gateway(action: str, request: Request):
         body.extend(chunk)
 
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
             upstream = await client.request(
                 request.method,
                 f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/{action}",

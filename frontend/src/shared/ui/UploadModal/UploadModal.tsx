@@ -142,7 +142,7 @@ export function UploadModal({
     }
     if (selected.size > options.max_size_bytes) {
       reportError(
-        `Выберите файл размером до ${options.max_size_bytes / 1024 / 1024} МиБ.`
+        `Выберите файл размером до ${options.max_size_bytes / 1024 / 1024} МБ.`
       )
       return
     }
@@ -245,7 +245,7 @@ export function UploadModal({
             </p>
             <p className={styles.dropzoneHint}>
               Поддерживаются PDF, DOCX, TXT (до{' '}
-              {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МиБ)
+              {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МБ)
             </p>
             <input
               type="file"

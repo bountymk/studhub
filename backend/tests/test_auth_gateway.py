@@ -16,6 +16,8 @@ def test_auth_gateway_injects_key_on_server_and_returns_session(client, monkeypa
         return httpx.Response(200, json={"access_token": "test-session"})
 
     def fake_client(**kwargs):
+        assert kwargs['trust_env'] is False
+        assert kwargs['follow_redirects'] is False
         return async_client(transport=httpx.MockTransport(upstream), **kwargs)
 
     monkeypatch.setattr(auth.httpx, "AsyncClient", fake_client)

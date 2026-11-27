@@ -23,61 +23,40 @@ import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
 
 function errorText(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : 'Что-то пошло не так'
+  return error instanceof Error ? error.message : 'Что-то пошло не так'
 }
 
 export function SpacesPage() {
   const navigate = useNavigate()
 
   const [search, setSearch] = useState('')
-  const [isCreateModalOpen, setIsCreateModalOpen] =
-    useState(false)
-  const [isAddPublicModalOpen, setIsAddPublicModalOpen] =
-    useState(false)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
-  const {
-    spaces,
-    subjects,
-    loading,
-    error: loadError,
-  } = useWorkspaceData()
+  const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
 
   const [actionError, setActionError] = useState('')
 
   const subjectNames = useMemo(
-    () =>
-      new Map(
-        subjects.map((subject) => [
-          subject.id,
-          subject.name,
-        ]),
-      ),
-    [subjects],
+    () => new Map(subjects.map((subject) => [subject.id, subject.name])),
+    [subjects]
   )
 
   const cards = useMemo(() => {
-    const normalizedSearch = search
-      .trim()
-      .toLocaleLowerCase('ru')
+    const normalizedSearch = search.trim().toLocaleLowerCase('ru')
 
     const visible = normalizedSearch
       ? spaces.filter((space) =>
-        space.title
-          .toLocaleLowerCase('ru')
-          .includes(normalizedSearch),
-      )
+          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
+        )
       : spaces
 
     const sorted = [...visible].sort((a, b) =>
-      a.created_at.localeCompare(b.created_at),
+      a.created_at.localeCompare(b.created_at)
     )
 
     return sorted.map((space): Subject => {
-      const look = subjectLook(
-        subjectNames.get(space.subject_id),
-      )
+      const look = subjectLook(subjectNames.get(space.subject_id))
 
       return {
         id: space.id,
@@ -93,14 +72,16 @@ export function SpacesPage() {
   const statusText = loading
     ? 'Загрузка…'
     : loadError ||
-    actionError ||
-    (cards.length === 0
-      ? 'Пространства не найдены.'
-      : '')
+      actionError ||
+      (cards.length === 0 ? 'Пространства не найдены.' : '')
 
   // Не делаем дополнительный GET /spaces/:id перед переходом.
   function handleOpenSubject(subject: Subject) {
-    navigate(`/spaces/${encodeURIComponent(subject.id)}`)
+    navigate(
+      subject.isOwn
+        ? `/spaces/${encodeURIComponent(subject.id)}`
+        : `/catalog?space_id=${encodeURIComponent(subject.id)}&preview=space`
+    )
   }
 
   async function handleCreateSpace(data: SpaceCreateDto) {
@@ -124,9 +105,7 @@ export function SpacesPage() {
   }
 
   async function handleDeleteSpace(id: string) {
-    const space = spaces.find(
-      (item) => item.id === id,
-    )
+    const space = spaces.find((item) => item.id === id)
 
     if (!space) return
 
@@ -139,11 +118,7 @@ export function SpacesPage() {
     setActionError('')
 
     try {
-      await (
-        space.isOwn
-          ? deleteSpace(id)
-          : unsubscribe(id)
-      )
+      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
 
       notifyDataChanged()
     } catch (error) {
@@ -151,22 +126,15 @@ export function SpacesPage() {
     }
   }
 
-  async function handleRenameSpace(
-    id: string,
-    newTitle: string,
-  ) {
-    const space = spaces.find(
-      (item) => item.id === id,
-    )
+  async function handleRenameSpace(id: string, newTitle: string) {
+    const space = spaces.find((item) => item.id === id)
 
     if (!space) return
 
     setActionError('')
 
     if (!space.isOwn) {
-      setActionError(
-        'Переименовать можно только своё пространство',
-      )
+      setActionError('Переименовать можно только своё пространство')
       return
     }
 
@@ -186,23 +154,16 @@ export function SpacesPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header
-          search={search}
-          onSearchChange={setSearch}
-        />
+        <Header search={search} onSearchChange={setSearch} />
 
         <div className={styles.content}>
-          <h1 className={styles.sectionTitle}>
-            Ваши предметные пространства
-          </h1>
+          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
 
           <div className={styles.grid}>
             <button
               type="button"
               className={styles.actionCard}
-              onClick={() =>
-                setIsCreateModalOpen(true)
-              }
+              onClick={() => setIsCreateModalOpen(true)}
             >
               <div className={styles.actionIcon}>
                 <Plus size={24} />
@@ -216,9 +177,7 @@ export function SpacesPage() {
             <button
               type="button"
               className={styles.actionCard}
-              onClick={() =>
-                setIsAddPublicModalOpen(true)
-              }
+              onClick={() => setIsAddPublicModalOpen(true)}
             >
               <div className={styles.actionIcon}>
                 <Globe size={24} />
@@ -255,9 +214,7 @@ export function SpacesPage() {
         key={String(isCreateModalOpen)}
         isOpen={isCreateModalOpen}
         subjects={subjects}
-        onClose={() =>
-          setIsCreateModalOpen(false)
-        }
+        onClose={() => setIsCreateModalOpen(false)}
         onCreate={handleCreateSpace}
       />
 
@@ -266,9 +223,7 @@ export function SpacesPage() {
         isOpen={isAddPublicModalOpen}
         subjects={subjects}
         hiddenIds={spaces.map((space) => space.id)}
-        onClose={() =>
-          setIsAddPublicModalOpen(false)
-        }
+        onClose={() => setIsAddPublicModalOpen(false)}
         onAdd={handleAddPublicSpace}
       />
     </div>
