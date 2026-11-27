@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiBlob } from '@/shared/api/http'
@@ -124,14 +124,13 @@ async function openSource(source: NonNullable<QuestionReview['source']>) {
   }
   windowRef.opener = null
   try {
-    const { material_id, page, url } = source.section
-    if (!material_id) {
-      windowRef.location.replace(url)
-      return
-    }
+    const { material_id, page } = source.section
+    if (!material_id) throw new Error('Источник материала отсутствует')
     const blob = await apiBlob(
       `/materials/${encodeURIComponent(material_id)}/file`
     )
+    if (blob.type !== 'application/pdf')
+      throw new Error('Источник не является PDF')
     const objectUrl = URL.createObjectURL(blob)
     windowRef.location.replace(page ? `${objectUrl}#page=${page}` : objectUrl)
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
@@ -143,7 +142,6 @@ async function openSource(source: NonNullable<QuestionReview['source']>) {
 
 export function TestResultsPage() {
   const { attemptId = '' } = useParams()
-  const { state } = useLocation()
   const navigate = useNavigate()
   const [selected, setSelected] = useState<{
     attemptId: string
@@ -170,7 +168,7 @@ export function TestResultsPage() {
   }
 
   const { questions } = test.data
-  const { fraction, review } = attempt.data.result
+  const { fraction, points, max_points, review } = attempt.data.result
   const reviewById = new Map(review.map((item) => [item.question_id, item]))
   const activeId =
     selected?.attemptId === attemptId
@@ -178,14 +176,12 @@ export function TestResultsPage() {
       : (questions.find(
           (question) => (reviewById.get(question.id)?.fraction ?? 1) < 1
         )?.id ?? questions[0]?.id)
-  const activeQuestion = questions.find((question) => question.id === activeId)
-  const activeReview = activeId ? reviewById.get(activeId) : undefined
-  const answers: TestAnswer[] =
-    state?.attemptId === attemptId
-      ? state.answers
-      : (attempt.data.answers ?? [])
-  const matchingAnswer = answers.find(
-    (answer) => answer.question_id === activeId
+  const errors = questions.flatMap((question, index) => {
+    const item = reviewById.get(question.id)
+    return item && item.fraction < 1 ? [{ question, review: item, index }] : []
+  })
+  const answers = new Map(
+    (attempt.data.answers ?? []).map((item) => [item.question_id, item])
   )
   const correctCount = questions.filter(
     (question) => (reviewById.get(question.id)?.fraction ?? 1) === 1
@@ -209,7 +205,15 @@ export function TestResultsPage() {
               : 'Разберите ошибки и попробуйте снова'}
           </p>
         </div>
-        <strong>{score}% набранных баллов</strong>
+        <div>
+          <strong>
+            {points} из {max_points} баллов
+          </strong>
+          <p>
+            {Math.round((correctCount / questions.length) * 100)}% правильных
+            ответов
+          </p>
+        </div>
       </div>
       <h2 className={styles.sectionTitle}>Индикатор ответов</h2>
       <nav className={styles.steps} aria-label="Разбор ответов">
@@ -223,9 +227,13 @@ export function TestResultsPage() {
               aria-current={question.id === activeId ? 'step' : undefined}
               aria-label={`Вопрос ${index + 1}: ${correct ? 'верно' : 'есть ошибка'}`}
               data-result={correct ? 'correct' : 'wrong'}
-              onClick={() =>
+              onClick={() => {
                 setSelected({ attemptId, questionId: question.id })
-              }
+                if (!correct)
+                  document
+                    .getElementById(`review-question-${index}`)
+                    ?.scrollIntoView({ block: 'nearest' })
+              }}
             >
               {index + 1}
               <Icon size={15} aria-hidden="true" />
@@ -234,55 +242,59 @@ export function TestResultsPage() {
         })}
       </nav>
       <h2 className={styles.reviewHeading}>Разбор ошибок</h2>
-      {activeQuestion && !activeReview && (
-        <section className={styles.card}>
-          <h3>
-            Вопрос {questions.indexOf(activeQuestion) + 1}:{' '}
-            {activeQuestion.prompt}
-          </h3>
-          <p>Ответ верный</p>
-        </section>
-      )}
-      {activeQuestion && activeReview && (
-        <section className={`${styles.card} ${styles.review}`}>
-          <div>
-            <h3>
-              Вопрос {questions.indexOf(activeQuestion) + 1}:{' '}
-              {activeQuestion.prompt}
-            </h3>
-            <AnswerReview
-              question={activeQuestion}
-              review={activeReview}
-              answer={matchingAnswer}
-            />
-          </div>
-          <div>
-            {activeReview.source && (
-              <div className={styles.sourceBar}>
-                <div>
-                  <p className={styles.muted}>Пояснение из материалов</p>
-                  <strong>{activeReview.source.section.title}</strong>
-                </div>
-                <button
-                  type="button"
-                  className={styles.sourceButton}
-                  onClick={() => void openSource(activeReview.source!)}
-                >
-                  <BookOpen size={15} aria-hidden="true" /> Перейти к материалу
-                  {activeReview.source.section.page
-                    ? ` (стр. ${activeReview.source.section.page})`
-                    : ''}{' '}
-                  ↗
-                </button>
-              </div>
-            )}
-            <div className={styles.explanation}>
-              <BookOpen size={18} aria-hidden="true" />
-              <p>{activeReview.explanation}</p>
+      {errors.length === 0 && <p>Ошибок нет.</p>}
+      <div className={styles.reviewCards}>
+        {errors.map(({ question, review, index }) => (
+          <section
+            key={question.id}
+            id={`review-question-${index}`}
+            className={`${styles.card} ${styles.review}`}
+          >
+            <div>
+              <h3>
+                Вопрос {index + 1}: {question.prompt}
+              </h3>
+              <AnswerReview
+                question={question}
+                review={review}
+                answer={answers.get(question.id)}
+              />
             </div>
-          </div>
-        </section>
-      )}
+            <div>
+              {review.source && (
+                <div className={styles.sourceBar}>
+                  <div>
+                    <p className={styles.muted}>Пояснение из материалов</p>
+                    <strong>{review.source.section.title}</strong>
+                  </div>
+                  {review.source.section.material_id && (
+                    <button
+                      type="button"
+                      className={styles.sourceButton}
+                      onClick={() => void openSource(review.source!)}
+                    >
+                      <BookOpen size={15} aria-hidden="true" /> Перейти к
+                      материалу
+                      {review.source.section.page
+                        ? ` (стр. ${review.source.section.page})`
+                        : ''}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className={styles.explanation}>
+                <BookOpen size={18} aria-hidden="true" />
+                <div>
+                  <p>{review.explanation}</p>
+                  {review.source?.quote && (
+                    <blockquote>{review.source.quote}</blockquote>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
       <div className={`${styles.footer} ${styles.resultFooter}`}>
         <button
           type="button"
@@ -291,26 +303,13 @@ export function TestResultsPage() {
         >
           Пройти заново
         </button>
-        {activeReview && activeReview.fraction < 1 && (
-          <button
-            type="button"
+        {errors.length > 0 && (
+          <Link
             className={styles.primary}
-            onClick={() =>
-              void navigate(testPath, {
-                state: {
-                  retry: {
-                    testId,
-                    questionId: activeId,
-                    answers: answers.filter(
-                      (answer) => answer.question_id !== activeId
-                    ),
-                  },
-                },
-              })
-            }
+            to={`${testPath}?retry=${encodeURIComponent(attemptId)}`}
           >
-            Ответить на ошибку
-          </button>
+            Ответить на вопросы с ошибками
+          </Link>
         )}
       </div>
     </TestLayout>

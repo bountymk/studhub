@@ -81,7 +81,12 @@ interface TestAttemptDto {
   id: string
   test_id: string
   answers?: TestAnswer[]
-  result: { fraction: number; review: QuestionReview[] }
+  result: {
+    fraction: number
+    points: number
+    max_points: number
+    review: QuestionReview[]
+  }
 }
 
 export interface GenerateTestDto {

@@ -520,20 +520,16 @@ curl.exe --noproxy "*" -X POST "http://127.0.0.1:8000/spaces/$spaceId/materials"
 
 Нужен Node.js (LTS). Команды из папки `frontend/`:
 
-1. Создать `.env.local` из шаблона и заполнить (`VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` те же, что `SUPABASE_URL` и `SUPABASE_PUBLISHABLE_KEY` в `backend/.env`):
-   ```
-   Copy-Item .env.example .env.local
-   ```
-2. Поставить зависимости и запустить:
+1. Поставить зависимости и запустить:
    ```
    npm install
    npm run dev
    ```
-3. Открыть http://localhost:5173 (бэкенд разрешает CORS для `http://localhost:5173` и `http://127.0.0.1:5173`). Без входа откроется страница `/auth`, после входа главная.
+2. Открыть http://localhost:5173. Без входа откроется страница `/auth`, после входа главная.
 
 Бэкенд должен быть запущен (см. выше). Проверки кода: `npm run lint`, `npm run build`, форматирование `npm run format`.
 
-**Как устроена авторизация на фронте:** вход и регистрация идут напрямую в Supabase (`src/shared/api/supabase.ts`), сессия хранится в браузере. Запросы к бэкенду делаются через `api()` из `src/shared/api/http.ts`: он сам добавляет `Authorization: Bearer <токен>`, а при ответе 401 выходит из аккаунта и отправляет на `/auth`. Закрытые страницы оборачиваются в `ProtectedRoute` (`src/shared/auth/`).
+Вход и регистрация проходят через собственный бэкенд. Vite и Nginx проксируют `/backend` к API, а параметры Supabase задаются только для бэкенда. Сессия хранится в браузере. `api()` из `src/shared/api/http.ts` добавляет `Authorization: Bearer <токен>` и при ответе 401 отправляет на `/auth`. Закрытые страницы оборачиваются в `ProtectedRoute`.
 
 ## Правила
 

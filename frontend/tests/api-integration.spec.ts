@@ -4,6 +4,7 @@ import {
   type Page,
   type APIRequestContext,
 } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 const backend = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786'
 
@@ -14,17 +15,14 @@ async function session(request: APIRequestContext) {
 
 async function login(page: Page, request: APIRequestContext) {
   const data = await session(request)
-  await page.route(
-    'https://test-project.supabase.co/auth/v1/**',
-    async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: { 'access-control-allow-origin': '*' },
-        json: route.request().url().includes('/token') ? data : data.user,
-      })
-    }
-  )
+  await page.route(`${backend}/auth/v1/**`, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      json: route.request().url().includes('/token') ? data : data.user,
+    })
+  })
   await page.goto('/auth')
   await page.getByPlaceholder('Электронная почта').fill('owner@example.test')
   await page
@@ -477,7 +475,8 @@ async function uploadForDetails(
   request: APIRequestContext,
   token: string,
   spaceId: string,
-  title: string
+  title: string,
+  pdfPath?: string
 ) {
   const response = await request.post(
     `${backend}/spaces/${spaceId}/materials`,
@@ -485,13 +484,19 @@ async function uploadForDetails(
       headers: { Authorization: `Bearer ${token}` },
       multipart: {
         title,
-        file: {
-          name: `${title}.txt`,
-          mimeType: 'text/plain',
-          buffer: Buffer.from(
-            `Transactions are atomic. Source ${spaceId} ${title}.`
-          ),
-        },
+        file: pdfPath
+          ? {
+              name: 'source.pdf',
+              mimeType: 'application/pdf',
+              buffer: await readFile(pdfPath),
+            }
+          : {
+              name: `${title}.txt`,
+              mimeType: 'text/plain',
+              buffer: Buffer.from(
+                `Transactions are atomic. Source ${spaceId} ${title}.`
+              ),
+            },
       },
     }
   )
@@ -513,7 +518,8 @@ test('space details persist summary and tests with real API contracts', async ({
     request,
     auth.access_token,
     space.id,
-    'Лекция для генерации'
+    'Лекция для генерации',
+    process.env.E2E_PDF_FIXTURE ?? ''
   )
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
@@ -548,7 +554,9 @@ test('space details persist summary and tests with real API contracts', async ({
       .getByRole('group', { name: 'Количество вопросов' })
       .getByRole('button')
   ).toHaveCount(6)
-  await expect(dialog.getByRole('button', { name: '30', exact: true })).toBeDisabled()
+  await expect(
+    dialog.getByRole('button', { name: '30', exact: true })
+  ).toBeDisabled()
   await dialog.getByRole('button', { name: '5', exact: true }).click()
   const generatedTest = page.waitForResponse((response) =>
     response.url().endsWith(`/spaces/${space.id}/tests/generate`)
@@ -579,7 +587,9 @@ test('space details persist summary and tests with real API contracts', async ({
   await page.getByRole('checkbox', { name: 'c', exact: true }).check()
   await page.getByRole('button', { name: 'Следующий вопрос' }).click()
   const matching = page.getByRole('button', { name: /^Term one:/ })
-  const nextMatching = page.getByRole('button', { name: 'Term two: Выбрать вариант' })
+  const nextMatching = page.getByRole('button', {
+    name: 'Term two: Выбрать вариант',
+  })
   await expect(nextMatching).toBeVisible()
   const before = await nextMatching.boundingBox()
   await matching.focus()
@@ -587,20 +597,122 @@ test('space details persist summary and tests with real API contracts', async ({
   await expect(matching).toHaveAttribute('aria-expanded', 'true')
   expect(await nextMatching.boundingBox()).toEqual(before)
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Definition two' })).toBeFocused()
+  await expect(
+    page.getByRole('button', { name: 'Definition two' })
+  ).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(matching).toHaveAttribute('aria-expanded', 'false')
   await expect(matching).toHaveAccessibleName('Term one: Definition two')
-  await page.getByRole('button', { name: 'Завершить тест', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Результаты тестирования' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Вопрос 1: верно' })).toBeVisible()
-  const submittedPair = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Term one', exact: true }) })
+  await page
+    .getByRole('button', { name: 'Завершить тест', exact: true })
+    .click()
+  const confirmation = page.getByRole('dialog', { name: 'Завершить тест?' })
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', { name: 'Продолжить тест' }).click()
+  await expect(confirmation).not.toBeVisible()
+  await page
+    .getByRole('button', { name: 'Завершить тест', exact: true })
+    .click()
+  await confirmation.getByRole('button', { name: 'Отправить ответы' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Результаты тестирования' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Вопрос 1: верно' })
+  ).toBeVisible()
+  const submittedPair = page.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Term one', exact: true }),
+  })
   await page.getByRole('button', { name: 'Вопрос 3: есть ошибка' }).click()
-  await expect(submittedPair.getByRole('cell', { name: 'Definition two', exact: true })).toBeVisible()
+  await expect(
+    submittedPair.getByRole('cell', { name: 'Definition two', exact: true })
+  ).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: 'Вопрос 3: есть ошибка' }).click()
-  await expect(submittedPair.getByRole('cell', { name: 'Definition two', exact: true })).toBeVisible()
+  await expect(
+    submittedPair.getByRole('cell', { name: 'Definition two', exact: true })
+  ).toBeVisible()
+  const firstReview = page
+    .getByRole('heading', { name: 'Вопрос 2: Question 1' })
+    .locator('xpath=../..')
+  await expect(firstReview.getByText('Private source quote')).toBeVisible()
+  const popupOpened = page.waitForEvent('popup')
+  await firstReview
+    .getByRole('button', { name: 'Перейти к материалу (стр. 2)', exact: true })
+    .click()
+  const pdfViewer = await popupOpened
+  await expect(pdfViewer).toHaveURL(/^blob:.*#page=2$/)
+  await pdfViewer.close()
+  await page
+    .getByRole('link', { name: 'Ответить на вопросы с ошибками' })
+    .click()
+  await expect(
+    page.getByRole('navigation', { name: 'Вопросы теста' }).getByRole('button')
+  ).toHaveCount(4)
+  await expect(
+    page.getByRole('heading', { name: 'Question 1', exact: true })
+  ).toBeVisible()
+  await page.getByRole('checkbox', { name: 'a', exact: true }).check()
+  await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+  await page.getByRole('button', { name: 'Назад' }).click()
+  await expect(
+    page.getByRole('checkbox', { name: 'a', exact: true })
+  ).toBeChecked()
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(viewport)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBeLessThanOrEqual(viewport.width)
+    await expect(
+      page.getByRole('progressbar', { name: 'Отвечено вопросов' })
+    ).toBeVisible()
+  }
   expect(pageErrors).toEqual([])
+})
+
+test('React renders stored markup as text', async ({ page, request }) => {
+  const auth = await login(page, request)
+  const literal = '<script type="text/plain">studyhub-text-marker</script>'
+  const space = await createSpace(request, auth.access_token, literal)
+  await uploadForDetails(request, auth.access_token, space.id, literal)
+  await page.goto(`/spaces/${space.id}`)
+  await expect(
+    page.getByRole('heading', { name: literal, exact: true, level: 1 })
+  ).toBeVisible()
+  await expect(
+    page.locator('article').getByRole('heading', { name: literal, exact: true })
+  ).toBeVisible()
+  await page.route(`${backend}/api/v1/tests/rendering-check`, (route) =>
+    route.fulfill({
+      json: {
+        id: 'rendering-check',
+        space_id: space.id,
+        title: literal,
+        questions: [
+          {
+            id: 'q1',
+            type: 'single',
+            prompt: literal,
+            options: [{ id: 'a', text: literal }],
+          },
+        ],
+      },
+      headers: { 'access-control-allow-origin': '*' },
+    })
+  )
+  await page.goto('/tests/rendering-check')
+  await expect(
+    page.getByRole('heading', { name: literal, exact: true, level: 2 })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('radio', { name: literal, exact: true })
+  ).toBeVisible()
+  await expect(
+    page.locator('script').filter({ hasText: 'studyhub-text-marker' })
+  ).toHaveCount(0)
 })
 
 test('space details detach only a borrowed material through versioned DELETE', async ({

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Clock } from 'lucide-react'
 import {
   getTest,
+  getTestAttempt,
   submitTest,
   type TestAnswer,
   type TestReadDto,
@@ -32,41 +33,57 @@ function ElapsedTime() {
   )
 }
 
-function TestSession({ test }: { test: TestReadDto }) {
-  const { state } = useLocation()
-  const retry = state?.retry?.testId === test.id ? state.retry : undefined
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      test.questions.findIndex((question) => question.id === retry?.questionId)
-    )
+function TestSession({
+  test,
+  retry,
+}: {
+  test: TestReadDto
+  retry?: Awaited<ReturnType<typeof getTestAttempt>>
+}) {
+  const errorIds = new Set(
+    retry?.result.review
+      .filter((item) => item.fraction < 1)
+      .map((item) => item.question_id)
   )
-  const [answers, setAnswers] = useState<Record<string, TestAnswer>>(() =>
-    Object.fromEntries(
-      (retry?.answers as TestAnswer[] | undefined)?.map((answer) => [
-        answer.question_id,
-        answer,
-      ]) ?? []
-    )
-  )
+  const questions = retry
+    ? test.questions.filter((item) => errorIds.has(item.id))
+    : test.questions
+  const retainedAnswers =
+    retry?.answers?.filter((item) => !errorIds.has(item.question_id)) ?? []
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<Record<string, TestAnswer>>({})
+  const confirmation = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const submission = useMutation({
     mutationFn: (submitted: TestAnswer[]) => submitTest(test.id, submitted),
-    onSuccess: (attempt, submitted) => {
+    onSuccess: (attempt) => {
       queryClient.setQueryData(['test-attempt', attempt.id], attempt)
       void navigate(`/test-attempts/${encodeURIComponent(attempt.id)}`, {
         replace: true,
-        state: { attemptId: attempt.id, answers: submitted },
       })
     },
   })
-  const question = test.questions[index]
+  const question = questions[index]
+  if (!question) {
+    return (
+      <TestLayout test={test}>
+        <p role="status">Нет вопросов для повторного прохождения.</p>
+      </TestLayout>
+    )
+  }
   const answer = answers[question.id]
   const optionIds =
     answer && answer.type !== 'matching' ? answer.option_ids : []
-  const isLast = index === test.questions.length - 1
-  const finish = () => submission.mutate(Object.values(answers))
+  const isLast = index === questions.length - 1
+  const finish = () => confirmation.current?.showModal()
+  const answeredCount = questions.filter((item) => {
+    const saved = answers[item.id]
+    if (!saved) return false
+    return saved.type === 'matching' && item.type === 'matching'
+      ? saved.pairs.length === item.terms.length
+      : saved.type !== 'matching' && saved.option_ids.length > 0
+  }).length
 
   function changeAnswer(value: TestAnswer) {
     setAnswers((current) => ({ ...current, [value.question_id]: value }))
@@ -89,8 +106,14 @@ function TestSession({ test }: { test: TestReadDto }) {
         </>
       }
     >
+      <progress
+        className={styles.progress}
+        aria-label="Отвечено вопросов"
+        value={answeredCount}
+        max={questions.length}
+      />
       <nav className={styles.steps} aria-label="Вопросы теста">
-        {test.questions.map((item, number) => {
+        {questions.map((item, number) => {
           const saved = answers[item.id]
           const answered =
             saved?.type === 'matching' && item.type === 'matching'
@@ -112,7 +135,7 @@ function TestSession({ test }: { test: TestReadDto }) {
       </nav>
       <section className={styles.card} aria-labelledby="test-question">
         <p className={styles.muted}>
-          Вопрос {index + 1} из {test.questions.length}
+          Вопрос {index + 1} из {questions.length}
         </p>
         <h2 id="test-question">{question.prompt}</h2>
         <fieldset
@@ -197,12 +220,48 @@ function TestSession({ test }: { test: TestReadDto }) {
           {isLast ? 'Завершить тест' : 'Следующий вопрос →'}
         </button>
       </div>
+      <dialog
+        ref={confirmation}
+        className={styles.confirmation}
+        aria-labelledby="finish-test-title"
+      >
+        <h2 id="finish-test-title">Завершить тест?</h2>
+        <p>
+          Отвечено на {answeredCount} из {questions.length} вопросов.
+        </p>
+        <div className={styles.footer}>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => confirmation.current?.close()}
+          >
+            Продолжить тест
+          </button>
+          <button
+            type="button"
+            className={styles.finish}
+            onClick={() => {
+              confirmation.current?.close()
+              submission.mutate([...retainedAnswers, ...Object.values(answers)])
+            }}
+          >
+            Отправить ответы
+          </button>
+        </div>
+      </dialog>
     </TestLayout>
   )
 }
 
 export function TestPage() {
   const { testId = '' } = useParams()
+  const [params] = useSearchParams()
+  const retryId = params.get('retry')
+  const retry = useQuery({
+    queryKey: ['test-attempt', retryId],
+    queryFn: ({ signal }) => getTestAttempt(retryId!, signal),
+    enabled: Boolean(retryId),
+  })
   const test = useQuery({
     queryKey: ['test', testId],
     queryFn: ({ signal }) => getTest(testId, signal),
@@ -217,5 +276,22 @@ export function TestPage() {
       </TestLayout>
     )
   }
-  return <TestSession key={testId} test={test.data} />
+  if (retryId && retry.data?.test_id !== testId) {
+    return (
+      <TestLayout test={test.data}>
+        <p role="status">
+          {retry.isPending
+            ? 'Загрузка…'
+            : (retry.error?.message ?? 'Попытка не относится к этому тесту.')}
+        </p>
+      </TestLayout>
+    )
+  }
+  return (
+    <TestSession
+      key={`${testId}:${retryId ?? ''}`}
+      test={test.data}
+      retry={retryId ? retry.data : undefined}
+    />
+  )
 }

@@ -61,6 +61,7 @@ def main() -> int:
 
         import uvicorn
         from fastapi import Request
+        from reportlab.pdfgen import canvas
         from app.core import database, security
         from app.main import app
         from app.models import Material, Space
@@ -84,6 +85,12 @@ def main() -> int:
         settings.MATERIAL_LINK_SECRET = type(settings.MATERIAL_LINK_SECRET)(secrets.token_urlsafe(32))
         security.get_signing_key = lambda token: PROJECT_KEY.public_key()
         with tempfile.TemporaryDirectory(prefix="studyhub-e2e-uploads-") as directory:
+            pdf_fixture = Path(directory) / "e2e-source.pdf"
+            pdf = canvas.Canvas(str(pdf_fixture))
+            for page in (1, 2):
+                pdf.drawString(50, 750, f"StudyHub source page {page}")
+                pdf.showPage()
+            pdf.save()
             settings.UPLOAD_DIR = Path(directory)
             with database.SessionLocal.begin() as session:
                 subject = session.scalar(text("SELECT id FROM public.subject WHERE name = 'Математика'"))
@@ -146,7 +153,11 @@ def main() -> int:
                 form = await request.form()
                 fields = {name: [str(item) for item in form.getlist(name)] for name in ("material_ids", "source_urls", "types")}
                 fields.update(count=str(form["count"]), difficulty=str(form["difficulty"]))
-                return test_document(uuid.UUID(str(form["test_id"])), fields)
+                document = test_document(uuid.UUID(str(form["test_id"])), fields)
+                for problem in document["questions"]:
+                    problem["source"]["section"]["page"] = 2
+                    problem["source"]["section"]["page_number"] = 2
+                return document
 
             @app.post("/__ml_stub__/v1/tests/review", include_in_schema=False)
             async def test_review_stub(request: Request):
@@ -166,6 +177,7 @@ def main() -> int:
             environment = {
                 **os.environ, "E2E_BACKEND_URL": f"http://127.0.0.1:{backend_port}",
                 "E2E_FRONTEND_URL": origin,
+                "E2E_PDF_FIXTURE": str(pdf_fixture),
             }
             try:
                 return subprocess.run(
