@@ -192,7 +192,7 @@ API создания теста пока отсутствует. При его �
    docker compose ps
    ```
 
-   Сначала Compose ждёт завершения инициализации PostgreSQL, затем готовности API и его соединения с базой, затем frontend. У всех трёх сервисов должны быть состояния `healthy`. Отсутствующие обязательные настройки дают ошибку; backend также проверяет длину секрета и формат адреса Supabase.
+   Сначала Compose ждёт завершения инициализации PostgreSQL и подготовки прав файлового тома (`material-permissions`, завершение с кодом `0`), затем готовности API и его соединения с базой, затем frontend. У трёх постоянно работающих сервисов должны быть состояния `healthy`. Одноразовый сервис виден через `docker compose ps -a`. Отсутствующие обязательные настройки дают ошибку; backend также проверяет длину секрета и формат адреса Supabase.
 
 ### Адреса и проверка
 
@@ -572,6 +572,109 @@ npm run test:e2e
 Сценарии запускают локальные серверы на свободных HTTP-портах, создают отдельную базу и временное хранилище файлов. После тестов серверы останавливаются, база и файлы удаляются. Ответ провайдера Supabase заменяется тестовой сессией. Проверка JWT и запросы интерфейса к FastAPI выполняются настоящим приложением. Рабочая БД используется для определения параметров подключения к PostgreSQL.
 
 Покрываются вход и ограничение доступа, реальные данные главной, создание и переименование пространства, подписка и отписка, удаление, multipart-загрузка, сохранение авторов и описания, повторное использование дубля, скрытие приватных метаданных, каталог, поиск, сортировка, пагинация, добавление материала из каталога, скачивание, временные ссылки, ошибки API, лимит файла и Drag & Drop.
+
+## Проверки безопасности в CI
+
+Job `security` в `.github/workflows/ci.yml` запускается на `push`, `pull_request`
+и вручную через `workflow_dispatch`. Он проверяет Backend и историю Git независимо
+от существующих тестов Backend и сборки Frontend. Настоящие ключи приложений
+и рабочая БД для сканирования не требуются.
+
+| Проверка | Область | JSON-отчёт |
+|---|---|---|
+| Gitleaks 8.30.1 | История всех полученных Git-веток | `gitleaks.json` |
+| pip-audit 2.10.1 | Установленные зависимости Backend, включая транзитивные | `pip-audit-backend.json` |
+| Bandit 1.9.4 | `backend/app`, `backend/scripts`, `backend/docker_entrypoint.py` | `bandit.json` |
+| Trivy 0.76.2 | Dockerfile Backend | `trivy-backend-dockerfile.json` |
+| Trivy 0.76.2 | Собранный образ Backend: ОС и Python-пакеты | `trivy-backend-image.json` |
+
+Зависимости Backend устанавливаются в отдельное окружение Python 3.11,
+сканеры — по `.github/security-requirements.txt` в другое окружение.
+Gitleaks получает полную историю (`fetch-depth: 0`). Бинарные файлы Gitleaks
+и Trivy закреплены по версии и SHA-256. Найденные секреты маскируются флагом
+`--redact=100`. Локальные env-файлы остаются вне Git и проверки истории.
+
+Образ собирается с `--pull` и отдельным тегом `studyhub-security-backend:ci`.
+Trivy запускается с `--severity HIGH,CRITICAL --exit-code 1`. Такие находки
+завершают шаг с ошибкой, включая уязвимости без опубликованного исправления.
+Gitleaks, pip-audit и Bandit завершаются с ошибкой при любой обнаруженной проблеме.
+Ошибки запуска сканеров также приводят к ошибке шага. Остальные проверки
+продолжаются, если прогон не отменён. Доступные JSON-отчёты публикуются даже
+при ошибке в артефакте `security-reports` и хранятся 7 дней.
+
+### Образ Backend и существующие загрузки
+
+Backend использует `python:3.11-alpine3.24`. При сборке `apk upgrade` устанавливает
+обновления ОС и `pip`. После установки зависимостей удаляются ненужные для запуска
+`setuptools` и `wheel`, совместимость проверяет `pip check`, затем удаляется сам `pip`.
+Для добавления зависимостей нужно обновить `requirements.txt` и пересобрать образ.
+Пакеты `certifi` и `opentelemetry-api` обновлены до исправленных версий.
+API запускается с UID/GID `10001:10001`.
+
+При запуске Compose одноразовый сервис `material-permissions` назначает этому
+пользователю существующий том `/app/uploads`, включая старые файлы, созданные root.
+Содержимое файлов и обычные права доступа сохраняются. Символические ссылки
+не обходятся. Подготовка выполняется от root с возможностями `CHOWN` и
+`DAC_OVERRIDE`, без сети и с файловой системой образа только для чтения.
+Backend запускается после успешного завершения подготовки. Рабочая БД при этом
+не изменяется; том с загрузками следует сохранять при обновлениях проекта.
+
+Для штатного `os.execvp` в Docker entrypoint оставлено точечное исключение
+`nosec B606` с пояснением в исходном коде. Команда задаётся CMD контейнера
+и запускается напрямую без shell. Остальные проверки Bandit включены.
+
+### Локальный запуск сканеров
+
+Команды выполняются из корня проекта. Нужны Python 3.11 и Gitleaks 8.30.1 в PATH.
+В PowerShell подготовьте временные окружения:
+
+```powershell
+$securityRoot = Join-Path $env:TEMP 'studyhub-security'
+py -3.11 -m venv "$securityRoot/tools"
+$securityPython = "$securityRoot/tools/Scripts/python.exe"
+& $securityPython -m pip install -r .github/security-requirements.txt
+New-Item -ItemType Directory -Force "$securityRoot/reports" | Out-Null
+
+gitleaks git . --log-opts="--all" --redact=100 --no-banner --report-format=json --report-path="$securityRoot/reports/gitleaks.json"
+& $securityPython -m bandit -r backend/app backend/scripts backend/docker_entrypoint.py --format json --output "$securityRoot/reports/bandit.json"
+
+py -3.11 -m venv "$securityRoot/backend"
+$backendPython = "$securityRoot/backend/Scripts/python.exe"
+& $backendPython -m pip install --upgrade pip setuptools
+& $backendPython -m pip install -r backend/requirements.txt
+$backendPackages = & $backendPython -c 'import sysconfig; print(sysconfig.get_path("purelib"))'
+& $securityPython -m pip_audit --path $backendPackages --strict --progress-spinner off --format json --output "$securityRoot/reports/pip-audit-backend.json"
+```
+
+Код завершения каждого запуска доступен в `$LASTEXITCODE`. Успешный результат — `0`.
+Реальные секреты требуют замены у провайдера, уязвимые зависимости — обновления
+с проверкой совместимости. Ложные срабатывания исключаются точечно с причиной.
+
+### Локальное сканирование Dockerfile и образа Backend
+
+Нужен запущенный Docker с Linux Engine. На Windows Trivy можно запускать через
+официальный образ `aquasec/trivy:0.76.2`. Из корня проекта в PowerShell:
+
+```powershell
+$projectRoot = (Get-Location).Path
+$trivyReports = Join-Path $env:TEMP 'studyhub-trivy-reports'
+New-Item -ItemType Directory -Force $trivyReports | Out-Null
+
+docker run --rm --mount "type=bind,source=$projectRoot,target=/workspace,readonly" --mount "type=bind,source=$trivyReports,target=/reports" --mount 'type=volume,source=studyhub-security-trivy-cache,target=/root/.cache/trivy' --workdir /workspace aquasec/trivy:0.76.2 config --severity HIGH,CRITICAL --exit-code 1 --format json --output /reports/trivy-backend-dockerfile.json backend/Dockerfile
+Write-Host "Backend Dockerfile exit code: $LASTEXITCODE"
+
+docker build --pull --tag studyhub-security-backend:ci backend
+if ($LASTEXITCODE -ne 0) { throw 'Backend image build failed' }
+
+docker run --rm --mount 'type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock' --mount "type=bind,source=$trivyReports,target=/reports" --mount 'type=volume,source=studyhub-security-trivy-cache,target=/root/.cache/trivy' aquasec/trivy:0.76.2 image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --timeout 10m --format json --output /reports/trivy-backend-image.json studyhub-security-backend:ci
+Write-Host "Backend image scan exit code: $LASTEXITCODE"
+```
+
+Для сканирования используйте успешно собранный образ. Первая проверка скачивает
+базу уязвимостей; следующие используют отдельный cache volume.
+Отчёты сохраняются в `$trivyReports`. Код `1` при найденных HIGH/CRITICAL подтверждает
+блокировку. Состояние базы уязвимостей меняется: результат следует проверять
+повторно при обновлении зависимостей и базового образа.
 
 ## ML-модуль
 
