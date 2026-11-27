@@ -1,6 +1,6 @@
 """Internal Backend-facing endpoints for test generation and review."""
 
-from time import time
+from time import monotonic, time
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -15,12 +15,13 @@ from app.schemas.common import ContractModel, ErrorDetail, ErrorResponse, Materi
 from app.schemas.test_generation import (
     BatchTestOptions,
     Difficulty,
+    QuestionTypes,
     TestDocumentV2,
     TestGenerationOptions,
 )
 from app.schemas.test_review import ReviewRequest, ReviewResult
 from app.services.test_review import review_test
-from app.services.tests import GENERATION_SECONDS
+from app.services.tests import GENERATION_SECONDS, generate_test_from_materials
 
 router = APIRouter(prefix="/v1/tests", tags=["tests"])
 SUBMISSION_ERRORS = {status: {"model": ErrorResponse} for status in (413, 422, 503, 504)}
@@ -146,12 +147,17 @@ async def start_generation(
     source_url: Annotated[HttpUrl, Form()],
     count: Annotated[int, Form(ge=5, le=15)] = 9,
     difficulty: Annotated[Difficulty, Form()] = "medium",
+    types: Annotated[QuestionTypes | None, Form()] = None,
     settings: Settings = Depends(get_settings),
 ) -> JobPending:
     deadline = time() + GENERATION_SECONDS
     [(data, filename)] = await read_uploads([file], settings)
     options = TestGenerationOptions(
-        material_id=material_id, source_url=source_url, count=count, difficulty=difficulty
+        material_id=material_id,
+        source_url=source_url,
+        count=count,
+        difficulty=difficulty,
+        **({"types": types} if types is not None else {}),
     )
     return await run_in_threadpool(enqueue_test, data, filename, options, deadline)
 
@@ -163,6 +169,7 @@ async def start_batch_generation(
     source_urls: Annotated[list[HttpUrl], Form(min_length=1)],
     count: Annotated[int, Form(ge=5, le=15)] = 9,
     difficulty: Annotated[Difficulty, Form()] = "medium",
+    types: Annotated[QuestionTypes | None, Form()] = None,
     settings: Settings = Depends(get_settings),
 ) -> JobPending:
     """Submit the authorized files, material IDs and source URLs in the same order."""
@@ -174,9 +181,48 @@ async def start_batch_generation(
     uploads = await read_uploads(files, settings)
     data, filenames = zip(*uploads, strict=True)
     options = BatchTestOptions(
-        material_ids=material_ids, source_urls=source_urls, count=count, difficulty=difficulty
+        material_ids=material_ids,
+        source_urls=source_urls,
+        count=count,
+        difficulty=difficulty,
+        **({"types": types} if types is not None else {}),
     )
     return await run_in_threadpool(enqueue_test, list(data), list(filenames), options, deadline)
+
+
+@router.post("/generate/batch", response_model=TestDocumentV2, responses=SUBMISSION_ERRORS)
+async def generate_batch_sync(
+    files: Annotated[list[UploadFile], File(min_length=1)],
+    test_id: Annotated[UUID, Form()],
+    material_ids: Annotated[MaterialIds, Form()],
+    source_urls: Annotated[list[HttpUrl], Form(min_length=1)],
+    count: Annotated[int, Form(ge=5, le=15)] = 9,
+    difficulty: Annotated[Difficulty, Form()] = "medium",
+    types: Annotated[QuestionTypes | None, Form()] = None,
+    settings: Settings = Depends(get_settings),
+) -> TestDocumentV2:
+    """Synchronous internal contract: no Celery task, worker or Redis connection."""
+    deadline = monotonic() + GENERATION_SECONDS
+    if len(files) != len(material_ids) or len(source_urls) != len(material_ids):
+        raise MLServiceError(
+            "invalid_material_selection", "Для каждого material_id нужны один файл и одна ссылка."
+        )
+    uploads = await read_uploads(files, settings)
+    options = BatchTestOptions(
+        material_ids=material_ids,
+        source_urls=source_urls,
+        count=count,
+        difficulty=difficulty,
+        **({"types": types} if types is not None else {}),
+    )
+    return await run_in_threadpool(
+        generate_test_from_materials,
+        uploads,
+        test_id=test_id,
+        options=options,
+        settings=settings,
+        deadline=deadline,
+    )
 
 
 @router.get(

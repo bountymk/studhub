@@ -2,13 +2,14 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, select, true
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
+from app.core.test_access import readable_test_sources
 from app.models import Material, Space, Subject, Summary, Test
 from app.schemas.material import MaterialRead
 from app.schemas.space import (
@@ -107,7 +108,10 @@ def get_space(
         ).all()
         tests = db.scalars(
             select(Test)
-            .where(Test.space_id == space_id, Test.material_id.in_(accessible_ids))
+            .where(Test.space_id == space_id, or_(
+                and_(Test.payload.is_(None), Test.material_id.in_(accessible_ids)),
+                and_(Test.payload.is_not(None), readable_test_sources(user, db)),
+            ))
             .order_by(Test.created_at.desc(), Test.id)
         ).all()
         summaries = db.scalars(

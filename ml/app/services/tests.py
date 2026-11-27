@@ -124,6 +124,7 @@ def generate_test(
             source_urls=[options.source_url],
             count=options.count,
             difficulty=options.difficulty,
+            types=options.types,
         ),
         settings=settings,
         deadline=deadline,
@@ -172,8 +173,9 @@ def generate_test_from_materials(
         _index_excerpts(
             excerpts, parsed, material_id, str(source_url), qualify_section_ids=len(uploads) > 1
         )
-    base_count, extra = divmod(options.count, len(QUESTION_TYPES))
-    counts = {kind: base_count + (index < extra) for index, kind in enumerate(QUESTION_TYPES)}
+    selected_types = [kind for kind in QUESTION_TYPES if kind in options.types]
+    base_count, extra = divmod(options.count, len(selected_types))
+    counts = {kind: base_count + (index < extra) for index, kind in enumerate(selected_types)}
 
     if monotonic() >= deadline:
         raise generation_timeout()
@@ -204,7 +206,11 @@ def generate_test_from_materials(
                             model=selected.model_name,
                             pipeline_version="1.2.0",
                             prompt_version=TEST_PROMPT_VERSION,
-                            parameters={"count": options.count, "difficulty": options.difficulty},
+                            parameters={
+                                "count": options.count,
+                                "difficulty": options.difficulty,
+                                "types": selected_types,
+                            },
                         ),
                     },
                     "questions": questions,

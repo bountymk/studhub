@@ -63,6 +63,8 @@ services:
       ML_TIMEOUT_SECONDS: ${ML_TIMEOUT_SECONDS:-180}
       SUMMARY_MAX_MATERIALS: ${SUMMARY_MAX_MATERIALS:-32}
       SUMMARY_MAX_TOTAL_SIZE_MB: ${SUMMARY_MAX_TOTAL_SIZE_MB:-50}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:${BACKEND_PORT:-8000}}
+      TEST_MAX_TOTAL_SIZE_MB: ${TEST_MAX_TOTAL_SIZE_MB:-20}
     volumes:
       - material-files:/app/uploads
     ports:

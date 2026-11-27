@@ -100,9 +100,14 @@ CREATE TABLE public.summary (
 CREATE TABLE public.test (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     space_id uuid NOT NULL,
-    material_id uuid NOT NULL,
+    material_id uuid,
     title text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    payload jsonb,
+    source_test_id uuid,
+    CONSTRAINT test_payload_object_check CHECK (payload IS NULL OR jsonb_typeof(payload) = 'object'),
+    CONSTRAINT test_source_not_self_check CHECK (source_test_id IS NULL OR source_test_id <> id),
+    CONSTRAINT test_space_id_source_test_id_key UNIQUE (space_id, source_test_id)
 );
 
 
@@ -115,7 +120,11 @@ CREATE TABLE public.test_attempt (
     test_id uuid NOT NULL,
     user_id uuid NOT NULL,
     score numeric(5,2),
-    completed_at timestamp with time zone
+    completed_at timestamp with time zone,
+    answers jsonb,
+    result jsonb,
+    CONSTRAINT test_attempt_answers_array_check CHECK (answers IS NULL OR jsonb_typeof(answers) = 'array'),
+    CONSTRAINT test_attempt_result_object_check CHECK (result IS NULL OR jsonb_typeof(result) = 'object')
 );
 
 
@@ -244,7 +253,7 @@ ALTER TABLE ONLY public.test_attempt
 --
 
 ALTER TABLE ONLY public.test
-    ADD CONSTRAINT test_material_id_fkey FOREIGN KEY (material_id) REFERENCES public.material(id) ON DELETE CASCADE;
+    ADD CONSTRAINT test_material_id_fkey FOREIGN KEY (material_id) REFERENCES public.material(id) ON DELETE SET NULL;
 
 
 --
@@ -288,6 +297,30 @@ CREATE TABLE public.space_summary (
     CONSTRAINT space_summary_payload_object_check
         CHECK (jsonb_typeof(payload) = 'object')
 );
+
+
+-- Test generation, source tracking and durable attempts.
+ALTER TABLE public.test ADD CONSTRAINT test_source_test_id_fkey
+    FOREIGN KEY (source_test_id) REFERENCES public.test(id) ON DELETE SET NULL;
+CREATE INDEX test_space_created_idx ON public.test (space_id, created_at DESC, id);
+
+CREATE TABLE public.test_material (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    test_id uuid NOT NULL,
+    material_id uuid,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT test_material_pkey PRIMARY KEY (id),
+    CONSTRAINT test_material_test_id_material_id_key UNIQUE (test_id, material_id),
+    CONSTRAINT test_material_test_id_fkey
+        FOREIGN KEY (test_id) REFERENCES public.test(id) ON DELETE CASCADE,
+    CONSTRAINT test_material_material_id_fkey
+        FOREIGN KEY (material_id) REFERENCES public.material(id) ON DELETE SET NULL
+);
+
+-- NULL сохраняет факт потери источника: такой тест нельзя раскрывать как публичный.
+CREATE INDEX test_material_material_id_idx ON public.test_material (material_id);
+
+CREATE INDEX test_attempt_test_user_completed_idx ON public.test_attempt (test_id, user_id, completed_at DESC, id);
 
 -- PostgreSQL database dump complete
 --
