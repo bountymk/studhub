@@ -1,4 +1,3 @@
-
 import { api, apiBlob } from './http'
 
 export interface MaterialDto {
@@ -17,7 +16,7 @@ export interface MaterialDto {
 }
 
 export function materialFormat(
-  value: string | null,
+  value: string | null
 ): 'PDF' | 'DOCX' | 'TXT' | '—' {
   const format = value?.toUpperCase()
 
@@ -31,12 +30,7 @@ export interface CatalogMaterialDto extends MaterialDto {
 }
 
 export type CatalogSort =
-  | 'date_desc'
-  | 'date_asc'
-  | 'title_asc'
-  | 'title_desc'
-  | 'popular'
-  | 'size'
+  'date_desc' | 'date_asc' | 'title_asc' | 'title_desc' | 'popular' | 'size'
 
 export interface MaterialPage {
   items: CatalogMaterialDto[]
@@ -52,7 +46,7 @@ export interface DuplicateResult {
 
 export const getUploadOptions = () =>
   api<{ max_size_bytes: number; allowed_extensions: string[] }>(
-    '/materials/upload-options',
+    '/materials/upload-options'
   )
 
 export const DATA_CHANGED_EVENT = 'studyhub:data-changed'
@@ -60,13 +54,8 @@ export const DATA_CHANGED_EVENT = 'studyhub:data-changed'
 export const notifyDataChanged = () =>
   window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
 
-export function getMaterials(
-  spaceId?: string,
-  signal?: AbortSignal,
-) {
-  const query = spaceId
-    ? `?space_id=${encodeURIComponent(spaceId)}`
-    : ''
+export function getMaterials(spaceId?: string, signal?: AbortSignal) {
+  const query = spaceId ? `?space_id=${encodeURIComponent(spaceId)}` : ''
 
   return api<MaterialDto[]>(`/materials${query}`, { signal })
 }
@@ -80,7 +69,7 @@ export function getCatalog(
     limit?: number
     offset?: number
   } = {},
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ) {
   const query = new URLSearchParams()
 
@@ -123,28 +112,25 @@ export function uploadMaterial(data: {
   })
 }
 
-export const addExistingMaterial = (
-  spaceId: string,
-  materialId: string,
-) =>
+export const addExistingMaterial = (spaceId: string, materialId: string) =>
   api(`/spaces/${spaceId}/materials/${materialId}`, {
     method: 'POST',
   })
 
 // Удаляет связь материала с пространством.
 // Сам материал и его файл должны оставаться в системе.
-export const removeMaterialFromSpace = (
-  spaceId: string,
-  materialId: string,
-) =>
-  api<void>(`/spaces/${spaceId}/materials/${materialId}`, {
-    method: 'DELETE',
-  })
+export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
+  api<void>(
+    `/api/v1/spaces/${encodeURIComponent(spaceId)}/materials/${encodeURIComponent(materialId)}`,
+    {
+      method: 'DELETE',
+    }
+  )
 
 export const getDownloadLink = (id: string) =>
   api<{ url: string; expires_at: string }>(
     `/api/v1/materials/${id}/download-link`,
-    { method: 'POST' },
+    { method: 'POST' }
   )
 
 export async function downloadMaterial(material: MaterialDto) {

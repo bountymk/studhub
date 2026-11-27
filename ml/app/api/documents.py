@@ -7,16 +7,17 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import Settings, get_settings
 from app.core.errors import MLServiceError
 from app.schemas.common import ErrorResponse
-from app.schemas.documents import DocumentAnalysis, SummaryLength, SummaryOptions
-from app.services.documents import process_document
+from app.schemas.documents import DocumentAnalysisV2, SpaceSummary, SummaryLength, SummaryOptions
+from app.services.documents import SpaceMaterial, process_document, process_space
 
 router = APIRouter(prefix="/v1", tags=["documents"])
+SUMMARY_ERRORS = {status: {"model": ErrorResponse} for status in (413, 415, 422, 502, 503, 504)}
 
 
 @router.post(
     "/documents/analyze",
-    response_model=DocumentAnalysis,
-    responses={status: {"model": ErrorResponse} for status in (413, 415, 422, 502, 503, 504)},
+    response_model=DocumentAnalysisV2,
+    responses=SUMMARY_ERRORS,
 )
 async def analyze_document(
     file: Annotated[UploadFile, File()],
@@ -25,7 +26,7 @@ async def analyze_document(
     length: Annotated[SummaryLength, Form()] = "short",
     max_words: Annotated[int | None, Form(ge=10, le=2000)] = None,
     language: Annotated[str, Form(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]+)*$", max_length=35)] = "ru",
-) -> DocumentAnalysis:
+) -> DocumentAnalysisV2:
     try:
         data = await file.read(settings.max_upload_bytes + 1)
     finally:
@@ -40,3 +41,34 @@ async def analyze_document(
         options=SummaryOptions(length=length, max_words=max_words, language=language),
         settings=settings,
     )
+
+
+@router.post("/spaces/{space_id}/summary", response_model=SpaceSummary, responses=SUMMARY_ERRORS)
+async def summarize_space(
+    space_id: UUID,
+    settings: Annotated[Settings, Depends(get_settings)],
+    files: Annotated[list[UploadFile], File(min_length=1)],
+    material_ids: Annotated[list[UUID], Form(min_length=1)],
+    length: Annotated[SummaryLength, Form()] = "detailed",
+    max_words: Annotated[int | None, Form(ge=10, le=2000)] = None,
+    language: Annotated[str, Form(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]+)*$", max_length=35)] = "ru",
+) -> SpaceSummary:
+    """Summarize the complete set of materials supplied for the space by Backend."""
+    try:
+        if len(files) != len(material_ids):
+            raise MLServiceError(
+                "invalid_material_selection", "Для каждого файла укажите один material_id."
+            )
+        return await run_in_threadpool(
+            process_space,
+            space_id,
+            [
+                SpaceMaterial(material_id, file.filename or "", file.file)
+                for material_id, file in zip(material_ids, files, strict=True)
+            ],
+            options=SummaryOptions(length=length, max_words=max_words, language=language),
+            settings=settings,
+        )
+    finally:
+        for file in files:
+            await file.close()

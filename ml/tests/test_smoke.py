@@ -17,7 +17,10 @@ def test_openapi_contains_health():
     assert set(response.json()["paths"]) == {
         "/health",
         "/v1/documents/analyze",
+        "/v1/spaces/{space_id}/summary",
         "/v1/tests/jobs",
+        "/v1/tests/jobs/batch",
+        "/v1/tests/generate/batch",
         "/v1/tests/jobs/{job_id}",
         "/v1/tests/review",
     }

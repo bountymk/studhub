@@ -60,16 +60,20 @@ def main() -> int:
                 connection.exec_driver_sql(sql)
 
         import uvicorn
+        from fastapi import Request
         from app.core import database, security
         from app.main import app
         from app.models import Material, Space
         from tests.conftest import PROJECT_KEY, TEST_SUPABASE_URL, make_token
+        from tests.test_summaries import _result as summary_result
+        from tests.test_tests_api import document as test_document
 
         owner = uuid.uuid4()
         other = uuid.uuid4()
         backend_port = available_port()
         frontend_port = available_port(backend_port)
         origin = f"http://127.0.0.1:{frontend_port}"
+        settings.ML_SERVICE_URL = f"http://127.0.0.1:{backend_port}/__ml_stub__"
         # CORS middleware уже создан при импорте приложения.
         for middleware in app.user_middleware:
             if "allow_origins" in middleware.kwargs:
@@ -114,6 +118,34 @@ def main() -> int:
                     "user": {"id": str(owner), "aud": "authenticated", "role": "authenticated",
                              "email": "owner@example.test", "created_at": "2026-01-01T00:00:00Z"},
                 }
+
+            # Only the provider boundary is replaced; browser requests use real API/DB/auth.
+            @app.post("/__ml_stub__/v1/spaces/{space_id}/summary", include_in_schema=False)
+            async def summary_stub(space_id: uuid.UUID, request: Request):
+                import hashlib
+
+                assert "authorization" not in request.headers
+                form = await request.form()
+                files = form.getlist("files")
+                identifiers = form.getlist("material_ids")
+                sources = []
+                for file, identifier in zip(files, identifiers, strict=True):
+                    content = await file.read()
+                    sources.append({"material_id": str(identifier), "source": {
+                        "filename": file.filename, "format": file.filename.rsplit(".", 1)[1],
+                        "sha256": hashlib.sha256(content).hexdigest(), "size_bytes": len(content),
+                        "text_characters": len(content), "page_count": None, "warnings": [],
+                    }})
+                options = {name: str(form[name]) for name in ("length", "max_words", "language") if name in form}
+                return summary_result(space_id, sources, options)
+
+            @app.post("/__ml_stub__/v1/tests/generate/batch", include_in_schema=False)
+            async def test_stub(request: Request):
+                assert "authorization" not in request.headers
+                form = await request.form()
+                fields = {name: [str(item) for item in form.getlist(name)] for name in ("material_ids", "source_urls", "types")}
+                fields.update(count=str(form["count"]), difficulty=str(form["difficulty"]))
+                return test_document(uuid.UUID(str(form["test_id"])), fields)
 
             server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=backend_port, log_level="warning"))
             thread = threading.Thread(target=server.run, daemon=True)

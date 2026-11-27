@@ -1,17 +1,7 @@
-
 import { useEffect, useState } from 'react'
-import {
-  useNavigate,
-  useLocation,
-  useParams,
-} from 'react-router-dom'
+import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Home,
-  LayoutGrid,
-  Box,
-  Plus,
-} from 'lucide-react'
+import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { UploadModal } from '@/shared/ui/UploadModal'
@@ -50,14 +40,14 @@ export function Sidebar() {
   // ID открытого пространства из маршрута /spaces/:id
   const { id: currentSpaceId } = useParams<{ id: string }>()
 
-  const [isUploadModalOpen, setIsUploadModalOpen] =
-    useState(false)
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
 
   // Обновляем материалы при любом успешном добавлении,
   // загрузке или прикреплении файла.
   useEffect(() => {
     const handleDataChanged = () => {
       void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['space'] }),
         queryClient.invalidateQueries({
           queryKey: ['space-materials'],
         }),
@@ -68,23 +58,15 @@ export function Sidebar() {
       ])
     }
 
-    window.addEventListener(
-      DATA_CHANGED_EVENT,
-      handleDataChanged,
-    )
+    window.addEventListener(DATA_CHANGED_EVENT, handleDataChanged)
 
     return () => {
-      window.removeEventListener(
-        DATA_CHANGED_EVENT,
-        handleDataChanged,
-      )
+      window.removeEventListener(DATA_CHANGED_EVENT, handleDataChanged)
     }
   }, [queryClient])
 
   // Загрузка нового материала.
-  const handleUpload = async (
-    data: Parameters<typeof uploadMaterial>[0],
-  ) => {
+  const handleUpload = async (data: Parameters<typeof uploadMaterial>[0]) => {
     try {
       await uploadMaterial(data)
 
@@ -94,14 +76,10 @@ export function Sidebar() {
 
       setIsUploadModalOpen(false)
 
-      toast.success(
-        `Материал «${data.title}» успешно загружен`,
-      )
+      toast.success(`Материал «${data.title}» успешно загружен`)
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Не удалось загрузить материал',
+        error instanceof Error ? error.message : 'Не удалось загрузить материал'
       )
 
       throw error
@@ -138,35 +116,24 @@ export function Sidebar() {
       </button>
 
       {/* Навигация */}
-      <nav
-        className={styles.navigation}
-        aria-label="Основная навигация"
-      >
-        {navigation.map(
-          ({ label, path, icon: Icon }) => {
-            const active = isActive(path)
+      <nav className={styles.navigation} aria-label="Основная навигация">
+        {navigation.map(({ label, path, icon: Icon }) => {
+          const active = isActive(path)
 
-            return (
-              <button
-                key={label}
-                type="button"
-                className={`${styles.navItem} ${active ? styles.active : ''
-                  }`}
-                onClick={() => navigate(path)}
-                aria-current={
-                  active ? 'page' : undefined
-                }
-              >
-                <Icon
-                  size={22}
-                  strokeWidth={1.7}
-                />
+          return (
+            <button
+              key={label}
+              type="button"
+              className={`${styles.navItem} ${active ? styles.active : ''}`}
+              onClick={() => navigate(path)}
+              aria-current={active ? 'page' : undefined}
+            >
+              <Icon size={22} strokeWidth={1.7} />
 
-                <span>{label}</span>
-              </button>
-            )
-          },
-        )}
+              <span>{label}</span>
+            </button>
+          )
+        })}
       </nav>
 
       {/* Кнопка загрузки всегда внизу меню */}
@@ -183,15 +150,11 @@ export function Sidebar() {
       {/* Модальное окно загрузки */}
       <UploadModal
         isOpen={isUploadModalOpen}
-        onClose={() =>
-          setIsUploadModalOpen(false)
-        }
+        onClose={() => setIsUploadModalOpen(false)}
         onUpload={handleUpload}
         defaultSpaceId={
           currentSpaceId ??
-          new URLSearchParams(
-            location.search,
-          ).get('space_id') ??
+          new URLSearchParams(location.search).get('space_id') ??
           ''
         }
       />

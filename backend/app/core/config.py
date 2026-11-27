@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     UPLOAD_DIR: Path = Path("uploads")
     MAX_UPLOAD_SIZE_MB: int = Field(default=20, gt=0)
     MATERIAL_LINK_SECRET: SecretStr = SecretStr("")
+    ML_SERVICE_URL: str = "http://127.0.0.1:8001"
+    ML_TIMEOUT_SECONDS: float = Field(default=180, gt=0, le=600)
+    SUMMARY_MAX_MATERIALS: int = Field(default=32, ge=1, le=100)
+    SUMMARY_MAX_TOTAL_SIZE_MB: int = Field(default=50, ge=1)
+    PUBLIC_API_URL: str = "http://127.0.0.1:8000"
+    TEST_MAX_TOTAL_SIZE_MB: int = Field(default=20, ge=1)
     # адреса фронта через запятую
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 

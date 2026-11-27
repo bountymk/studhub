@@ -12,3 +12,11 @@ class MLServiceError(Exception):
 class ProviderError(MLServiceError):
     def __init__(self, code: str, message: str, status_code: int = 502):
         super().__init__(code, message, status_code)
+
+
+TIMEOUT_EXCEEDED = "TIMEOUT_EXCEEDED"
+NO_TEXT_LAYER = "NO_TEXT_LAYER"
+
+
+def generation_timeout() -> MLServiceError:
+    return MLServiceError(TIMEOUT_EXCEEDED, "Генерация теста не уложилась в 20 секунд.", 504)

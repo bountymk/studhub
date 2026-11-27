@@ -2,12 +2,15 @@ import json
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import ValidationError
 
+from app.core.config import get_settings
 from app.core.errors import MLServiceError, ProviderError
+from app.main import create_app
 from app.parsers.base import normalize_text
-from app.schemas.documents import SummaryDraft, SummaryOptions
+from app.schemas.documents import StructuredSummaryDraft, SummaryDraft, SummaryOptions
 from app.schemas.export import contracts
 from app.services.documents import process_document
 from app.services.storage import AnalysisStore
@@ -29,10 +32,10 @@ def test_summary_presets(settings, provider, length, limit):
     )
     assert result.material_id == material_id
     assert result.summary.max_words == limit
-    assert result.summary.word_count == 2
+    assert result.summary.word_count <= limit
     assert result.summary.length == length
     assert result.source.sha256
-    schema = contracts()["document-analysis.v1.schema.json"]
+    schema = contracts()["document-analysis.v2.schema.json"]
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(
         json.loads(result.model_dump_json())
     )
@@ -47,16 +50,18 @@ def test_custom_word_limit(settings, provider):
         settings=settings,
     )
     assert result.summary.max_words == 25
-    assert provider.calls[-1]["max_words"] == 25
+    assert all(call["max_words"] <= 25 for call in provider.calls)
 
 
-def test_short_sources_do_not_expand_budget(settings):
-    class OneWord(StubProvider):
-        def summarize(self, text, **kwargs):
-            return SummaryDraft(topic="Тема", summary="Определение.")
-
-    result = process_document(b"Term", "short.txt", provider=OneWord(), settings=settings)
-    assert result.summary.max_words == 1
+def test_short_sources_fit_the_smallest_structured_budget(settings, provider):
+    result = process_document(
+        b"Term",
+        "short.txt",
+        options=SummaryOptions(max_words=10),
+        provider=provider,
+        settings=settings,
+    )
+    assert result.summary.word_count <= result.summary.max_words == 10
 
 
 def test_all_chunks_including_document_tail_are_processed(settings, provider):
@@ -103,17 +108,21 @@ def test_chunk_limit_fails_before_model_call(settings, provider):
 @pytest.mark.parametrize("recover", [True, False])
 def test_oversized_output_retried_once(settings, recover):
     class WrongLength(StubProvider):
-        def summarize(self, text, **kwargs):
+        def summarize_structured(self, text, **kwargs):
+            if recover and self.calls:
+                return super().summarize_structured(text, **kwargs)
             self.calls.append(kwargs)
-            summary = "word " * 101
-            if recover and len(self.calls) == 2:
-                summary = "Исправленная выжимка."
-            return SummaryDraft(topic="Тема", summary=summary)
+            return StructuredSummaryDraft(
+                topic="Тема",
+                sections=[{"heading": "Тема", "key_points": ["word " * 101]}],
+                key_definitions=[],
+                conclusions=["Итог."],
+            )
 
     provider = WrongLength()
     if recover:
         result = process_document(b"source " * 120, "a.txt", provider=provider, settings=settings)
-        assert result.summary.content == "Исправленная выжимка."
+        assert result.summary.sections[0].key_points == ["Тезис."]
     else:
         with pytest.raises(ProviderError) as caught:
             process_document(b"source " * 120, "a.txt", provider=provider, settings=settings)
@@ -124,7 +133,7 @@ def test_oversized_output_retried_once(settings, recover):
 
 def test_provider_outage_is_not_retried_as_bad_content(settings):
     class Unavailable(StubProvider):
-        def summarize(self, text, **kwargs):
+        def summarize_structured(self, text, **kwargs):
             self.calls.append(text)
             raise ProviderError("provider_unavailable", "Unavailable", 503)
 
@@ -190,10 +199,10 @@ def test_owned_provider_is_closed_even_on_failure(settings, monkeypatch, fail):
         def close(self):
             self.closed = True
 
-        def summarize(self, text, **kwargs):
+        def summarize_structured(self, text, **kwargs):
             if fail:
                 raise ProviderError("provider_timeout", "Timeout", 504)
-            return super().summarize(text, **kwargs)
+            return super().summarize_structured(text, **kwargs)
 
     provider = Owned()
     monkeypatch.setattr("app.services.documents.DeepSeekProvider", lambda settings: provider)
@@ -210,3 +219,69 @@ def test_chunking_has_no_data_loss(text):
     chunks = split_text(text, 2000)
     assert "".join(chunks) == text
     assert all(len(chunk) <= 2000 for chunk in chunks)
+
+
+@pytest.mark.parametrize(
+    "long,verbose,expected_map_calls", [(False, False, 0), (True, False, 2), (True, True, 4)]
+)
+def test_structured_summary_combines_chunks_of_one_material(
+    settings, monkeypatch, long, verbose, expected_map_calls
+):
+    class StructuredProvider(StubProvider):
+        def summarize(self, text, **kwargs):
+            self.calls.append(text)
+            markers = [marker for marker in ("TCP", "UDP") if marker in text]
+            note = " ".join(markers)
+            if verbose:
+                note += "\n" + "OVERBUDGET " * 90
+            return SummaryDraft(topic="Учебные темы", summary=note)
+
+        def summarize_structured(self, text, **kwargs):
+            self.final_input = text
+            return StructuredSummaryDraft(
+                topic="Сетевые протоколы",
+                sections=[{"heading": "TCP и UDP", "key_points": ["Основные понятия."]}],
+                key_definitions=[{"term": "TCP", "definition": "Транспортный протокол."}],
+                conclusions=["UDP предоставляет доставку дейтаграмм."],
+            )
+
+        def close(self):
+            self.closed = True
+
+    provider = StructuredProvider()
+    monkeypatch.setattr("app.services.documents.DeepSeekProvider", lambda settings: provider)
+    app = create_app()
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"summary_chunk_chars": 2000}
+    )
+    material_id = str(uuid4())
+    first = b"TCP provides reliable delivery. "
+    second = b"UDP sends datagrams. "
+    if long:
+        first *= 63
+        second *= 63
+    source = first + b"\n" + second
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/documents/analyze",
+            files={"file": ("protocols.txt", source)},
+            data={"material_id": material_id, "max_words": 70},
+        )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    Draft202012Validator(
+        contracts()["document-analysis.v2.schema.json"], format_checker=FormatChecker()
+    ).validate(body)
+    assert body["material_id"] == material_id
+    assert "TCP" in provider.final_input and "UDP" in provider.final_input
+    assert "OVERBUDGET" not in provider.final_input
+    parameters = body["generation"]["parameters"]
+    assert parameters["source_chunks"] == (2 if long else 1)
+    assert parameters["successful_steps"] == (3 if long else 1)
+    assert len(provider.calls) == expected_map_calls
+    assert provider.closed
+    summary = body["summary"]
+    assert summary["sections"][0]["heading"] == "TCP и UDP"
+    assert summary["key_definitions"][0]["term"] == "TCP"
+    assert "## Выводы" in summary["content"]
+    assert summary["word_count"] <= summary["max_words"] == 70

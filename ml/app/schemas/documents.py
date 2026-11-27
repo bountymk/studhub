@@ -7,6 +7,7 @@ from app.schemas.common import ContractModel, GenerationInfo, NonEmptyText
 
 SummaryLength = Literal["short", "medium", "detailed"]
 DEFAULT_WORD_LIMITS: dict[SummaryLength, int] = {"short": 100, "medium": 250, "detailed": 500}
+MAX_SUMMARY_CHARS = 32_000
 
 
 class SummaryOptions(ContractModel):
@@ -31,7 +32,7 @@ class SourceDocument(ContractModel):
 
 class SummaryDraft(ContractModel):
     topic: NonEmptyText = Field(max_length=200)
-    summary: NonEmptyText = Field(max_length=32000)
+    summary: NonEmptyText = Field(max_length=MAX_SUMMARY_CHARS)
 
 
 class SummaryContent(ContractModel):
@@ -50,12 +51,78 @@ class SummaryContent(ContractModel):
         return self
 
 
-class DocumentAnalysis(ContractModel):
-    schema_version: Literal["1.0"]
+class SummarySection(ContractModel):
+    heading: NonEmptyText = Field(max_length=200)
+    key_points: list[NonEmptyText] = Field(min_length=1, max_length=12)
+
+
+class KeyDefinition(ContractModel):
+    term: NonEmptyText = Field(max_length=200)
+    definition: NonEmptyText
+
+
+class SummaryStructure(ContractModel):
+    sections: list[SummarySection] = Field(min_length=1, max_length=12)
+    key_definitions: list[KeyDefinition] = Field(max_length=20)
+    conclusions: list[NonEmptyText] = Field(min_length=1, max_length=12)
+
+    def render(self, language: str) -> str:
+        definitions_title, conclusions_title = (
+            ("Ключевые определения", "Выводы")
+            if language.startswith("ru")
+            else ("Key definitions", "Conclusions")
+        )
+        blocks = [
+            "\n".join([f"## {section.heading}", *(f"- {point}" for point in section.key_points)])
+            for section in self.sections
+        ]
+        if self.key_definitions:
+            definitions = [f"- {entry.term} — {entry.definition}" for entry in self.key_definitions]
+            blocks.append("\n".join([f"## {definitions_title}", *definitions]))
+        blocks.append(
+            "\n".join([f"## {conclusions_title}", *(f"- {item}" for item in self.conclusions)])
+        )
+        return "\n\n".join(blocks)
+
+
+class StructuredSummaryDraft(SummaryStructure):
+    topic: NonEmptyText = Field(max_length=200)
+
+
+class StructuredSummaryContent(SummaryContent, SummaryStructure):
+    content: NonEmptyText = Field(max_length=MAX_SUMMARY_CHARS)
+
+
+class DocumentAnalysisBase(ContractModel):
     id: UUID
     material_id: UUID | None
     created_at: AwareDatetime
     source: SourceDocument
     topic: NonEmptyText = Field(max_length=200)
+    generation: GenerationInfo
+
+
+class DocumentAnalysis(DocumentAnalysisBase):
+    schema_version: Literal["1.0"]
     summary: SummaryContent
+
+
+class DocumentAnalysisV2(DocumentAnalysisBase):
+    schema_version: Literal["2.0"]
+    summary: StructuredSummaryContent
+
+
+class SpaceSummarySource(ContractModel):
+    material_id: UUID
+    source: SourceDocument
+
+
+class SpaceSummary(ContractModel):
+    schema_version: Literal["1.0"]
+    id: UUID
+    space_id: UUID
+    created_at: AwareDatetime
+    materials: list[SpaceSummarySource] = Field(min_length=1)
+    topic: NonEmptyText = Field(max_length=200)
+    summary: StructuredSummaryContent
     generation: GenerationInfo

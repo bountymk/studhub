@@ -163,11 +163,6 @@
   },
   "additionalProperties": false,
   "properties": {
-    "schema_version": {
-      "const": "1.0",
-      "title": "Schema Version",
-      "type": "string"
-    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -200,22 +195,27 @@
       "title": "Topic",
       "type": "string"
     },
-    "summary": {
-      "$ref": "#/$defs/SummaryContent"
-    },
     "generation": {
       "$ref": "#/$defs/GenerationInfo"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "summary": {
+      "$ref": "#/$defs/SummaryContent"
     }
   },
   "required": [
-    "schema_version",
     "id",
     "material_id",
     "created_at",
     "source",
     "topic",
-    "summary",
-    "generation"
+    "generation",
+    "schema_version",
+    "summary"
   ],
   "title": "DocumentAnalysis",
   "type": "object",

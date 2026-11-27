@@ -1,9 +1,23 @@
 from typing import Annotated
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 NonEmptyText = Annotated[str, StringConstraints(min_length=1, pattern=r"\S")]
 Identifier = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"^[\w-]+$")]
+
+
+def _unique_material_ids(ids: list[UUID]) -> list[UUID]:
+    if len(set(ids)) != len(ids):
+        raise ValueError("Material IDs must be unique")
+    return ids
+
+
+MaterialIds = Annotated[
+    list[UUID],
+    Field(min_length=1, json_schema_extra={"uniqueItems": True}),
+    AfterValidator(_unique_material_ids),
+]
 
 
 class ContractModel(BaseModel):

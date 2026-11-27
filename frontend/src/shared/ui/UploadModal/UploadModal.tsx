@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useRef } from 'react'
 import { Modal } from '../Modal'
 import { UploadCloud, Trash2, AlertCircle, ChevronDown } from 'lucide-react'
@@ -51,6 +50,23 @@ export function UploadModal({
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
+
+  // The sidebar keeps the modal mounted; start each opening with a clean form.
+  if (isOpen !== previousIsOpen) {
+    setPreviousIsOpen(isOpen)
+    if (isOpen) {
+      setFile(null)
+      setTitle('')
+      setAuthor('')
+      setDescription('')
+      setSelectedSpaceId(defaultSpaceId)
+      setDuplicate(null)
+      setCheckedFile(null)
+      setDuplicateAction('catalog')
+      setError('')
+    }
+  }
   const checking = file !== null && file !== checkedFile
   const isDuplicate = duplicate?.is_duplicate === true
 

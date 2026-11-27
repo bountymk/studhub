@@ -1,5 +1,7 @@
-
 import { api } from './http'
+import type { MaterialDto } from './materials'
+import type { SpaceSummaryDto } from './summaries'
+import type { SpaceTestMetadataDto } from './tests'
 
 export interface SubjectDto {
   id: string
@@ -19,6 +21,17 @@ export interface SpaceCreateDto {
   subject_id: string
   title: string
   is_public: boolean
+}
+
+export interface SpaceDetailsDto extends SpaceDto {
+  materials: {
+    items: MaterialDto[]
+    total: number
+    limit: number
+    offset: number
+  }
+  tests: SpaceTestMetadataDto[]
+  space_summary: SpaceSummaryDto | null
 }
 
 export type SpaceUpdateDto = Partial<SpaceCreateDto>
@@ -43,7 +56,7 @@ export const getSubscribedSpaces = (signal?: AbortSignal) =>
   api<SpaceDto[]>('/spaces/subscribed', { signal })
 
 export const getSpace = (id: string, signal?: AbortSignal) =>
-  api<SpaceDto>(`/spaces/${id}`, { signal })
+  api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}`, { signal })
 
 export const createSpace = (data: SpaceCreateDto) =>
   api<SpaceDto>('/spaces', {

@@ -13,6 +13,97 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  security:
+    name: Security scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITLEAKS_VERSION: '8.30.1'
+      GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+      TRIVY_VERSION: '0.76.2'
+      TRIVY_SHA256: 'bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare security directories
+        run: |
+          mkdir -p "$RUNNER_TEMP/security-reports" "$RUNNER_TEMP/trivy-cache"
+          echo "TRIVY_CACHE_DIR=$RUNNER_TEMP/trivy-cache" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v6
+        id: backend_python
+        with:
+          python-version: '3.11'
+      - name: Install security tools
+        run: |
+          python -m venv "$RUNNER_TEMP/security-tools"
+          "$RUNNER_TEMP/security-tools/bin/python" -m pip install -r .github/security-requirements.txt
+      - name: Install Gitleaks
+        if: ${{ !cancelled() }}
+        run: |
+          gitleaks_archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            --output "$gitleaks_archive"
+          echo "$GITLEAKS_SHA256  $gitleaks_archive" | sha256sum --check
+          tar -xzf "$gitleaks_archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Install Trivy
+        if: ${{ !cancelled() }}
+        run: |
+          trivy_archive="$RUNNER_TEMP/trivy.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
+            --output "$trivy_archive"
+          echo "$TRIVY_SHA256  $trivy_archive" | sha256sum --check
+          tar -xzf "$trivy_archive" -C "$RUNNER_TEMP" trivy
+      - name: Scan Git history for secrets
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="--all" --redact=100 --no-banner \
+            --report-format=json --report-path="$RUNNER_TEMP/security-reports/gitleaks.json"
+      - name: Audit backend dependencies
+        if: ${{ !cancelled() }}
+        env:
+          AUDIT_PYTHON: ${{ steps.backend_python.outputs.python-path }}
+        run: |
+          "$AUDIT_PYTHON" -m venv "$RUNNER_TEMP/security-backend"
+          audit_env_python="$RUNNER_TEMP/security-backend/bin/python"
+          "$audit_env_python" -m pip install --upgrade pip setuptools
+          "$audit_env_python" -m pip install -r backend/requirements.txt
+          site_packages=$("$audit_env_python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          "$RUNNER_TEMP/security-tools/bin/python" -m pip_audit --path "$site_packages" --strict \
+            --progress-spinner off --format json \
+            --output "$RUNNER_TEMP/security-reports/pip-audit-backend.json"
+      - name: Scan Python code with Bandit
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/security-tools/bin/python" -m bandit \
+            -r backend/app backend/scripts backend/docker_entrypoint.py \
+            --format json --output "$RUNNER_TEMP/security-reports/bandit.json"
+      - name: Scan backend Dockerfile with Trivy
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/trivy" config --severity HIGH,CRITICAL --exit-code 1 \
+            --format json --output "$RUNNER_TEMP/security-reports/trivy-backend-dockerfile.json" \
+            backend/Dockerfile
+      - name: Build and scan backend image
+        if: ${{ !cancelled() }}
+        run: |
+          docker build --pull --tag studyhub-security-backend:ci backend
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1 --timeout 10m \
+            --format json --output "$RUNNER_TEMP/security-reports/trivy-backend-image.json" \
+            studyhub-security-backend:ci
+      - name: Upload security reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: security-reports
+          path: ${{ runner.temp }}/security-reports/*.json
+          retention-days: 7
+          if-no-files-found: warn
+
   backend:
     name: Backend tests
     runs-on: ubuntu-latest

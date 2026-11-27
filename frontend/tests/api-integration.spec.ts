@@ -243,7 +243,7 @@ test('upload metadata and duplicate reuse in another space', async ({
       exact: true,
     })
     .click()
-  await expect(page).toHaveURL(new RegExp(`space_id=${second.id}`))
+  await expect(page).toHaveURL(new RegExp(`/spaces/${second.id}$`))
   await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
 })
 
@@ -291,7 +291,12 @@ test('catalog server search pagination sort linking and download', async ({
   await expect(
     page.getByText('Публичный материал 06', { exact: true })
   ).toBeVisible()
-  await page.getByRole('button', { name: /Сортировка:/ }).click()
+  await page
+    .getByRole('button', {
+      name: 'По дате загрузки (сначала новые)',
+      exact: true,
+    })
+    .click()
   await page
     .getByRole('button', { name: 'По названию (А — Я)', exact: true })
     .click()
@@ -321,7 +326,12 @@ test('catalog server search pagination sort linking and download', async ({
   const row = page
     .locator('[class*="row_"]')
     .filter({ hasText: 'Публичный материал 00' })
-  await row.getByRole('button', { name: 'Добавить себе', exact: true }).click()
+  await row
+    .getByRole('button', {
+      name: 'Добавить материал в пространство',
+      exact: true,
+    })
+    .click()
   await row.getByRole('button', { name: target.title, exact: true }).click()
   const headers = { Authorization: `Bearer ${auth.access_token}` }
   await expect
@@ -461,4 +471,231 @@ test('blocked deletion keeps the space card and shows API explanation', async ({
     )
   ).toBeVisible()
   await expect(page.getByText(space.title, { exact: true })).toBeVisible()
+})
+
+async function uploadForDetails(
+  request: APIRequestContext,
+  token: string,
+  spaceId: string,
+  title: string
+) {
+  const response = await request.post(
+    `${backend}/spaces/${spaceId}/materials`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: {
+        title,
+        file: {
+          name: `${title}.txt`,
+          mimeType: 'text/plain',
+          buffer: Buffer.from(
+            `Transactions are atomic. Source ${spaceId} ${title}.`
+          ),
+        },
+      },
+    }
+  )
+  expect(response.status()).toBe(201)
+  return response.json()
+}
+
+test('space details persist summary and tests with real API contracts', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const space = await createSpace(
+    request,
+    auth.access_token,
+    'Детали E2E генерация'
+  )
+  const material = await uploadForDetails(
+    request,
+    auth.access_token,
+    space.id,
+    'Лекция для генерации'
+  )
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.goto(`/spaces/${space.id}`)
+  await expect(
+    page.getByRole('heading', { name: space.title, exact: true })
+  ).toBeVisible()
+  const generatedSummary = page.waitForResponse((response) =>
+    response.url().endsWith(`/spaces/${space.id}/summary/generate`)
+  )
+  await page
+    .getByRole('button', { name: 'Сгенерировать выжимку', exact: true })
+    .click()
+  expect((await generatedSummary).status()).toBe(200)
+  await expect(page.locator('[class*="summaryText"]')).toContainText(
+    'Важный тезис.'
+  )
+  await page.reload()
+  await expect(page.locator('[class*="summaryText"]')).toContainText(
+    'Важный тезис.'
+  )
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать', exact: true }).click()
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/)
+
+  await page
+    .getByRole('button', { name: '+ Сгенерировать тест', exact: true })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Генерация теста' })
+  let generationCalls = 0
+  page.on('request', (request) => {
+    if (
+      request.method() === 'POST' &&
+      request.url().endsWith('/tests/generate')
+    )
+      generationCalls += 1
+  })
+  await expect(
+    dialog
+      .getByRole('group', { name: 'Количество вопросов' })
+      .getByRole('button')
+  ).toHaveCount(6)
+  await dialog.getByRole('button', { name: '30', exact: true }).click()
+  await dialog
+    .getByRole('button', { name: 'Сгенерировать тест', exact: true })
+    .click()
+  await expect(dialog.getByRole('alert')).toContainText('5 до 15')
+  expect(generationCalls).toBe(0)
+  await dialog.getByRole('button', { name: '5', exact: true }).click()
+  const generatedTest = page.waitForResponse((response) =>
+    response.url().endsWith(`/spaces/${space.id}/tests/generate`)
+  )
+  await dialog
+    .getByRole('button', { name: 'Сгенерировать тест', exact: true })
+    .click()
+  const response = await generatedTest
+  expect(response.status()).toBe(200)
+  expect(response.request().postDataJSON()).toEqual({
+    material_ids: [material.id],
+    count: 5,
+    types: ['single', 'multiple'],
+    difficulty: 'medium',
+  })
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Generated test', { exact: true })).toBeVisible()
+  await expect(page.getByText('(5 вопросов)', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Generated test', { exact: true })).toBeVisible()
+  await expect(page.locator('[class*="summaryText"]')).toContainText(
+    'Важный тезис.'
+  )
+  await page.getByRole('button', { name: 'Пройти тест', exact: true }).click()
+  await expect(
+    page.getByText('Страница прохождения теста ещё не подключена', {
+      exact: true,
+    })
+  ).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/spaces/${space.id}$`))
+  expect(pageErrors).toEqual([])
+})
+
+test('space details detach only a borrowed material through versioned DELETE', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const space = await createSpace(
+    request,
+    auth.access_token,
+    'Детали E2E отвязка'
+  )
+  const own = await uploadForDetails(
+    request,
+    auth.access_token,
+    space.id,
+    'Исходная лекция'
+  )
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const publicSpaces = await (
+    await request.get(`${backend}/spaces/public`, { headers })
+  ).json()
+  const source = publicSpaces.find(
+    (s: { title: string }) => s.title === 'Публичные лекции'
+  )
+  const originals = await (
+    await request.get(`${backend}/materials?space_id=${source.id}`, { headers })
+  ).json()
+  const borrowed = originals[0]
+  const linked = await request.post(
+    `${backend}/spaces/${space.id}/materials/${borrowed.id}`,
+    { headers }
+  )
+  expect(linked.status()).toBe(201)
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.goto(`/spaces/${space.id}`)
+  const active = page.locator('article[class*="activeCard"]')
+  await expect(
+    active.getByRole('heading', { name: own.title, exact: true })
+  ).toBeVisible()
+  let deletions = 0
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE') deletions += 1
+  })
+  await active
+    .getByRole('button', { name: `Меню материала ${own.title}` })
+    .click()
+  await active.getByRole('button', { name: 'Убрать', exact: true }).click()
+  await expect(
+    page.getByText(/Исходный материал нельзя отвязать/)
+  ).toBeVisible()
+  expect(deletions).toBe(0)
+  await page
+    .getByRole('button', { name: 'Следующий материал', exact: true })
+    .click()
+  await expect(
+    active.getByRole('heading', { name: borrowed.title, exact: true })
+  ).toBeVisible()
+  await active
+    .getByRole('button', { name: `Меню материала ${borrowed.title}` })
+    .click()
+  const detached = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response
+        .url()
+        .endsWith(`/api/v1/spaces/${space.id}/materials/${borrowed.id}`)
+  )
+  await active.getByRole('button', { name: 'Убрать', exact: true }).click()
+  expect((await detached).status()).toBe(204)
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: own.title, exact: true })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: borrowed.title, exact: true })
+  ).toHaveCount(0)
+  const originalStillExists = await request.get(
+    `${backend}/materials/${borrowed.id}/file`,
+    { headers }
+  )
+  expect(originalStillExists.status()).toBe(200)
+})
+
+test('space details report material request failure without substituting mocks', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const space = await createSpace(
+    request,
+    auth.access_token,
+    'Детали E2E ошибка'
+  )
+  await page.route(`${backend}/materials?space_id=${space.id}`, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      json: { detail: 'Ошибка получения материалов E2E' },
+    })
+  )
+  await page.goto(`/spaces/${space.id}`)
+  await expect(
+    page.getByText('Ошибка получения материалов E2E', { exact: true })
+  ).toBeVisible()
 })

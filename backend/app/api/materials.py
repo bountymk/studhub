@@ -3,17 +3,18 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from sqlalchemy import or_, select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
@@ -256,6 +257,39 @@ def add_existing_material(
     return result
 
 
+@router.delete(
+    "/api/v1/spaces/{space_id}/materials/{material_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Отвязать материал от своего пространства",
+    responses={
+        404: {"description": "Своё пространство или связь с материалом не найдены"},
+        503: {"description": "Ошибка удаления связи из БД"},
+    },
+)
+def remove_material_from_space(
+    space_id: uuid.UUID,
+    material_id: uuid.UUID,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        _get_own_space(space_id, user, db)
+        removed_link_id = db.scalar(
+            delete(SpaceMaterial)
+            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == material_id)
+            .returning(SpaceMaterial.id)
+        )
+        if removed_link_id is None:
+            raise HTTPException(status_code=404, detail="Связь материала с пространством не найдена")
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Не удалось отвязать материал от пространства: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось отвязать материал от пространства") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get(
     "/materials",
     response_model=list[MaterialRead],
@@ -279,25 +313,6 @@ def list_materials(
         db.rollback()
         logger.error("Не удалось получить материалы: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось получить материалы") from exc
-
-
-def accessible_material_query(user: CurrentUser, db: Session, space_id: uuid.UUID | None = None):
-    query = (
-        select(Material)
-        .join(Space, Space.id == Material.space_id)
-        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
-    )
-    if space_id is not None:
-        space = db.get(Space, space_id)
-        if space is None or (space.user_id != user.id and not space.is_public):
-            raise HTTPException(status_code=404, detail="Пространство не найдено")
-        added_to_space = (
-            select(SpaceMaterial.id)
-            .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == Material.id)
-            .exists()
-        )
-        query = query.where(or_(Material.space_id == space_id, added_to_space))
-    return query
 
 
 @router.get("/materials/{material_id}/file", summary="Скачать файл материала")

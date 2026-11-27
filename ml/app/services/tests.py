@@ -1,4 +1,4 @@
-"""Generate a grounded test from an uploaded PDF, DOCX or TXT file."""
+"""Generate a grounded test from the selected PDF, DOCX and TXT materials."""
 
 import re
 from collections import Counter
@@ -11,15 +11,20 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.core.errors import MLServiceError, ProviderError
+from app.core.errors import NO_TEXT_LAYER, MLServiceError, ProviderError, generation_timeout
 from app.parsers.base import ParsedText, normalize_text
 from app.parsers.documents import parse_document
 from app.providers.deepseek import TEST_PROMPT_VERSION, DeepSeekProvider, QuestionProvider
 from app.schemas.common import GenerationInfo
-from app.schemas.test_generation import SectionReference, TestDocumentV2, TestGenerationOptions
+from app.schemas.test_generation import (
+    BatchTestOptions,
+    SectionReference,
+    TestDocumentV2,
+    TestGenerationOptions,
+)
 from app.services.summaries import split_text
 
-GENERATION_SECONDS = 15
+GENERATION_SECONDS = 20
 SECTION_CHARS = 3000
 EXCERPT_CHARS = 500
 QUESTION_TYPES = ("single", "multiple", "matching")
@@ -44,9 +49,14 @@ def _split_excerpts(text: str) -> Iterator[str]:
         yield text
 
 
-def _source_excerpts(
-    parsed: ParsedText, source_url: str
-) -> dict[str, tuple[SectionReference, str]]:
+def _index_excerpts(
+    excerpts: dict[str, tuple[SectionReference, str]],
+    parsed: ParsedText,
+    material_id: UUID,
+    source_url: str,
+    *,
+    qualify_section_ids: bool,
+) -> None:
     url = urldefrag(source_url).url
     pages = [(None, parsed.text)]
     if parsed.pages is not None:
@@ -55,21 +65,20 @@ def _source_excerpts(
             for number, text in enumerate(parsed.pages, start=1)
             if text.replace("\x00", "").strip()
         ]
-    excerpts = {}
     number = 0
     for page, text in pages:
         for fragment in split_text(text, SECTION_CHARS):
             number += 1
             section_id = f"section-{number}"
             reference = SectionReference(
-                id=section_id,
+                id=f"{material_id}-{section_id}" if qualify_section_ids else section_id,
                 title=f"Страница {page}" if page is not None else f"Фрагмент {number}",
                 url=f"{url}#page={page}" if page is not None else f"{url}#{section_id}",
-                page=page,
+                page_number=page,
+                material_id=material_id,
             )
             for quote in _split_excerpts(fragment):
                 excerpts[f"e{len(excerpts) + 1}"] = (reference, quote)
-    return excerpts
 
 
 def _attach_sources(payload: object, excerpts: dict[str, tuple[SectionReference, str]]) -> list:
@@ -107,15 +116,69 @@ def generate_test(
     deadline: float,
     provider: QuestionProvider | None = None,
 ) -> TestDocumentV2:
+    return generate_test_from_materials(
+        [(data, filename)],
+        test_id=test_id,
+        options=BatchTestOptions(
+            material_ids=[options.material_id],
+            source_urls=[options.source_url],
+            count=options.count,
+            difficulty=options.difficulty,
+            types=options.types,
+        ),
+        settings=settings,
+        deadline=deadline,
+        provider=provider,
+    )
+
+
+def generate_test_from_materials(
+    uploads: list[tuple[bytes, str]],
+    *,
+    test_id: UUID,
+    options: BatchTestOptions,
+    settings: Settings,
+    deadline: float,
+    provider: QuestionProvider | None = None,
+) -> TestDocumentV2:
     if monotonic() >= deadline:
-        raise MLServiceError("generation_timeout", "Истекло время генерации теста.", 504)
-    parsed, source = parse_document(data, filename, settings)
-    excerpts = _source_excerpts(parsed, str(options.source_url))
-    base_count, extra = divmod(options.count, len(QUESTION_TYPES))
-    counts = {kind: base_count + (index < extra) for index, kind in enumerate(QUESTION_TYPES)}
+        raise generation_timeout()
+    if len(uploads) != len(options.material_ids):
+        raise MLServiceError("invalid_material_selection", "Для каждого material_id нужен файл.")
+
+    excerpts: dict[str, tuple[SectionReference, str]] = {}
+    filenames = []
+    text_chars = 0
+    for (data, filename), material_id, source_url in zip(
+        uploads, options.material_ids, options.source_urls, strict=True
+    ):
+        if monotonic() >= deadline:
+            raise generation_timeout()
+        try:
+            parsed, source = parse_document(data, filename, settings)
+        except MLServiceError as exc:
+            if exc.code == "ocr_required":
+                raise MLServiceError(
+                    NO_TEXT_LAYER,
+                    f"В PDF для материала {material_id} нет текстового слоя. "
+                    "Загрузите PDF с выделяемым текстом или распознайте текст в скане (OCR).",
+                ) from exc
+            raise
+        filenames.append(source.filename)
+        text_chars += len(parsed.text)
+        if text_chars > settings.max_document_chars:
+            raise MLServiceError(
+                "document_too_long", "Превышен лимит текста выбранных материалов.", 413
+            )
+        _index_excerpts(
+            excerpts, parsed, material_id, str(source_url), qualify_section_ids=len(uploads) > 1
+        )
+    selected_types = [kind for kind in QUESTION_TYPES if kind in options.types]
+    base_count, extra = divmod(options.count, len(selected_types))
+    counts = {kind: base_count + (index < extra) for index, kind in enumerate(selected_types)}
 
     if monotonic() >= deadline:
-        raise MLServiceError("generation_timeout", "Истекло время генерации теста.", 504)
+        raise generation_timeout()
     owned = DeepSeekProvider(settings) if provider is None else None
     selected = owned if owned is not None else provider
     try:
@@ -132,17 +195,22 @@ def generate_test(
                     "schema_version": "2.0",
                     "id": test_id,
                     "metadata": {
-                        "material_id": options.material_id,
-                        "title": source.filename,
+                        "material_id": options.material_ids[0] if len(uploads) == 1 else None,
+                        "material_ids": options.material_ids,
+                        "title": filenames[0] if len(filenames) == 1 else ", ".join(filenames),
                         "language": "und",
                         "created_at": datetime.now(timezone.utc),
                         "generation": GenerationInfo(
                             kind="test_generation",
                             provider=selected.provider_name,
                             model=selected.model_name,
-                            pipeline_version="1.1.0",
+                            pipeline_version="1.2.0",
                             prompt_version=TEST_PROMPT_VERSION,
-                            parameters={"count": options.count, "difficulty": options.difficulty},
+                            parameters={
+                                "count": options.count,
+                                "difficulty": options.difficulty,
+                                "types": selected_types,
+                            },
                         ),
                     },
                     "questions": questions,
@@ -157,7 +225,7 @@ def generate_test(
                 "invalid_question_counts", "Модель вернула неверное число вопросов по типам."
             )
         if monotonic() >= deadline:
-            raise MLServiceError("generation_timeout", "Истекло время генерации теста.", 504)
+            raise generation_timeout()
         return test
     finally:
         if owned is not None:
