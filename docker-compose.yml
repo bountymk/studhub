@@ -35,6 +35,20 @@ services:
     cap_add: ['CHOWN', 'DAC_OVERRIDE']
     restart: 'no'
 
+  ml-api:
+    build: ./ml
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import http.client; c = http.client.HTTPConnection("127.0.0.1", 8001, timeout=3); c.request("GET", "/health"); raise SystemExit(c.getresponse().status != 200)']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    # ML доступен только внутри сети Compose; права пользователя проверяет Backend.
+
   backend:
     build: ./backend
     environment:
@@ -45,6 +59,10 @@ services:
       MATERIAL_LINK_SECRET: ${MATERIAL_LINK_SECRET:?задайте MATERIAL_LINK_SECRET в .env, минимум 32 символа}
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}
       UPLOAD_DIR: /app/uploads
+      ML_SERVICE_URL: http://ml-api:8001
+      ML_TIMEOUT_SECONDS: ${ML_TIMEOUT_SECONDS:-180}
+      SUMMARY_MAX_MATERIALS: ${SUMMARY_MAX_MATERIALS:-32}
+      SUMMARY_MAX_TOTAL_SIZE_MB: ${SUMMARY_MAX_TOTAL_SIZE_MB:-50}
     volumes:
       - material-files:/app/uploads
     ports:
@@ -64,6 +82,8 @@ services:
         condition: service_healthy
       material-permissions:
         condition: service_completed_successfully
+      ml-api:
+        condition: service_healthy
 
   frontend:
     build:

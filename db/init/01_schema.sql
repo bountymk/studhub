@@ -275,6 +275,20 @@ CREATE TABLE public.space_material (
         REFERENCES public.material(id) ON DELETE CASCADE
 );
 
+-- Общая выжимка пространства: одна актуальная запись с полным результатом ML.
+CREATE TABLE public.space_summary (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    space_id uuid NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT space_summary_pkey PRIMARY KEY (id),
+    CONSTRAINT space_summary_space_id_key UNIQUE (space_id),
+    CONSTRAINT space_summary_space_id_fkey
+        FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE CASCADE,
+    CONSTRAINT space_summary_payload_object_check
+        CHECK (jsonb_typeof(payload) = 'object')
+);
+
 -- PostgreSQL database dump complete
 --
 
