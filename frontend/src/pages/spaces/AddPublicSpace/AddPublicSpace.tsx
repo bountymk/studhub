@@ -114,6 +114,17 @@ export function AddPublicSpace({
 
   if (!isOpen) return null
 
+  if (preview) {
+    return (
+      <SpacePreview
+        space={preview}
+        subject={subjectNames.get(preview.subject_id)}
+        onClose={() => setPreview(null)}
+        onAdd={() => handleAdd(preview)}
+      />
+    )
+  }
+
   return (
     <div
       className={styles.overlay}
@@ -204,7 +215,7 @@ export function AddPublicSpace({
                   <button
                     type="button"
                     className={styles.addButton}
-                    onClick={() => handleAdd(space)}
+                    onClick={() => setPreview(space)}
                   >
                     Добавить к себе
                   </button>
@@ -230,14 +241,6 @@ export function AddPublicSpace({
           </button>
         </footer>
       </section>
-      {preview && (
-        <SpacePreview
-          space={preview}
-          subject={subjectNames.get(preview.subject_id)}
-          onClose={() => setPreview(null)}
-          onAdd={() => handleAdd(preview)}
-        />
-      )}
     </div>
   )
 }

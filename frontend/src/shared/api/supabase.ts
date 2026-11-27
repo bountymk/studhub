@@ -1,8 +1,29 @@
 import { createClient } from '@supabase/supabase-js'
 import { API_URL } from './baseUrl'
 
+const storageKey = 'studyhub-auth-session'
+
 export const supabase = createClient(
   new URL(API_URL, window.location.origin).href,
   'studyhub-auth-gateway',
-  { auth: { storageKey: 'studyhub-auth-session' } }
+  { auth: { storageKey } }
 )
+
+export async function signOutToAuth() {
+  try {
+    await supabase.auth.signOut({ scope: 'local' })
+  } finally {
+    try {
+      for (const key of [
+        storageKey,
+        `${storageKey}-code-verifier`,
+        `${storageKey}-user`,
+        'userName',
+      ]) {
+        window.localStorage.removeItem(key)
+      }
+    } finally {
+      window.location.replace('/auth')
+    }
+  }
+}

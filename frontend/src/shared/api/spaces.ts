@@ -31,6 +31,7 @@ export interface SpaceDetailsDto extends SpaceDto {
     offset: number
   }
   tests: SpaceTestMetadataDto[]
+  summaries?: { id: string; material_id: string; content: string }[]
   space_summary: SpaceSummaryDto | null
 }
 

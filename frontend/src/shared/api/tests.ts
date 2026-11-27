@@ -112,6 +112,13 @@ export function getTest(testId: string, signal?: AbortSignal) {
   })
 }
 
+export function copyTest(testId: string, spaceId: string) {
+  return api<TestReadDto>(`/api/v1/tests/${encodeURIComponent(testId)}/copy`, {
+    method: 'POST',
+    body: JSON.stringify({ space_id: spaceId }),
+  })
+}
+
 export function submitTest(testId: string, answers: TestAnswer[]) {
   return api<TestAttemptDto>(
     `/api/v1/tests/${encodeURIComponent(testId)}/submit`,

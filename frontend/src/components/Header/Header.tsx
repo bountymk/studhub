@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { signOutToAuth } from '@/shared/api/supabase'
 import { getMe } from '@/shared/api/http'
-import { Search } from 'lucide-react'
+import { LogOut, Search } from 'lucide-react'
 import styles from './Header.module.scss'
 
 interface HeaderProps {
@@ -140,6 +141,7 @@ export function ProfileButton({
 }) {
   const [userName, setUserName] = useState(getInitialUserName)
   const [isOpen, setIsOpen] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -174,10 +176,8 @@ export function ProfileButton({
         type="button"
         className={styles.profile}
         aria-label={`Профиль пользователя ${userName}`}
-        aria-expanded={showMaterialsLink ? isOpen : undefined}
-        onClick={
-          showMaterialsLink ? () => setIsOpen((value) => !value) : undefined
-        }
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((value) => !value)}
       >
         {showGreeting && (
           <span className={styles.greeting}>Привет, {userName}</span>
@@ -186,13 +186,28 @@ export function ProfileButton({
         <span className={styles.avatar}>{initials}</span>
       </button>
       {isOpen && (
-        <Link
-          className={styles.profileLink}
-          to="/my-materials"
-          onClick={() => setIsOpen(false)}
-        >
-          Мои материалы
-        </Link>
+        <div className={styles.profileDropdown}>
+          {showMaterialsLink && (
+            <Link
+              className={styles.profileLink}
+              to="/my-materials"
+              onClick={() => setIsOpen(false)}
+            >
+              Мои материалы
+            </Link>
+          )}
+          <button
+            type="button"
+            className={styles.profileLink}
+            disabled={isSigningOut}
+            onClick={() => {
+              setIsSigningOut(true)
+              void signOutToAuth().catch(() => undefined)
+            }}
+          >
+            <LogOut size={16} aria-hidden="true" /> Выйти из аккаунта
+          </button>
+        </div>
       )}
     </div>
   )

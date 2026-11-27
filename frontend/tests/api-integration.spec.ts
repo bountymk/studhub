@@ -98,6 +98,24 @@ test('auth guard and real dashboard data', async ({ page, request }) => {
   expect((await shared).status()).toBe(200)
 })
 
+test('profile sign out returns to auth and clears access to protected pages', async ({
+  page,
+  request,
+}) => {
+  await login(page, request)
+  await page.route(`${backend}/auth/v1/logout?**`, (route) =>
+    route.fulfill({
+      status: 204,
+      headers: { 'access-control-allow-origin': '*' },
+    })
+  )
+  await page.getByRole('button', { name: /Профиль пользователя/ }).click()
+  await page.getByRole('button', { name: 'Выйти из аккаунта' }).click()
+  await expect(page).toHaveURL(/\/auth$/)
+  await page.goto('/my-materials')
+  await expect(page).toHaveURL(/\/auth$/)
+})
+
 test('space create rename subscription and delete', async ({
   page,
   request,
