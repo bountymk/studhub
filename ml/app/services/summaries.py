@@ -120,14 +120,14 @@ def _reduce_text(
     return chunks[0], chunk_count, map_calls
 
 
-def summarize_structured_text(
-    text: str,
+def summarize_structured_chunks(
+    source_chunks: list[str],
     options: SummaryOptions,
     provider: StructuredSummaryProvider,
     settings: Settings,
 ) -> tuple[StructuredSummaryDraft, str, int, int]:
     reduced, chunks, map_calls = _reduce_text(
-        split_text(text, settings.summary_chunk_chars),
+        source_chunks,
         max_words=options.word_limit,
         language=options.language,
         provider=provider,
