@@ -1,52 +1,81 @@
 @use '@/shared/styles/variables' as *;
 
 .sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+
   width: 260px;
   flex: 0 0 260px;
-  min-height: 100%;
+
+  height: 100vh;
+  min-height: 100vh;
+  box-sizing: border-box;
+
   display: flex;
   flex-direction: column;
+
   padding: 28px 18px 24px;
+
   background: $bg-sidebar;
   border-right: 1px solid $input-border;
+
+  overflow-y: auto;
 }
 
 .logo {
-  align-self: flex-start;
-  margin: 0 0 40px 12px;
+  transform: translateX(-8px);
+  align-self: center;
+  flex-shrink: 0;
+
+  margin: 0 0 40px;
   padding: 0;
+
   border: 0;
   background: none;
-  color: $text-primary;
-  font-size: 29px;
+
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 26px;
   font-weight: 800;
-  letter-spacing: -1.1px;
+  letter-spacing: -0.7px;
+  line-height: 1;
+  text-align: center;
+
   cursor: pointer;
 
   span:last-child {
-    color: $accent;
+    color: #123499;
   }
 }
 
 .navigation {
   display: grid;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .navItem {
   position: relative;
+
   display: flex;
   align-items: center;
   gap: 14px;
+
   width: 100%;
   min-height: 48px;
+  box-sizing: border-box;
+
   padding: 0 15px;
+
   color: $text-secondary;
   background: transparent;
   border: 0;
   border-radius: 11px;
+
   text-align: left;
   cursor: pointer;
+
   transition:
     background 160ms ease,
     color 160ms ease;
@@ -59,20 +88,22 @@
 
 .active {
   color: $accent;
-  background: linear-gradient(
-    110deg,
-    rgb(18 52 153 / 13%),
-    rgb(18 52 153 / 5%)
-  );
+
+  background: linear-gradient(110deg,
+      rgb(18 52 153 / 13%),
+      rgb(18 52 153 / 5%));
 
   &::before {
     position: absolute;
     top: 0;
     bottom: 0;
     left: -18px;
+
     width: 4px;
+
     border-radius: 0 5px 5px 0;
     background: $accent;
+
     content: '';
   }
 }
@@ -86,15 +117,23 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
+
   width: 100%;
   min-height: 48px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+
   margin-top: auto;
   padding: 10px 12px;
+
   border: 0;
   border-radius: 11px;
+
   background: $accent;
   color: white;
+
   cursor: pointer;
+
   transition: background 160ms ease;
 
   &:hover {
@@ -114,8 +153,8 @@
   }
 
   .logo {
-    margin-left: 6px;
-    font-size: 25px;
+    margin-left: 0px;
+    font-size: 26px;
   }
 
   .uploadButton {
@@ -128,12 +167,16 @@
     position: relative;
     top: auto;
     left: auto;
+
     width: 100%;
     min-width: 0;
     max-width: 100%;
+
     height: auto;
     min-height: 0;
+
     flex: 0 0 auto;
+
     padding: 16px;
     overflow: visible;
   }

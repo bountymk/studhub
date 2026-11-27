@@ -50,6 +50,23 @@ export function UploadModal({
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
+
+  // The sidebar keeps the modal mounted; start each opening with a clean form.
+  if (isOpen !== previousIsOpen) {
+    setPreviousIsOpen(isOpen)
+    if (isOpen) {
+      setFile(null)
+      setTitle('')
+      setAuthor('')
+      setDescription('')
+      setSelectedSpaceId(defaultSpaceId)
+      setDuplicate(null)
+      setCheckedFile(null)
+      setDuplicateAction('catalog')
+      setError('')
+    }
+  }
   const checking = file !== null && file !== checkedFile
   const isDuplicate = duplicate?.is_duplicate === true
 
@@ -228,7 +245,14 @@ export function UploadModal({
         {/* Выбранный файл */}
         {file && (
           <div className={styles.fileCard}>
-            <div className={styles.fileIcon}>
+            <div
+              className={styles.fileIcon}
+              style={
+                file.name.split('.').pop()?.toLowerCase() === 'docx'
+                  ? { background: 'rgb(37 99 235 / 16%)', color: '#60a5fa' }
+                  : undefined
+              }
+            >
               <span>{file.name.split('.').pop()?.toUpperCase()}</span>
             </div>
             <div className={styles.fileInfo}>

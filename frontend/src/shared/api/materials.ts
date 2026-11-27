@@ -19,6 +19,7 @@ export function materialFormat(
   value: string | null
 ): 'PDF' | 'DOCX' | 'TXT' | '—' {
   const format = value?.toUpperCase()
+
   return format === 'PDF' || format === 'DOCX' || format === 'TXT'
     ? format
     : '—'
@@ -49,11 +50,13 @@ export const getUploadOptions = () =>
   )
 
 export const DATA_CHANGED_EVENT = 'studyhub:data-changed'
+
 export const notifyDataChanged = () =>
   window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
 
 export function getMaterials(spaceId?: string, signal?: AbortSignal) {
   const query = spaceId ? `?space_id=${encodeURIComponent(spaceId)}` : ''
+
   return api<MaterialDto[]>(`/materials${query}`, { signal })
 }
 
@@ -69,15 +72,20 @@ export function getCatalog(
   signal?: AbortSignal
 ) {
   const query = new URLSearchParams()
+
   for (const [key, value] of Object.entries(options)) {
-    if (value !== undefined && value !== '') query.set(key, String(value))
+    if (value !== undefined && value !== '') {
+      query.set(key, String(value))
+    }
   }
+
   return api<MaterialPage>(`/api/v1/materials?${query}`, { signal })
 }
 
 export function checkDuplicate(file: File, signal?: AbortSignal) {
   const body = new FormData()
   body.append('file', file)
+
   return api<DuplicateResult>('/materials/duplicates/check', {
     method: 'POST',
     body,
@@ -97,6 +105,7 @@ export function uploadMaterial(data: {
   body.append('title', data.title)
   body.append('authors', data.author)
   body.append('description', data.description)
+
   return api<MaterialDto>(`/spaces/${data.spaceId}/materials`, {
     method: 'POST',
     body,
@@ -104,7 +113,19 @@ export function uploadMaterial(data: {
 }
 
 export const addExistingMaterial = (spaceId: string, materialId: string) =>
-  api(`/spaces/${spaceId}/materials/${materialId}`, { method: 'POST' })
+  api(`/spaces/${spaceId}/materials/${materialId}`, {
+    method: 'POST',
+  })
+
+// Удаляет связь материала с пространством.
+// Сам материал и его файл должны оставаться в системе.
+export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
+  api<void>(
+    `/api/v1/spaces/${encodeURIComponent(spaceId)}/materials/${encodeURIComponent(materialId)}`,
+    {
+      method: 'DELETE',
+    }
+  )
 
 export const getDownloadLink = (id: string) =>
   api<{ url: string; expires_at: string }>(
@@ -116,14 +137,17 @@ export async function downloadMaterial(material: MaterialDto) {
   const blob = await apiBlob(`/materials/${material.id}/file`)
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
+
   anchor.href = url
   anchor.download = `${material.title}.${material.file_type ?? 'bin'}`
   anchor.click()
+
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export async function shareMaterial(id: string) {
   const link = await getDownloadLink(id)
+
   try {
     await navigator.clipboard.writeText(link.url)
     window.alert('Ссылка скопирована. Она действует 5 минут.')

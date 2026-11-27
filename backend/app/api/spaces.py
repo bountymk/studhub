@@ -2,6 +2,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, aliased
@@ -10,15 +11,30 @@ from app.core.database import get_db
 from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
 from app.core.test_access import readable_test_sources
-from app.models import Material, Space, Subject, Summary, Test
+from app.models import Material, Space, SpaceSummary, Subject, Summary, Test
 from app.schemas.material import MaterialRead
 from app.schemas.space import (
     SpaceCreate, SpaceDetailsRead, SpaceMaterialsPage, SpaceRead,
     SpaceSummaryRead, SpaceTestRead, SpaceUpdate,
 )
+from app.schemas.space_summary import SpaceSummaryRead as GeneratedSpaceSummaryRead
+from app.schemas.test_contract import TestDocumentV2
 
 router = APIRouter(prefix="/spaces", tags=["spaces"])
 logger = logging.getLogger(__name__)
+
+
+def _test_metadata(row):
+    values = SpaceTestRead.model_validate(row).model_dump()
+    if row.payload is not None:
+        document = TestDocumentV2.model_validate(row.payload)
+        if document.id != row.id:
+            raise ValueError("Mismatched stored test")
+        values.update(
+            questions_count=len(document.questions),
+            difficulty=document.metadata.generation.parameters.get("difficulty"),
+        )
+    return SpaceTestRead.model_validate(values)
 
 
 def _get_own_space(space_id: uuid.UUID, user: CurrentUser, db: Session) -> Space:
@@ -68,7 +84,8 @@ def list_public_spaces(db: Session = Depends(get_db)):
     description=(
         "Поля пространства остаются на верхнем уровне. Материалы включают оригиналы и доступные "
         "привязки; limit/offset применяются только к materials.items. tests содержит тесты выбранного "
-        "пространства, summaries — все сохранённые выжимки его доступных материалов. "
+        "пространства с числом вопросов и сложностью, summaries — выжимки отдельных материалов. "
+        "space_summary — сохранённая общая выжимка, если набор доступных источников не изменился. "
         "Чужой приватный оригинал не становится доступным из-за привязки или подписки."
     ),
     responses={
@@ -118,15 +135,31 @@ def get_space(
             select(Summary).where(Summary.material_id.in_(accessible_ids))
             .order_by(Summary.created_at.desc(), Summary.id)
         ).all()
+        # Один запрос независимо от числа источников; файлы с диска не читаются.
+        saved = db.execute(
+            select(SpaceSummary, select(func.array_agg(material_ids.c.id)).scalar_subquery())
+            .where(SpaceSummary.space_id == space_id)
+        ).one_or_none()
+        space_summary = None
+        if saved is not None:
+            row, current_ids = saved
+            document = GeneratedSpaceSummaryRead.model_validate(row.payload)
+            if document.id != row.id or document.space_id != space_id:
+                raise ValueError("Mismatched stored summary")
+            if {source.material_id for source in document.materials} == set(current_ids or []):
+                space_summary = document
         return SpaceDetailsRead(
             **SpaceRead.model_validate(space).model_dump(),
             materials=SpaceMaterialsPage(
                 items=[MaterialRead.model_validate(row[0]) for row in rows if row[0] is not None],
                 total=rows[0].total, limit=limit, offset=offset,
             ),
-            tests=[SpaceTestRead.model_validate(test) for test in tests],
+            tests=[_test_metadata(test) for test in tests],
             summaries=[SpaceSummaryRead.model_validate(summary) for summary in summaries],
+            space_summary=space_summary,
         )
+    except (ValidationError, ValueError):
+        raise HTTPException(status_code=503, detail="Не удалось прочитать сохранённые данные пространства") from None
     except SQLAlchemyError as exc:
         db.rollback()
         logger.error("Не удалось получить пространство: %s", type(exc).__name__)

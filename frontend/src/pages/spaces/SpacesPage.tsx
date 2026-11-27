@@ -7,56 +7,77 @@ import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
 import type { Subject } from '@/data/dashboard'
 import {
   createSpace,
-  getSpace,
   deleteSpace,
   subscribe,
   unsubscribe,
   updateSpace,
   type SpaceCreateDto,
+  type SpaceDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { notifyDataChanged } from '@/shared/api/materials'
-import type { SpaceDto } from '@/shared/api/spaces'
 import { CreateSpace } from './CreateSpace'
 import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : 'Что-то пошло не так'
+  return error instanceof Error
+    ? error.message
+    : 'Что-то пошло не так'
 }
 
 export function SpacesPage() {
   const navigate = useNavigate()
-  const [search, setSearch] = useState('')
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-  const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
-  const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
+  const [search, setSearch] = useState('')
+  const [isCreateModalOpen, setIsCreateModalOpen] =
+    useState(false)
+  const [isAddPublicModalOpen, setIsAddPublicModalOpen] =
+    useState(false)
+
+  const {
+    spaces,
+    subjects,
+    loading,
+    error: loadError,
+  } = useWorkspaceData()
+
   const [actionError, setActionError] = useState('')
 
   const subjectNames = useMemo(
-    () => new Map(subjects.map((s) => [s.id, s.name])),
-    [subjects]
+    () =>
+      new Map(
+        subjects.map((subject) => [
+          subject.id,
+          subject.name,
+        ]),
+      ),
+    [subjects],
   )
 
-  // Иконка, цвет и количество доступных материалов пространства.
   const cards = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase('ru')
+    const normalizedSearch = search
+      .trim()
+      .toLocaleLowerCase('ru')
 
     const visible = normalizedSearch
       ? spaces.filter((space) =>
-          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
-        )
+        space.title
+          .toLocaleLowerCase('ru')
+          .includes(normalizedSearch),
+      )
       : spaces
 
-    // элемента выбора сортировки в вёрстке нет: сортируем по дате создания
     const sorted = [...visible].sort((a, b) =>
-      a.created_at.localeCompare(b.created_at)
+      a.created_at.localeCompare(b.created_at),
     )
 
     return sorted.map((space): Subject => {
-      const look = subjectLook(subjectNames.get(space.subject_id))
+      const look = subjectLook(
+        subjectNames.get(space.subject_id),
+      )
+
       return {
         id: space.id,
         title: space.title,
@@ -68,61 +89,91 @@ export function SpacesPage() {
     })
   }, [search, spaces, subjectNames])
 
-  // загрузка и ошибки выводятся в существующей строке под сеткой, без новых элементов
   const statusText = loading
     ? 'Загрузка…'
     : loadError ||
-      actionError ||
-      (cards.length === 0 ? 'Пространства не найдены.' : '')
+    actionError ||
+    (cards.length === 0
+      ? 'Пространства не найдены.'
+      : '')
 
-  async function handleOpenSubject(subject: Subject) {
-    try {
-      if (subject.isOwn) await getSpace(subject.id)
-      navigate(`/catalog?space_id=${encodeURIComponent(subject.id)}`)
-    } catch (reason) {
-      setActionError(errorText(reason))
-    }
+  // Не делаем дополнительный GET /spaces/:id перед переходом.
+  function handleOpenSubject(subject: Subject) {
+    navigate(`/spaces/${encodeURIComponent(subject.id)}`)
   }
 
   async function handleCreateSpace(data: SpaceCreateDto) {
-    await createSpace(data)
-    notifyDataChanged()
+    try {
+      await createSpace(data)
+      notifyDataChanged()
+    } catch (error) {
+      setActionError(errorText(error))
+      throw error
+    }
   }
 
   async function handleAddPublicSpace(space: SpaceDto) {
-    await subscribe(space.id)
-    notifyDataChanged()
+    try {
+      await subscribe(space.id)
+      notifyDataChanged()
+    } catch (error) {
+      setActionError(errorText(error))
+      throw error
+    }
   }
 
   async function handleDeleteSpace(id: string) {
-    const space = spaces.find((s) => s.id === id)
+    const space = spaces.find(
+      (item) => item.id === id,
+    )
+
     if (!space) return
 
     const confirmText = space.isOwn
       ? 'Вы уверены, что хотите удалить это пространство?'
       : 'Вы уверены, что хотите отписаться от этого пространства?'
+
     if (!window.confirm(confirmText)) return
 
     setActionError('')
+
     try {
-      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
+      await (
+        space.isOwn
+          ? deleteSpace(id)
+          : unsubscribe(id)
+      )
+
       notifyDataChanged()
     } catch (error) {
       setActionError(errorText(error))
     }
   }
 
-  async function handleRenameSpace(id: string, newTitle: string) {
-    const space = spaces.find((s) => s.id === id)
+  async function handleRenameSpace(
+    id: string,
+    newTitle: string,
+  ) {
+    const space = spaces.find(
+      (item) => item.id === id,
+    )
+
     if (!space) return
 
     setActionError('')
+
     if (!space.isOwn) {
-      setActionError('Переименовать можно только своё пространство')
+      setActionError(
+        'Переименовать можно только своё пространство',
+      )
       return
     }
+
     try {
-      await updateSpace(id, { title: newTitle })
+      await updateSpace(id, {
+        title: newTitle,
+      })
+
       notifyDataChanged()
     } catch (error) {
       setActionError(errorText(error))
@@ -134,16 +185,23 @@ export function SpacesPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} />
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+        />
 
         <div className={styles.content}>
-          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
+          <h1 className={styles.sectionTitle}>
+            Ваши предметные пространства
+          </h1>
 
           <div className={styles.grid}>
             <button
               type="button"
               className={styles.actionCard}
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() =>
+                setIsCreateModalOpen(true)
+              }
             >
               <div className={styles.actionIcon}>
                 <Plus size={24} />
@@ -157,7 +215,9 @@ export function SpacesPage() {
             <button
               type="button"
               className={styles.actionCard}
-              onClick={() => setIsAddPublicModalOpen(true)}
+              onClick={() =>
+                setIsAddPublicModalOpen(true)
+              }
             >
               <div className={styles.actionIcon}>
                 <Globe size={24} />
@@ -179,7 +239,11 @@ export function SpacesPage() {
             ))}
           </div>
 
-          {statusText && <p className={styles.empty}>{statusText}</p>}
+          {statusText && (
+            <p className={styles.empty}>
+              {statusText}
+            </p>
+          )}
         </div>
       </main>
 
@@ -187,7 +251,9 @@ export function SpacesPage() {
         key={String(isCreateModalOpen)}
         isOpen={isCreateModalOpen}
         subjects={subjects}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() =>
+          setIsCreateModalOpen(false)
+        }
         onCreate={handleCreateSpace}
       />
 
@@ -195,8 +261,10 @@ export function SpacesPage() {
         key={`public-${isAddPublicModalOpen}`}
         isOpen={isAddPublicModalOpen}
         subjects={subjects}
-        hiddenIds={spaces.map((s) => s.id)}
-        onClose={() => setIsAddPublicModalOpen(false)}
+        hiddenIds={spaces.map((space) => space.id)}
+        onClose={() =>
+          setIsAddPublicModalOpen(false)
+        }
         onAdd={handleAddPublicSpace}
       />
     </div>

@@ -95,7 +95,7 @@ def test_details_openapi_contract(client):
     assert operation["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("/SpaceDetailsRead")
     assert {"401", "404", "422", "503"} <= operation["responses"].keys()
     properties = schema["components"]["schemas"]["SpaceDetailsRead"]["properties"]
-    assert {"id", "user_id", "subject_id", "title", "is_public", "created_at", "materials", "tests", "summaries"} == properties.keys()
+    assert {"id", "user_id", "subject_id", "title", "is_public", "created_at", "materials", "tests", "summaries", "space_summary"} == properties.keys()
     # Расширение затрагивает только GET по ID, а не создание/редактирование и списки.
     for path, method in [("/spaces", "post"), ("/spaces/{space_id}", "patch")]:
         assert schema["paths"][path][method]["responses"]["200" if method == "patch" else "201"]["content"]["application/json"]["schema"]["$ref"].endswith("/SpaceRead")
@@ -116,6 +116,7 @@ def test_owner_gets_metadata_and_empty_collections(db_client, db_session, detail
     assert datetime.fromisoformat(payload["created_at"].replace("Z", "+00:00")) == data.target.created_at
     assert payload["materials"] == {"items": [], "total": 0, "limit": 10, "offset": 0}
     assert payload["tests"] == payload["summaries"] == []
+    assert payload["space_summary"] is None
 
 
 @pytest.mark.parametrize("public", [False, True])

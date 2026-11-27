@@ -1,0 +1,358 @@
+
+@use '@/shared/styles/variables' as *;
+
+.modalWidth {
+    width: 100%;
+    max-width: 636px;
+    padding: 24px 30px 28px;
+    border-radius: 15px;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    width: 100%;
+}
+
+.heading {
+    position: relative;
+    padding-right: 28px;
+}
+
+.description {
+    margin: -4px 0 0;
+    color: #999ba8;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.closeButton {
+    position: absolute;
+    top: -37px;
+    right: -17px;
+
+    display: grid;
+    width: 28px;
+    height: 28px;
+    place-items: center;
+
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #a1a1aa;
+    cursor: pointer;
+
+    transition: color 150ms ease, background 150ms ease;
+
+    &:hover:not(:disabled) {
+        color: #fff;
+        background: #292932;
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.formSection {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+
+    h3 {
+        margin: 0;
+        color: #e5e5eb;
+        font-size: 13px;
+        font-weight: 600;
+    }
+}
+
+.checkboxRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 19px;
+
+    color: #d4d4dc;
+    font-size: 12px;
+    line-height: 1.4;
+
+    cursor: pointer;
+
+    input {
+        flex: 0 0 17px;
+        width: 17px;
+        height: 17px;
+        margin: 0;
+        accent-color: #2563eb;
+        cursor: pointer;
+    }
+
+    input:disabled {
+        cursor: not-allowed;
+    }
+
+    &:has(input:disabled) {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+}
+
+.materialList {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    max-height: 150px;
+    overflow-y: auto;
+
+    margin-top: 5px;
+    padding: 12px;
+
+    border: 1px solid #30303a;
+    border-radius: 8px;
+    background: #131318;
+
+    scrollbar-width: thin;
+    scrollbar-color: #454552 transparent;
+}
+
+.materialRow {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+
+    color: #c4c4ce;
+    font-size: 12px;
+    cursor: pointer;
+
+    input {
+        flex: 0 0 15px;
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: #2563eb;
+    }
+
+    svg {
+        flex: 0 0 16px;
+        color: #9294a1;
+    }
+
+    span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+/* Количество вопросов */
+
+.countHeader {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    h3 {
+        flex: 0 0 auto;
+    }
+}
+
+.countOptions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.countButton,
+.countActive {
+    display: grid;
+    min-width: 35px;
+    height: 30px;
+    place-items: center;
+
+    padding: 0 10px;
+    border: none;
+    border-radius: 7px;
+
+    background: #202027;
+    color: #a4a4b0;
+    font-size: 12px;
+
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+
+    &:hover:not(:disabled) {
+        background: #30303a;
+        color: #fff;
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.countActive {
+    background: #8238ed;
+    color: #fff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+        background: #914cf5;
+        color: #fff;
+    }
+}
+
+/* Типы вопросов */
+
+.questionTypes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 20px;
+}
+
+/* Сложность */
+
+.difficultyOptions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+
+    padding: 3px;
+    border: 1px solid #30303a;
+    border-radius: 9px;
+    background: #141419;
+}
+
+.difficultyButton,
+.difficultyActive {
+    min-width: 0;
+    min-height: 34px;
+
+    padding: 0 8px;
+    border: none;
+    border-radius: 7px;
+
+    background: transparent;
+    color: #a1a1ad;
+    font-size: 12px;
+
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.difficultyButton:hover:not(:disabled) {
+    background: #25252e;
+    color: #fff;
+}
+
+.difficultyActive {
+    background: #8238ed;
+    color: #fff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+        background: #914cf5;
+    }
+}
+
+/* Ошибки и кнопки */
+
+.validationError {
+    margin: -8px 0 0;
+    color: #f87171;
+    font-size: 12px;
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: 16px;
+    margin-top: 2px;
+    padding-top: 2px;
+}
+
+.cancelButton,
+.generateButton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 14px;
+
+    border: none;
+    border-radius: 9px;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    cursor: pointer;
+    transition: background 150ms ease, opacity 150ms ease;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.cancelButton {
+    background: #222229;
+    color: #a1a1ad;
+
+    &:hover:not(:disabled) {
+        background: #30303a;
+        color: #fff;
+    }
+}
+
+.generateButton {
+    background: #8238ed;
+    color: #fff;
+
+    &:hover:not(:disabled) {
+        background: #914cf5;
+    }
+}
+
+/* Адаптация */
+
+@media (max-width: 600px) {
+    .modalWidth {
+        max-width: 100%;
+        padding: 22px 18px;
+    }
+
+    .countHeader {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 9px;
+    }
+
+    .questionTypes {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .actions {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .closeButton {
+        right: -7px;
+    }
+}

@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sidebar } from '../../components/Sidebar/Sidebar'
-import { Header } from '../../components/Header/Header'
-import { SubjectCard } from '../../components/SubjectCard/SubjectCard'
-import { RecentSummaries } from '../../components/RecentSummaries/RecentSummaries'
+import { Sidebar } from '@/components/Sidebar/Sidebar'
+import { Header } from '@/components/Header/Header'
+import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
+import { RecentSummaries } from '@/components/RecentSummaries/RecentSummaries'
 import {
   deleteSpace,
-  getSpace,
   unsubscribe,
   updateSpace,
 } from '@/shared/api/spaces'
@@ -18,11 +17,12 @@ import {
   notifyDataChanged,
   shareMaterial,
 } from '@/shared/api/materials'
-import type { Subject, Summary } from '../../data/dashboard'
+import type { Subject, Summary } from '@/data/dashboard'
 import styles from './Home.module.scss'
 
 export function Home() {
   const navigate = useNavigate()
+
   const {
     spaces,
     subjects: subjectList,
@@ -30,29 +30,47 @@ export function Home() {
     loading,
     error,
   } = useWorkspaceData()
+
   const [search, setSearch] = useState('')
   const [actionError, setActionError] = useState('')
 
-  const normalizedSearch = search.trim().toLocaleLowerCase('ru')
+  const normalizedSearch = search
+    .trim()
+    .toLocaleLowerCase('ru')
+
   const subjectNames = useMemo(
-    () => new Map(subjectList.map((item) => [item.id, item.name])),
-    [subjectList]
+    () =>
+      new Map(
+        subjectList.map((item) => [
+          item.id,
+          item.name,
+        ]),
+      ),
+    [subjectList],
   )
+
   const filteredSubjects = useMemo(
     () =>
       spaces
         .filter((space) =>
-          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
+          space.title
+            .toLocaleLowerCase('ru')
+            .includes(normalizedSearch),
         )
-        .map((space): Subject => ({
-          id: space.id,
-          title: space.title,
-          filesCount: space.filesCount,
-          isOwn: space.isOwn,
-          ...subjectLook(subjectNames.get(space.subject_id)),
-        })),
-    [spaces, subjectNames, normalizedSearch]
+        .map(
+          (space): Subject => ({
+            id: space.id,
+            title: space.title,
+            filesCount: space.filesCount,
+            isOwn: space.isOwn,
+            ...subjectLook(
+              subjectNames.get(space.subject_id),
+            ),
+          }),
+        ),
+    [spaces, subjectNames, normalizedSearch],
   )
+
   const filteredSummaries = useMemo(
     () =>
       materials
@@ -63,82 +81,114 @@ export function Home() {
             item.description ?? '',
             subjectNames.get(item.subject_id) ?? '',
           ].some((value) =>
-            value.toLocaleLowerCase('ru').includes(normalizedSearch)
-          )
+            value
+              .toLocaleLowerCase('ru')
+              .includes(normalizedSearch),
+          ),
         )
         .slice(0, 10)
-        .map((item): Summary => ({
-          id: item.id,
-          title: item.title,
-          subtitle: item.description ?? '',
-          format: materialFormat(item.file_type),
-          subject: subjectNames.get(item.subject_id) ?? '—',
-          addedAt: new Date(item.created_at).toLocaleDateString('ru-RU'),
-          pages: item.page_count ?? '—',
-        })),
-    [materials, subjectNames, normalizedSearch]
+        .map(
+          (item): Summary => ({
+            id: item.id,
+            title: item.title,
+            subtitle: item.description ?? '',
+            format: materialFormat(item.file_type),
+            subject:
+              subjectNames.get(item.subject_id) ?? '—',
+            addedAt: new Date(
+              item.created_at,
+            ).toLocaleDateString('ru-RU'),
+            pages: item.page_count ?? '—',
+          }),
+        ),
+    [materials, subjectNames, normalizedSearch],
   )
 
-  async function handleOpenSubject(subject: Subject) {
-    try {
-      if (subject.isOwn) await getSpace(subject.id)
-      navigate(`/catalog?space_id=${encodeURIComponent(subject.id)}`)
-    } catch (reason) {
-      window.alert(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось открыть пространство'
-      )
-    }
+  // Открываем страницу конкретного пространства.
+  function handleOpenSubject(subject: Subject) {
+    navigate(`/spaces/${encodeURIComponent(subject.id)}`)
   }
 
   async function handlePreview(item: Summary) {
-    const material = materials.find((row) => row.id === item.id)
+    const material = materials.find(
+      (row) => row.id === item.id,
+    )
+
     if (!material) return
+
     try {
       await downloadMaterial(material)
     } catch (reason) {
       window.alert(
-        reason instanceof Error ? reason.message : 'Не удалось скачать материал'
+        reason instanceof Error
+          ? reason.message
+          : 'Не удалось скачать материал',
       )
     }
   }
 
   async function handleDeleteSpace(id: string) {
-    const space = spaces.find((item) => item.id === id)
+    const space = spaces.find(
+      (item) => item.id === id,
+    )
+
     if (!space) return
 
     const confirmText = space.isOwn
       ? 'Вы уверены, что хотите удалить это пространство?'
       : 'Вы уверены, что хотите отписаться от этого пространства?'
+
     if (!window.confirm(confirmText)) return
 
     setActionError('')
+
     try {
-      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
+      await (
+        space.isOwn
+          ? deleteSpace(id)
+          : unsubscribe(id)
+      )
+
       notifyDataChanged()
     } catch (reason) {
       setActionError(
-        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+        reason instanceof Error
+          ? reason.message
+          : 'Что-то пошло не так',
       )
     }
   }
 
-  async function handleRenameSpace(id: string, newTitle: string) {
-    const space = spaces.find((item) => item.id === id)
+  async function handleRenameSpace(
+    id: string,
+    newTitle: string,
+  ) {
+    const space = spaces.find(
+      (item) => item.id === id,
+    )
+
     if (!space) return
 
     setActionError('')
+
     if (!space.isOwn) {
-      setActionError('Переименовать можно только своё пространство')
+      setActionError(
+        'Переименовать можно только своё пространство',
+      )
       return
     }
+
     try {
-      await updateSpace(id, { title: newTitle })
+      await updateSpace(id, {
+        title: newTitle,
+      })
+
       notifyDataChanged()
     } catch (reason) {
       setActionError(
-        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+        reason instanceof Error
+          ? reason.message
+          : 'Что-то пошло не так',
       )
     }
   }
@@ -148,7 +198,9 @@ export function Home() {
       await shareMaterial(item.id)
     } catch (reason) {
       window.alert(
-        reason instanceof Error ? reason.message : 'Не удалось получить ссылку'
+        reason instanceof Error
+          ? reason.message
+          : 'Не удалось получить ссылку',
       )
     }
   }
@@ -158,7 +210,10 @@ export function Home() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} />
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+        />
 
         <div className={styles.content}>
           <section className={styles.subjectSection}>
@@ -182,14 +237,14 @@ export function Home() {
               error ||
               actionError ||
               filteredSubjects.length === 0) && (
-              <p className={styles.empty}>
-                {loading
-                  ? 'Загрузка…'
-                  : error ||
+                <p className={styles.empty}>
+                  {loading
+                    ? 'Загрузка…'
+                    : error ||
                     actionError ||
                     'Предметные пространства не найдены.'}
-              </p>
-            )}
+                </p>
+              )}
           </section>
 
           <RecentSummaries

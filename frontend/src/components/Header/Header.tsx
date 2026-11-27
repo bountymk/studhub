@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { getMe } from '@/shared/api/http'
 import { Search } from 'lucide-react'
@@ -6,31 +7,127 @@ import styles from './Header.module.scss'
 interface HeaderProps {
   search: string
   onSearchChange: (value: string) => void
+  showGreeting?: boolean
 }
 
-export function Header({ search, onSearchChange }: HeaderProps) {
-  const [userName, setUserName] = useState(
-    () => localStorage.getItem('userName') || 'Пользователь'
-  )
+let cachedUserName: string | null = null
+let userNameRequest: Promise<string> | null = null
+
+function getSavedUserName(): string | null {
+  try {
+    const value = localStorage.getItem('userName')?.trim()
+
+    if (
+      !value ||
+      value === 'Пользователь' ||
+      value === 'ИИ' ||
+      value === 'undefined' ||
+      value === 'null'
+    ) {
+      return null
+    }
+
+    return value
+  } catch {
+    return null
+  }
+}
+
+function getInitialUserName(): string {
+  const saved = getSavedUserName()
+
+  if (saved) {
+    cachedUserName = saved
+    return saved
+  }
+
+  return cachedUserName ?? 'Пользователь'
+}
+
+function loadUserName(): Promise<string> {
+  if (cachedUserName) {
+    return Promise.resolve(cachedUserName)
+  }
+
+  if (userNameRequest) {
+    return userNameRequest
+  }
+
+  userNameRequest = getMe()
+    .then((user) => {
+      const saved = getSavedUserName()
+
+      const resolvedName =
+        saved ||
+        user.email?.split('@')[0]?.trim() ||
+        user.user_id.slice(0, 8) ||
+        'Пользователь'
+
+      cachedUserName = resolvedName
+
+      if (!saved) {
+        try {
+          localStorage.setItem('userName', resolvedName)
+        } catch {
+          // Отсутствие доступа к localStorage не мешает работе шапки.
+        }
+      }
+
+      return resolvedName
+    })
+    .catch(() => {
+      const saved = getSavedUserName()
+      const fallback = saved || cachedUserName || 'Пользователь'
+
+      cachedUserName = fallback
+
+      return fallback
+    })
+    .finally(() => {
+      userNameRequest = null
+    })
+
+  return userNameRequest
+}
+
+function getInitials(name: string): string {
+  const parts = name
+    .replace(/[._-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  }
+
+  return (parts[0] || 'П')
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+export function Header({
+  search,
+  onSearchChange,
+  showGreeting = true,
+}: HeaderProps) {
+  const [userName, setUserName] = useState(getInitialUserName)
+
   useEffect(() => {
-    const controller = new AbortController()
-    getMe(controller.signal)
-      .then((user) => {
-        if (!controller.signal.aborted)
-          setUserName(
-            localStorage.getItem('userName') ||
-              user.email?.split('@')[0] ||
-              user.user_id.slice(0, 8)
-          )
-      })
-      .catch(() => {
-        /* Ошибки запросов отображаются на текущей странице. */
-      })
-    return () => controller.abort()
+    let active = true
+
+    loadUserName().then((name) => {
+      if (active) {
+        setUserName(name)
+      }
+    })
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  // Берем первые две буквы для аватара (например, "Иван" -> "ИВ")
-  const initials = userName.substring(0, 2).toUpperCase()
+  const initials = getInitials(userName)
 
   return (
     <header className={styles.header}>
@@ -47,11 +144,19 @@ export function Header({ search, onSearchChange }: HeaderProps) {
       </label>
 
       <button
+        type="button"
         className={styles.profile}
         aria-label={`Профиль пользователя ${userName}`}
       >
-        <span className={styles.greeting}>Привет, {userName} </span>
-        <span className={styles.avatar}>{initials}</span>
+        {showGreeting && (
+          <span className={styles.greeting}>
+            Привет, {userName}
+          </span>
+        )}
+
+        <span className={styles.avatar}>
+          {initials}
+        </span>
       </button>
     </header>
   )

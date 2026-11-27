@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.material import MaterialRead
+from app.schemas.space_summary import SpaceSummaryRead as GeneratedSpaceSummaryRead
 
 
 class SpaceCreate(BaseModel):
@@ -46,6 +48,8 @@ class SpaceTestRead(BaseModel):
     material_id: uuid.UUID | None
     title: str
     created_at: datetime
+    questions_count: int | None = Field(default=None, ge=1, le=200)
+    difficulty: Literal["easy", "medium", "hard"] | None = None
 
 
 class SpaceSummaryRead(BaseModel):
@@ -63,4 +67,7 @@ class SpaceDetailsRead(SpaceRead):
     tests: list[SpaceTestRead] = Field(description="Тесты этого пространства по доступным материалам")
     summaries: list[SpaceSummaryRead] = Field(
         description="Все сохранённые выжимки доступных материалов пространства, независимо от страницы"
+    )
+    space_summary: GeneratedSpaceSummaryRead | None = Field(
+        default=None, description="Общая выжимка по актуальному набору доступных материалов, иначе null"
     )
