@@ -8,6 +8,8 @@ import {
 import { getCatalog } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { SpacePreview } from '@/shared/ui/SpacePreview'
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
@@ -33,6 +35,7 @@ export function AddPublicSpace({
   >([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [preview, setPreview] = useState<SpaceDto | null>(null)
 
   useEffect(() => {
     if (!isOpen) return
@@ -97,9 +100,12 @@ export function AddPublicSpace({
     try {
       await onAdd(space)
       onClose() // Закрываем модалку после добавления
+      setPreview(null)
     } catch (err) {
       // например 409: пространство уже в списке
-      setError(err instanceof Error ? err.message : 'Не удалось добавить')
+      showError(
+        err instanceof Error ? err.message : 'Не удалось добавить пространство'
+      )
     }
   }
 
@@ -177,6 +183,12 @@ export function AddPublicSpace({
                   key={space.id}
                   className={`${styles.card} ${styles[space.theme]}`}
                 >
+                  <button
+                    type="button"
+                    className={styles.cardPreview}
+                    aria-label={`Предпросмотр пространства ${space.title}`}
+                    onClick={() => setPreview(space)}
+                  />
                   <div className={styles.cardInfo}>
                     <p className={styles.cardTitle}>
                       {space.title}
@@ -218,6 +230,14 @@ export function AddPublicSpace({
           </button>
         </footer>
       </section>
+      {preview && (
+        <SpacePreview
+          space={preview}
+          subject={subjectNames.get(preview.subject_id)}
+          onClose={() => setPreview(null)}
+          onAdd={() => handleAdd(preview)}
+        />
+      )}
     </div>
   )
 }

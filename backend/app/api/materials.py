@@ -321,6 +321,10 @@ def download_material(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    return _material_file_response(_accessible_file_material(db, material_id, user))
+
+
+def _accessible_file_material(db, material_id, user):
     material = db.get(Material, material_id)
     if material is None:
         raise HTTPException(status_code=404, detail="Материал не найден")
@@ -328,7 +332,38 @@ def download_material(
     if space is None or (space.user_id != user.id and not space.is_public):
         raise HTTPException(status_code=404, detail="Материал не найден")
 
-    return _material_file_response(material)
+    return material
+
+
+@router.get("/materials/{material_id}/preview", summary="Получить текст документа DOCX")
+def preview_document(
+    material_id: uuid.UUID,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from xml.etree import ElementTree
+    from zipfile import BadZipFile, ZipFile
+
+    material = _accessible_file_material(db, material_id, user)
+    if material.file_type != "docx":
+        raise HTTPException(status_code=415, detail="Текстовый предпросмотр доступен для DOCX")
+    try:
+        with ZipFile(_get_material_file_path(material)) as archive:
+            document = archive.getinfo("word/document.xml")
+            if document.file_size > 4 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Документ слишком большой для предпросмотра")
+            xml = archive.read(document).decode("utf-8-sig")
+        if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
+            raise ValueError("Unsupported XML declaration")
+        root = ElementTree.fromstring(xml)
+    except (BadZipFile, KeyError, ValueError, ElementTree.ParseError):
+        raise HTTPException(status_code=422, detail="Не удалось прочитать документ DOCX") from None
+    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    paragraphs = (
+        "".join(node.text or "" for node in paragraph.iter(namespace + "t"))
+        for paragraph in root.iter(namespace + "p")
+    )
+    return {"text": "\n".join(paragraphs)[:100_000]}
 
 
 def _get_material_file_path(material: Material) -> Path:

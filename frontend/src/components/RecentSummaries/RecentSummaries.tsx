@@ -63,7 +63,7 @@ export function RecentSummaries({
                   <div className={styles.rowActions}>
                     <button
                       aria-label={`Просмотреть ${item.title}`}
-                      title="Скачать материал"
+                      title="Предпросмотр материала"
                       onClick={() => onPreview(item)}
                     >
                       <Eye size={20} />

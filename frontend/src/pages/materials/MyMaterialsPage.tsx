@@ -1,3 +1,4 @@
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import { useState } from 'react'
 import { Download, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -144,7 +145,7 @@ export function MyMaterialsPage() {
                     aria-label={`Скачать ${material.title}`}
                     onClick={() =>
                       void downloadMaterial(material).catch(() =>
-                        toast.error('Не удалось скачать материал')
+                        showError('Не удалось скачать материал')
                       )
                     }
                   >

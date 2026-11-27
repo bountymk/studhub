@@ -1,3 +1,5 @@
+import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -13,7 +15,7 @@ import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { subjectLook } from '@/shared/subjects'
 import {
-  downloadMaterial,
+  type MaterialDto,
   materialFormat,
   notifyDataChanged,
   shareMaterial,
@@ -33,6 +35,7 @@ export function Home() {
   } = useWorkspaceData()
 
   const [search, setSearch] = useState('')
+  const [preview, setPreview] = useState<MaterialDto | null>(null)
   const [actionError, setActionError] = useState('')
 
   const normalizedSearch = search
@@ -87,7 +90,7 @@ export function Home() {
               .includes(normalizedSearch),
           ),
         )
-        .slice(0, 10)
+        .slice(0, 5)
         .map(
           (item): Summary => ({
             id: item.id,
@@ -110,22 +113,8 @@ export function Home() {
     navigate(`/spaces/${encodeURIComponent(subject.id)}`)
   }
 
-  async function handlePreview(item: Summary) {
-    const material = materials.find(
-      (row) => row.id === item.id,
-    )
-
-    if (!material) return
-
-    try {
-      await downloadMaterial(material)
-    } catch (reason) {
-      window.alert(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось скачать материал',
-      )
-    }
+  function handlePreview(item: Summary) {
+    setPreview(materials.find((row) => row.id === item.id) ?? null)
   }
 
   async function handleDeleteSpace(id: string) {
@@ -198,7 +187,7 @@ export function Home() {
     try {
       await shareMaterial(item.id)
     } catch (reason) {
-      window.alert(
+      showError(
         reason instanceof Error
           ? reason.message
           : 'Не удалось получить ссылку',
@@ -258,6 +247,7 @@ export function Home() {
             onShare={handleShare}
           />
         </div>
+        {preview && <MaterialPreview material={preview} onClose={() => setPreview(null)} />}
       </main>
     </div>
   )

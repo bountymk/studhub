@@ -77,6 +77,7 @@ test('auth guard and real dashboard data', async ({ page, request }) => {
   await page.goto('/catalog')
   await expect(page).toHaveURL(/\/auth$/)
   await login(page, request)
+  await expect(page.getByRole('table').getByRole('row')).toHaveCount(6)
   await expect(
     page.getByText('Публичный материал 11', { exact: true })
   ).toBeVisible()
@@ -138,8 +139,19 @@ test('space create rename subscription and delete', async ({
     })
     .click()
   await page
-    .getByRole('button', { name: 'Добавить к себе', exact: true })
-    .first()
+    .getByRole('button', {
+      name: 'Предпросмотр пространства Публичные лекции',
+      exact: true,
+    })
+    .click()
+  const spacePreview = page.getByRole('dialog', {
+    name: 'Предпросмотр: Публичные лекции',
+  })
+  await expect(
+    spacePreview.getByRole('heading', { name: 'Прикреплённые файлы (12)' })
+  ).toBeVisible()
+  await spacePreview
+    .getByRole('button', { name: 'Добавить к себе в пространство' })
     .click()
   await expect(
     page.getByText('Публичные лекции', { exact: true })
@@ -181,7 +193,7 @@ test('upload metadata and duplicate reuse in another space', async ({
   )
   await dialog.locator('input[type=text]').nth(0).fill('Материал E2E')
   await dialog.locator('input[type=text]').nth(1).fill('Автор E2E')
-  await dialog.locator('input[type=text]').nth(2).fill('Описание E2E')
+  await expect(dialog.getByLabel('Предмет')).toHaveValue('Математика')
   const uploaded = page.waitForResponse(
     (response) =>
       response.url().endsWith(`/spaces/${first.id}/materials`) &&
@@ -200,7 +212,7 @@ test('upload metadata and duplicate reuse in another space', async ({
   )
   const material = await response.json()
   expect(material.authors).toBe('Автор E2E')
-  expect(material.description).toBe('Описание E2E')
+  expect(material.subject_id).toBe(first.subject_id)
   expect(material.file_size_bytes).toBe(Buffer.byteLength('Unique e2e content'))
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
@@ -272,7 +284,7 @@ test('private duplicate hides metadata and blocks upload', async ({
   ).toBeDisabled()
 })
 
-test('catalog server search pagination sort linking and download', async ({
+test('catalog scrolls, searches, previews, links and downloads materials', async ({
   page,
   request,
 }, testInfo) => {
@@ -285,7 +297,12 @@ test('catalog server search pagination sort linking and download', async ({
   await expect(
     page.getByText('Публичный материал 11', { exact: true })
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Вперед', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Вперед', exact: true })
+  ).toHaveCount(0)
+  await page
+    .getByRole('button', { name: 'Публичный материал 00', exact: true })
+    .scrollIntoViewIfNeeded()
   await expect(
     page.getByText('Публичный материал 06', { exact: true })
   ).toBeVisible()
@@ -308,9 +325,6 @@ test('catalog server search pagination sort linking and download', async ({
   await expect(
     page.getByText('Публичный материал 00', { exact: true })
   ).toHaveCount(0)
-  await expect(
-    page.getByText('Показано 1 из 1 публичных материалов')
-  ).toBeVisible()
   const target = await createSpace(
     request,
     auth.access_token,
@@ -346,7 +360,16 @@ test('catalog server search pagination sort linking and download', async ({
     .toBe(1)
   const download = page.waitForEvent('download')
   await page.getByText('Публичный материал 00', { exact: true }).click()
+  const preview = page.getByRole('dialog', {
+    name: 'Предпросмотр материала: Публичный материал 00',
+  })
+  await expect(
+    preview.getByText('public-content-0', { exact: true })
+  ).toBeVisible()
+  await preview.getByRole('button', { name: 'Скачать' }).click()
   expect((await download).suggestedFilename()).toBe('Публичный материал 00.txt')
+  await page.keyboard.press('Escape')
+  await expect(preview).not.toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('catalog-integrated.png'),
     fullPage: true,
@@ -384,9 +407,15 @@ test('catalog displays API errors', async ({ page, request }) => {
     })
   })
   await page.getByRole('button', { name: 'Каталог', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText(
-    'Тестовая недоступность каталога'
-  )
+  const notice = page.getByRole('dialog', { name: 'Каталог недоступен' })
+  await expect(
+    notice.getByText('Тестовая недоступность каталога')
+  ).toBeVisible()
+  await notice.getByRole('button', { name: 'Свернуть ошибку' }).click()
+  await expect(notice).not.toBeVisible()
+  await page.getByRole('button', { name: 'Каталог недоступен' }).click()
+  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await expect(notice).not.toBeVisible()
 })
 
 test('upload validates server limits and accepts drag and drop', async ({
@@ -406,13 +435,16 @@ test('upload validates server limits and accepts drag and drop', async ({
     mimeType: 'text/plain',
     buffer: Buffer.alloc(0),
   })
-  await expect(dialog.getByRole('status')).toContainText('непустым')
+  const notice = page.getByRole('dialog', { name: 'Ошибка загрузки материала' })
+  await expect(notice.getByText('Выберите непустой файл.')).toBeVisible()
+  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'large.txt',
     mimeType: 'text/plain',
     buffer: Buffer.alloc(1024 * 1024 + 1),
   })
-  await expect(dialog.getByRole('status')).toContainText('до 1 МиБ')
+  await expect(notice.getByText(/до 1 МиБ/)).toBeVisible()
+  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer()
     data.items.add(
@@ -427,6 +459,10 @@ test('upload validates server limits and accepts drag and drop', async ({
     .locator('..')
   await dropzone.dispatchEvent('drop', { dataTransfer: transfer })
   await expect(dialog.getByText('dropped.txt', { exact: true })).toBeVisible()
+  await dialog
+    .getByLabel('Целевое пространство', { exact: true })
+    .selectOption({ label: 'Личные материалы' })
+  await expect(dialog.getByLabel('Предмет')).toHaveValue('Математика')
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
 })
 
@@ -527,6 +563,17 @@ test('space details persist summary and tests with real API contracts', async ({
   await expect(
     page.getByRole('heading', { name: space.title, exact: true })
   ).toBeVisible()
+  await page.getByRole('button', { name: material.title, exact: true }).click()
+  const materialPreview = page.getByRole('dialog', {
+    name: `Предпросмотр материала: ${material.title}`,
+  })
+  await expect(materialPreview.locator('iframe')).toHaveAttribute(
+    'src',
+    /^blob:/
+  )
+  await materialPreview
+    .getByRole('button', { name: 'Закрыть предпросмотр материала' })
+    .click()
   const generatedSummary = page.waitForResponse((response) =>
     response.url().endsWith(`/spaces/${space.id}/summary/generate`)
   )
@@ -583,9 +630,13 @@ test('space details persist summary and tests with real API contracts', async ({
   await page.getByRole('button', { name: 'Пройти тест', exact: true }).click()
   await expect(page).toHaveURL(/\/tests\//)
   await page.getByRole('radio', { name: 'a', exact: true }).check()
+  const nextQuestion = page.getByRole('button', { name: 'Следующий вопрос' })
+  const nextPosition = await nextQuestion.boundingBox()
   await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+  expect(await nextQuestion.boundingBox()).toEqual(nextPosition)
   await page.getByRole('checkbox', { name: 'c', exact: true }).check()
   await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+  expect(await nextQuestion.boundingBox()).toEqual(nextPosition)
   const matching = page.getByRole('button', { name: /^Term one:/ })
   const nextMatching = page.getByRole('button', {
     name: 'Term two: Выбрать вариант',
@@ -764,6 +815,7 @@ test('space details detach only a borrowed material through versioned DELETE', a
   await expect(
     page.getByText(/Исходный материал нельзя отвязать/)
   ).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть ошибку' }).click()
   expect(deletions).toBe(0)
   await page
     .getByRole('button', { name: 'Следующий материал', exact: true })

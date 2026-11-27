@@ -62,6 +62,25 @@ def _docx_content():
     return content.getvalue()
 
 
+def test_docx_preview_returns_text_and_reuses_material_access(db_client, space, owner):
+    content = io.BytesIO()
+    with ZipFile(content, "w") as archive:
+        archive.writestr(
+            "[Content_Types].xml",
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+        )
+        archive.writestr(
+            "word/document.xml",
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body><w:p><w:r><w:t>Лекция &lt;текст&gt;</w:t></w:r></w:p></w:body></w:document>',
+        )
+    uploaded = _upload(db_client, space, owner, "lesson.docx", content.getvalue())
+    assert uploaded.status_code == 201
+    path = f"/materials/{uploaded.json()['id']}/preview"
+    assert db_client.get(path, headers=auth_header(make_token(owner))).json() == {"text": "Лекция <текст>"}
+    assert db_client.get(path, headers=auth_header(make_token())).status_code == 404
+
+
 @pytest.mark.parametrize(
     "filename,content,file_type",
     [

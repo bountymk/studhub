@@ -67,23 +67,15 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
 
   // Загрузка нового материала.
   const handleUpload = async (data: Parameters<typeof uploadMaterial>[0]) => {
-    try {
-      await uploadMaterial(data)
+    await uploadMaterial(data)
 
-      // Сообщаем остальным страницам об изменении данных.
-      // Sidebar и другие компоненты обновят свои списки.
-      notifyDataChanged()
+    // Сообщаем остальным страницам об изменении данных.
+    // Sidebar и другие компоненты обновят свои списки.
+    notifyDataChanged()
 
-      setIsUploadModalOpen(false)
+    setIsUploadModalOpen(false)
 
-      toast.success(`Материал «${data.title}» успешно загружен`)
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Не удалось загрузить материал'
-      )
-
-      throw error
-    }
+    toast.success(`Материал «${data.title}» успешно загружен`)
   }
 
   // Определяем активный пункт навигации.

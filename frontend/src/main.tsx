@@ -6,6 +6,7 @@ import { Toaster } from 'sonner'
 import '@/shared/styles/global.scss'
 import { App } from './App'
 import { supabase } from '@/shared/api/supabase'
+import { ErrorNotice } from '@/shared/ui/ErrorNotice'
 
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -43,6 +44,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
+      <ErrorNotice />
       <Toaster
         position="top-right"
         theme="dark"

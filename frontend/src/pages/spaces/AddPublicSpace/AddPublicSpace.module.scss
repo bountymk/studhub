@@ -192,6 +192,7 @@
 
 /* Карточка пространства */
 .card {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -204,6 +205,20 @@
   &:hover {
     transform: translateY(-2px);
   }
+}
+
+.cardPreview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.addButton {
+  position: relative;
+  z-index: 1;
 }
 
 .cardInfo {

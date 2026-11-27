@@ -10,6 +10,7 @@ import {
   type TestReadDto,
 } from '@/shared/api/tests'
 import { MatchingFields } from './MatchingFields'
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import { TestLayout } from './TestLayout'
 import styles from './TestPage.module.scss'
 
@@ -57,6 +58,7 @@ function TestSession({
   const queryClient = useQueryClient()
   const submission = useMutation({
     mutationFn: (submitted: TestAnswer[]) => submitTest(test.id, submitted),
+    onError: (error) => showError(error.message, 'Не удалось отправить ответы'),
     onSuccess: (attempt) => {
       queryClient.setQueryData(['test-attempt', attempt.id], attempt)
       void navigate(`/test-attempts/${encodeURIComponent(attempt.id)}`, {
@@ -133,7 +135,11 @@ function TestSession({
           )
         })}
       </nav>
-      <section className={styles.card} aria-labelledby="test-question">
+      <section
+        key={question.id}
+        className={`${styles.card} ${styles.questionCard}`}
+        aria-labelledby="test-question"
+      >
         <p className={styles.muted}>
           Вопрос {index + 1} из {questions.length}
         </p>
@@ -197,11 +203,6 @@ function TestSession({
           )}
         </fieldset>
       </section>
-      {submission.isError && (
-        <p className={styles.error} role="alert">
-          {submission.error.message}
-        </p>
-      )}
       <div className={styles.footer}>
         <button
           type="button"

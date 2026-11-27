@@ -207,6 +207,12 @@
   overflow-wrap: anywhere;
 }
 
+.questionCard {
+  block-size: clamp(340px, 48dvh, 520px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
 .fields {
   display: grid;
   gap: 10px;
@@ -362,11 +368,6 @@
 
 .footer:not(.resultFooter) .primary {
   min-width: 280px;
-}
-
-.error {
-  margin-top: 14px;
-  color: #f87171;
 }
 
 .score {

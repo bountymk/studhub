@@ -134,7 +134,7 @@ export const getDownloadLink = (id: string) =>
   )
 
 export async function downloadMaterial(material: MaterialDto) {
-  const blob = await apiBlob(`/materials/${material.id}/file`)
+  const blob = await getMaterialFile(material.id)
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
 
@@ -143,6 +143,14 @@ export async function downloadMaterial(material: MaterialDto) {
   anchor.click()
 
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function getMaterialFile(id: string, signal?: AbortSignal) {
+  return apiBlob(`/materials/${encodeURIComponent(id)}/file`, { signal })
+}
+
+export function getDocumentPreview(id: string, signal?: AbortSignal) {
+  return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, { signal })
 }
 
 export async function shareMaterial(id: string) {

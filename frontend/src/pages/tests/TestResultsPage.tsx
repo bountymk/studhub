@@ -1,8 +1,8 @@
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, Check, X } from 'lucide-react'
-import { toast } from 'sonner'
 import { apiBlob } from '@/shared/api/http'
 import {
   getTest,
@@ -119,7 +119,7 @@ function AnswerReview({
 async function openSource(source: NonNullable<QuestionReview['source']>) {
   const windowRef = window.open('about:blank', '_blank')
   if (!windowRef) {
-    toast.error('Разрешите открытие новой вкладки для просмотра материала')
+    showError('Разрешите открытие новой вкладки для просмотра материала')
     return
   }
   windowRef.opener = null
@@ -136,7 +136,7 @@ async function openSource(source: NonNullable<QuestionReview['source']>) {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
   } catch {
     windowRef.close()
-    toast.error('Не удалось открыть материал')
+    showError('Не удалось открыть материал')
   }
 }
 

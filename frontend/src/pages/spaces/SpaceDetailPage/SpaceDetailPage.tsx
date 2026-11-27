@@ -16,6 +16,8 @@ import {
 import { toast } from 'sonner'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
+import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import {
   exportSpaceSummary,
   generateSpaceSummary,
@@ -64,6 +66,7 @@ export function SpaceDetailPage() {
 
   const [search, setSearch] = useState('')
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<MaterialDto | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [isTestModalOpen, setIsTestModalOpen] = useState(false)
 
@@ -170,7 +173,7 @@ export function SpaceDetailPage() {
 
   useEffect(() => {
     if (spaceQuery.isError) {
-      toast.error(
+      showError(
         spaceQuery.error instanceof Error
           ? spaceQuery.error.message
           : 'Не удалось загрузить пространство'
@@ -180,7 +183,7 @@ export function SpaceDetailPage() {
 
   useEffect(() => {
     if (materialsQuery.isError) {
-      toast.error(
+      showError(
         materialsQuery.error.message || 'Не удалось загрузить материалы'
       )
     }
@@ -197,7 +200,7 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      toast.error(error.message || 'Не удалось сформировать выжимку')
+      showError(error.message || 'Не удалось сформировать выжимку')
     },
   })
 
@@ -221,7 +224,7 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      toast.error(error.message || 'Не удалось сгенерировать тест')
+      showError(error.message || 'Не удалось сгенерировать тест')
     },
   })
 
@@ -242,7 +245,7 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      toast.error(error.message || 'Не удалось обновить пространство')
+      showError(error.message || 'Не удалось обновить пространство')
     },
   })
 
@@ -256,7 +259,7 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      toast.error(error.message || 'Не удалось удалить пространство')
+      showError(error.message || 'Не удалось удалить пространство')
     },
   })
 
@@ -299,7 +302,7 @@ export function SpaceDetailPage() {
         )
       }
 
-      toast.error(error.message || 'Не удалось убрать материал')
+      showError(error.message || 'Не удалось убрать материал')
     },
 
     onSuccess: async () => {
@@ -340,7 +343,7 @@ export function SpaceDetailPage() {
 
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
-      toast.error(
+      showError(
         error instanceof Error ? error.message : 'Не удалось скачать выжимку'
       )
     }
@@ -555,10 +558,8 @@ export function SpaceDetailPage() {
                               : undefined
                           }
                           onClick={() => {
-                            if (position !== 'center') {
-                              setActiveMaterialId(material.id)
-                              setOpenMenuId(null)
-                            }
+                            setOpenMenuId(null)
+                            setPreview(material)
                           }}
                         >
                           <span
@@ -577,7 +578,10 @@ export function SpaceDetailPage() {
                           <div className={styles.cardContent} key={material.id}>
                             <div className={styles.cardHeader}>
                               <div className={styles.cardTitleBlock}>
-                                <h3>{material.title}</h3>
+                                <h3><button type="button" className={styles.previewTitle} onClick={(event) => {
+                                  event.stopPropagation()
+                                  setPreview(material)
+                                }}>{material.title}</button></h3>
                               </div>
 
                               <div className={styles.menuWrapper}>
@@ -762,6 +766,7 @@ export function SpaceDetailPage() {
             isGenerating={testMutation.isPending}
             onGenerate={(settings) => testMutation.mutate(settings)}
           />
+          {preview && <MaterialPreview material={preview} onClose={() => setPreview(null)} />}
         </div>
       </main>
     </div>

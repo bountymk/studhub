@@ -1,4 +1,3 @@
-
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -7,22 +6,23 @@ import {
   Users,
   ArrowUpDown,
   ChevronLeft,
-  ChevronRight,
   Check,
 } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
+import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { SpacePreview } from '@/shared/ui/SpacePreview'
+import { showError } from '@/shared/ui/errorNoticeEvents'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import {
   addExistingMaterial,
   DATA_CHANGED_EVENT,
-  downloadMaterial,
   getCatalog,
   materialFormat,
   notifyDataChanged,
   type CatalogSort,
   type MaterialDto,
-  type MaterialPage,
+  type CatalogMaterialDto,
 } from '@/shared/api/materials'
 import {
   getMySpaces,
@@ -46,6 +46,24 @@ const sortOptions = [
   { value: 'size', label: 'По объёму' },
 ] as const
 
+function waitForScroll(end: HTMLElement, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      observer.disconnect()
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) done()
+      },
+      { rootMargin: '600px' }
+    )
+    signal.addEventListener('abort', done, { once: true })
+    observer.observe(end)
+  })
+}
+
 export function CatalogPage() {
   const [params] = useSearchParams()
   const spaceId = params.get('space_id') ?? undefined
@@ -57,20 +75,7 @@ export function CatalogPage() {
 
   const sortRef = useRef<HTMLDivElement>(null)
   const linkMenuRef = useRef<HTMLDivElement>(null)
-
-  const [pagination, setPagination] = useState({
-    scope: spaceId,
-    page: 1,
-  })
-
-  const currentPage =
-    pagination.scope === spaceId ? pagination.page : 1
-
-  const setCurrentPage = (page: number) => {
-    setPagination({ scope: spaceId, page })
-  }
-
-  const ITEMS_PER_PAGE = 5
+  const catalogEnd = useRef<HTMLDivElement>(null)
 
   const [linkMenuId, setLinkMenuId] = useState<string | null>(null)
 
@@ -78,13 +83,10 @@ export function CatalogPage() {
   const [allSpaces, setAllSpaces] = useState<SpaceDto[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
 
-  const [page, setPage] = useState<MaterialPage>({
-    items: [],
-    total: 0,
-    limit: ITEMS_PER_PAGE,
-    offset: 0,
-  })
+  const [materials, setMaterials] = useState<CatalogMaterialDto[]>([])
 
+  const [preview, setPreview] = useState<MaterialDto | null>(null)
+  const [spacePreview, setSpacePreview] = useState<SpaceDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [linking, setLinking] = useState(false)
@@ -103,36 +105,23 @@ export function CatalogPage() {
       getPublicSpaces(signal),
       getSubscribedSpaces(signal),
       getSubjects(signal),
-      getCatalog(
-        { space_id: spaceId, limit: 1 },
-        signal
-      ),
     ])
-      .then(
-        ([
-          own,
-          publicSpaces,
-          subscribedSpaces,
-          subjectList
-        ]) => {
-          if (signal.aborted) return
+      .then(([own, publicSpaces, subscribedSpaces, subjectList]) => {
+        if (signal.aborted) return
 
-          setOwnSpaces(own)
+        setOwnSpaces(own)
 
-          // Убираем дубли пространств по ID.
-          const uniqueSpaces = new Map<string, SpaceDto>(
-            [
-              ...own,
-              ...publicSpaces,
-              ...subscribedSpaces,
-            ].map((space) => [space.id, space] as const)
+        // Убираем дубли пространств по ID.
+        const uniqueSpaces = new Map<string, SpaceDto>(
+          [...own, ...publicSpaces, ...subscribedSpaces].map(
+            (space) => [space.id, space] as const
           )
+        )
 
-          setAllSpaces(Array.from(uniqueSpaces.values()))
+        setAllSpaces(Array.from(uniqueSpaces.values()))
 
-          setSubjects(subjectList)
-        }
-      )
+        setSubjects(subjectList)
+      })
       .catch((reason) => {
         if (!signal.aborted) {
           setError(
@@ -146,60 +135,55 @@ export function CatalogPage() {
     return () => controller.abort()
   }, [revision, spaceId])
 
-  // Загрузка материалов с учётом фильтров и пагинации.
   useEffect(() => {
     const controller = new AbortController()
-
+    const { signal } = controller
     const timer = setTimeout(
-      () => {
+      async () => {
         setLoading(true)
         setError('')
-
-        getCatalog(
-          {
-            space_id: spaceId,
-            subject_id:
-              activeFilter === 'Все'
-                ? undefined
-                : activeFilter,
-            search: search.trim() || undefined,
-            sort: sortType,
-            limit: ITEMS_PER_PAGE,
-            offset: (currentPage - 1) * ITEMS_PER_PAGE,
-          },
-          controller.signal
-        )
-          .then((result) => {
-            if (controller.signal.aborted) return
-
-            const lastPage = Math.max(
-              1,
-              Math.ceil(result.total / ITEMS_PER_PAGE)
+        setMaterials([])
+        try {
+          const collected = new Map<string, CatalogMaterialDto>()
+          let offset = 0
+          let total = 0
+          do {
+            const result = await getCatalog(
+              {
+                space_id: spaceId,
+                subject_id: activeFilter === 'Все' ? undefined : activeFilter,
+                search: search.trim() || undefined,
+                sort: sortType,
+                limit: 30,
+                offset,
+              },
+              signal
             )
-
-            if (currentPage > lastPage) {
-              setPagination({
-                scope: spaceId,
-                page: lastPage,
-              })
-            }
-
-            setPage(result)
-          })
-          .catch((reason) => {
-            if (!controller.signal.aborted) {
-              setError(
-                reason instanceof Error
-                  ? reason.message
-                  : 'Не удалось загрузить материалы'
-              )
-            }
-          })
-          .finally(() => {
-            if (!controller.signal.aborted) {
+            if (signal.aborted) return
+            for (const item of result.items) collected.set(item.id, item)
+            setMaterials(Array.from(collected.values()))
+            offset += result.items.length
+            total = result.total
+            if (!result.items.length) break
+            if (offset < total && catalogEnd.current) {
               setLoading(false)
+              await waitForScroll(catalogEnd.current, signal)
+              if (signal.aborted) return
+              setLoading(true)
             }
-          })
+          } while (offset < total)
+        } catch (reason) {
+          if (!signal.aborted) {
+            const message =
+              reason instanceof Error
+                ? reason.message
+                : 'Не удалось загрузить материалы'
+            setError(message)
+            showError(message, 'Каталог недоступен')
+          }
+        } finally {
+          if (!signal.aborted) setLoading(false)
+        }
       },
       search.trim() ? 250 : 0
     )
@@ -208,14 +192,7 @@ export function CatalogPage() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [
-    spaceId,
-    activeFilter,
-    search,
-    sortType,
-    currentPage,
-    revision,
-  ])
+  }, [spaceId, activeFilter, search, sortType, revision])
 
   // Автоматическое обновление после добавления материалов.
   useEffect(() => {
@@ -235,17 +212,11 @@ export function CatalogPage() {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node
 
-      if (
-        sortRef.current &&
-        !sortRef.current.contains(target)
-      ) {
+      if (sortRef.current && !sortRef.current.contains(target)) {
         setIsSortOpen(false)
       }
 
-      if (
-        linkMenuRef.current &&
-        !linkMenuRef.current.contains(target)
-      ) {
+      if (linkMenuRef.current && !linkMenuRef.current.contains(target)) {
         setLinkMenuId(null)
       }
     }
@@ -253,28 +224,20 @@ export function CatalogPage() {
     document.addEventListener('mousedown', handleClickOutside)
 
     return () => {
-      document.removeEventListener(
-        'mousedown',
-        handleClickOutside
-      )
+      document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [])
 
   const handleSearchChange = (value: string) => {
     setSearch(value)
-    setCurrentPage(1)
   }
 
   const handleFilterChange = (filter: string) => {
     setActiveFilter(filter)
-    setCurrentPage(1)
   }
 
   // Добавление материала в выбранное пространство.
-  async function handleLink(
-    materialId: string,
-    space: SpaceDto
-  ) {
+  async function handleLink(materialId: string, space: SpaceDto) {
     if (linkingRef.current) return
 
     linkingRef.current = true
@@ -285,13 +248,11 @@ export function CatalogPage() {
 
       notifyDataChanged()
 
-      window.alert(
-        `Материал добавлен в пространство «${space.title}»`
-      )
+      window.alert(`Материал добавлен в пространство «${space.title}»`)
 
       setLinkMenuId(null)
     } catch (reason) {
-      window.alert(
+      showError(
         reason instanceof Error
           ? reason.message
           : 'Не удалось добавить материал'
@@ -302,36 +263,17 @@ export function CatalogPage() {
     }
   }
 
-  // Скачивание материала.
-  async function handleDownload(material: MaterialDto) {
-    try {
-      await downloadMaterial(material)
-    } catch (reason) {
-      window.alert(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось скачать файл'
-      )
-    }
-  }
-
   // Подготавливаем данные для таблицы.
-  const paginatedItems = useMemo(() => {
+  const catalogItems = useMemo(() => {
     const subjectNames = new Map(
-      subjects.map((subject) => [
-        subject.id,
-        subject.name,
-      ])
+      subjects.map((subject) => [subject.id, subject.name])
     )
 
     const spaceNames = new Map<string, SpaceDto>(
-      allSpaces.map((space) => [
-        space.id,
-        space,
-      ] as const)
+      allSpaces.map((space) => [space.id, space] as const)
     )
 
-    return page.items.map((material) => {
+    return materials.map((material) => {
       const author = material.authors || '—'
 
       const space = spaceNames.get(material.space_id)
@@ -359,39 +301,26 @@ export function CatalogPage() {
 
         description: material.description || '—',
 
-        subject:
-          subjectNames.get(material.subject_id) || '—',
+        subject: subjectNames.get(material.subject_id) || '—',
 
         spaceName: space?.title || '—',
+        space,
 
         spaceLook: spaceAppearance,
 
-        date: new Date(
-          material.created_at
-        ).toLocaleDateString('ru-RU'),
+        date: new Date(material.created_at).toLocaleDateString('ru-RU'),
 
         pages: material.page_count ?? '—',
 
         additions: material.additions_count,
       }
     })
-  }, [page.items, subjects, allSpaces])
+  }, [materials, subjects, allSpaces])
 
-  const totalPages = Math.ceil(
-    page.total / ITEMS_PER_PAGE
-  )
-
-  const pageStart = Math.max(
-    1,
-    Math.min(currentPage - 2, totalPages - 4)
-  )
-
-  const showEmptyResults = !loading && !error && page.items.length === 0
+  const showEmptyResults = !loading && !error && materials.length === 0
   const statusText = loading ? 'Загрузка…' : error
 
-  const selectedSpace = allSpaces.find(
-    (space) => space.id === spaceId
-  )
+  const selectedSpace = allSpaces.find((space) => space.id === spaceId)
 
   return (
     <div className={styles.dashboard}>
@@ -429,11 +358,9 @@ export function CatalogPage() {
                 <button
                   type="button"
                   key={subject.id}
-                  className={`${styles.filter} ${styles[subjectLook(subject.name).theme]
-                    } ${activeFilter === subject.id
-                      ? styles.filterActive
-                      : ''
-                    }`}
+                  className={`${styles.filter} ${
+                    styles[subjectLook(subject.name).theme]
+                  } ${activeFilter === subject.id ? styles.filterActive : ''}`}
                   onClick={() => handleFilterChange(subject.id)}
                 >
                   {subject.name}
@@ -452,11 +379,7 @@ export function CatalogPage() {
                 {sortOptions.find((option) => option.value === sortType)?.label}
                 <ChevronLeft
                   size={16}
-                  className={
-                    isSortOpen
-                      ? styles.arrowUp
-                      : styles.arrowDown
-                  }
+                  className={isSortOpen ? styles.arrowUp : styles.arrowDown}
                 />
               </button>
 
@@ -466,22 +389,17 @@ export function CatalogPage() {
                     <button
                       type="button"
                       key={option.value}
-                      className={`${styles.sortOption
-                        } ${sortType === option.value
-                          ? styles.sortOptionActive
-                          : ''
-                        }`}
+                      className={`${styles.sortOption} ${
+                        sortType === option.value ? styles.sortOptionActive : ''
+                      }`}
                       onClick={() => {
                         setSortType(option.value)
-                        setCurrentPage(1)
+
                         setIsSortOpen(false)
                       }}
                     >
                       {sortType === option.value && (
-                        <Check
-                          size={16}
-                          className={styles.checkIcon}
-                        />
+                        <Check size={16} className={styles.checkIcon} />
                       )}
 
                       <span
@@ -501,7 +419,9 @@ export function CatalogPage() {
           </div>
 
           {/* Таблица материалов */}
-          <div className={`${styles.tableWrapper} ${showEmptyResults ? styles.emptyTable : ''}`}>
+          <div
+            className={`${styles.tableWrapper} ${showEmptyResults ? styles.emptyTable : ''}`}
+          >
             <div className={styles.tableHeader}>
               <span>ФОРМАТ</span>
               <span>НАЗВАНИЕ МАТЕРИАЛА</span>
@@ -515,43 +435,27 @@ export function CatalogPage() {
             </div>
 
             <div className={styles.list}>
-              {paginatedItems.map((item) => {
+              {catalogItems.map((item) => {
                 const SpaceIcon = item.spaceLook.icon
 
                 return (
-                  <div
-                    key={item.id}
-                    className={styles.row}
-                  >
+                  <div key={item.id} className={styles.row}>
                     <div
-                      className={`${styles.format
-                        } ${styles[item.format.toLowerCase()]
-                        }`}
+                      className={`${styles.format} ${
+                        styles[item.format.toLowerCase()]
+                      }`}
                     >
                       {item.format}
                     </div>
 
                     <div className={styles.titleCol}>
-                      <span
+                      <button
+                        type="button"
                         className={styles.title}
-                        role="button"
-                        tabIndex={0}
-                        title="Скачать материал"
-                        onClick={() =>
-                          void handleDownload(item)
-                        }
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === 'Enter' ||
-                            event.key === ' '
-                          ) {
-                            event.preventDefault()
-                            void handleDownload(item)
-                          }
-                        }}
+                        onClick={() => setPreview(item)}
                       >
                         {item.title}
-                      </span>
+                      </button>
 
                       <span className={styles.description}>
                         {item.description}
@@ -559,13 +463,9 @@ export function CatalogPage() {
                     </div>
 
                     <div className={styles.authorCol}>
-                      <div className={styles.avatar}>
-                        {item.authorInitials}
-                      </div>
+                      <div className={styles.avatar}>{item.authorInitials}</div>
 
-                      <span className={styles.authorName}>
-                        {item.author}
-                      </span>
+                      <span className={styles.authorName}>{item.author}</span>
                     </div>
 
                     <div
@@ -577,9 +477,9 @@ export function CatalogPage() {
                       }}
                     >
                       <span
-                        className={`${styles.subjectTag
-                          } ${styles[subjectLook(item.subject).theme]
-                          }`}
+                        className={`${styles.subjectTag} ${
+                          styles[subjectLook(item.subject).theme]
+                        }`}
                       >
                         {item.subject}
                       </span>
@@ -587,10 +487,13 @@ export function CatalogPage() {
 
                     {/* Значок и название пространства */}
                     <div>
-                      <span
-                        className={`${styles.spaceBadge
-                          } ${styles[item.spaceLook.theme]
-                          }`}
+                      <button
+                        type="button"
+                        disabled={!item.space}
+                        onClick={() => setSpacePreview(item.space ?? null)}
+                        className={`${styles.spaceBadge} ${
+                          styles[item.spaceLook.theme]
+                        }`}
                       >
                         <SpaceIcon
                           size={14}
@@ -599,7 +502,7 @@ export function CatalogPage() {
                         />
 
                         <span>{item.spaceName}</span>
-                      </span>
+                      </button>
                     </div>
 
                     <div className={styles.dateCol}>
@@ -607,9 +510,7 @@ export function CatalogPage() {
                       <span>{item.date}</span>
                     </div>
 
-                    <div className={styles.metaCol}>
-                      {item.pages} стр.
-                    </div>
+                    <div className={styles.metaCol}>{item.pages} стр.</div>
 
                     <div className={styles.metaCol}>
                       <Users size={14} />
@@ -618,16 +519,10 @@ export function CatalogPage() {
 
                     {/* Добавление в пространство */}
                     <div
-                      className={`${styles.linkWrapper
-                        } ${linkMenuId === item.id
-                          ? styles.linkWrapperOpen
-                          : ''
-                        }`}
-                      ref={
-                        linkMenuId === item.id
-                          ? linkMenuRef
-                          : null
-                      }
+                      className={`${styles.linkWrapper} ${
+                        linkMenuId === item.id ? styles.linkWrapperOpen : ''
+                      }`}
+                      ref={linkMenuId === item.id ? linkMenuRef : null}
                     >
                       <button
                         type="button"
@@ -636,11 +531,7 @@ export function CatalogPage() {
                         aria-label="Добавить материал в пространство"
                         aria-expanded={linkMenuId === item.id}
                         onClick={() =>
-                          setLinkMenuId(
-                            linkMenuId === item.id
-                              ? null
-                              : item.id
-                          )
+                          setLinkMenuId(linkMenuId === item.id ? null : item.id)
                         }
                       >
                         <Plus size={20} />
@@ -648,9 +539,7 @@ export function CatalogPage() {
 
                       {linkMenuId === item.id && (
                         <div className={styles.linkDropdown}>
-                          <span
-                            className={styles.linkDropdownTitle}
-                          >
+                          <span className={styles.linkDropdownTitle}>
                             {ownSpaces.length
                               ? 'Добавить в пространство:'
                               : 'Сначала создайте своё пространство'}
@@ -662,9 +551,7 @@ export function CatalogPage() {
                               key={space.id}
                               className={styles.linkSpaceItem}
                               disabled={linking}
-                              onClick={() =>
-                                void handleLink(item.id, space)
-                              }
+                              onClick={() => void handleLink(item.id, space)}
                             >
                               {space.title}
                             </button>
@@ -688,65 +575,26 @@ export function CatalogPage() {
               )}
             </div>
           </div>
-
-          {/* Пагинация */}
-          <div className={styles.footer}>
-            <span className={styles.paginationText}>
-              Показано {paginatedItems.length} из {page.total}{' '}
-              {spaceId
-                ? 'материалов пространства'
-                : 'публичных материалов'}
-            </span>
-
-            <div className={styles.pagination}>
-              <button
-                type="button"
-                className={styles.pageBtn}
-                disabled={currentPage <= 1 || loading}
-                onClick={() =>
-                  setCurrentPage(currentPage - 1)
-                }
-              >
-                <ChevronLeft size={16} />
-                Назад
-              </button>
-
-              {Array.from(
-                { length: Math.min(totalPages, 5) },
-                (_, index) => pageStart + index
-              ).map((pageNumber) => (
-                <button
-                  type="button"
-                  key={pageNumber}
-                  className={`${styles.pageBtn
-                    } ${currentPage === pageNumber
-                      ? styles.pageActive
-                      : ''
-                    }`}
-                  onClick={() =>
-                    setCurrentPage(pageNumber)
-                  }
-                >
-                  {pageNumber}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                className={styles.pageBtn}
-                disabled={
-                  currentPage >= totalPages || loading
-                }
-                onClick={() =>
-                  setCurrentPage(currentPage + 1)
-                }
-              >
-                Вперед
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
+          <div ref={catalogEnd} aria-hidden="true" />
         </div>
+        {preview && (
+          <MaterialPreview
+            material={preview}
+            onClose={() => setPreview(null)}
+            spaces={ownSpaces}
+            onAdd={(space) => handleLink(preview.id, space)}
+          />
+        )}
+        {spacePreview && (
+          <SpacePreview
+            space={spacePreview}
+            subject={
+              subjects.find((subject) => subject.id === spacePreview.subject_id)
+                ?.name
+            }
+            onClose={() => setSpacePreview(null)}
+          />
+        )}
       </main>
     </div>
   )

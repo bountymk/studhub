@@ -53,8 +53,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     : (response.json() as Promise<T>)
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
-  return (await request(path, {})).blob()
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+  return (await request(path, init)).blob()
 }
 
 export interface Me {
