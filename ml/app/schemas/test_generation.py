@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, HttpUrl, model_validator
+from pydantic import AfterValidator, Field, HttpUrl, model_validator
 
 from app.schemas.common import ContractModel, Identifier, MaterialIds, NonEmptyText
 from app.schemas.tests import (
@@ -14,11 +14,26 @@ from app.schemas.tests import (
 )
 
 Difficulty = Literal["easy", "medium", "hard"]
+QuestionType = Literal["single", "multiple", "matching"]
+
+
+def unique_types(values: list[QuestionType]) -> list[QuestionType]:
+    if len(set(values)) != len(values):
+        raise ValueError("Question types must be unique")
+    return values
+
+
+QuestionTypes = Annotated[
+    list[QuestionType],
+    Field(min_length=1, max_length=3, json_schema_extra={"uniqueItems": True}),
+    AfterValidator(unique_types),
+]
 
 
 class QuestionOptions(ContractModel):
     count: int = Field(default=9, ge=5, le=15)
     difficulty: Difficulty = "medium"
+    types: QuestionTypes = Field(default_factory=lambda: ["single", "multiple", "matching"])
 
 
 class TestGenerationOptions(QuestionOptions):

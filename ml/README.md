@@ -84,6 +84,16 @@ curl.exe -X POST http://localhost:8001/v1/documents/analyze -F "file=@data/lectu
 API генерации принимает PDF/DOCX/TXT на POST /v1/tests/jobs и возвращает job_id.
 Статус доступен на GET /v1/tests/jobs/{job_id}, разбор — на POST /v1/tests/review.
 Генерации нужны Redis, воркер Celery и ключ DeepSeek.
+На обоих маршрутах генерации необязательное multipart-поле types передаётся
+повторяющимися значениями single, multiple, matching (без повторов). По умолчанию
+используются все три типа; count 5–15 распределяется между выбранными типами
+максимально равномерно. Основной Backend использует синхронный POST
+/v1/tests/generate/batch (200) и хранит приватный ключ ответов;
+напрямую отдавать TestDocumentV2 ученику нельзя.
+Синхронный маршрут принимает те же файлы, material_ids, source_urls и параметры,
+а также test_id (UUID, назначенный Backend). Он не обращается к Redis и Celery.
+Корневой Compose запускает ML API без Redis и worker. Старые маршруты /jobs
+и отдельный Compose внутри ml/ остаются самостоятельным вариантом ML-сервиса.
 
 ## Проверки
 
