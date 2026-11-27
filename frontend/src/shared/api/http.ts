@@ -1,8 +1,5 @@
 import { supabase } from './supabase'
-
-const API_URL = (
-  import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
-).replace(/\/$/, '')
+import { API_URL } from './baseUrl'
 
 export class ApiError extends Error {
   status: number
@@ -56,8 +53,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     : (response.json() as Promise<T>)
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
-  return (await request(path, {})).blob()
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+  return (await request(path, init)).blob()
 }
 
 export interface Me {

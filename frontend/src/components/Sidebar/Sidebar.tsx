@@ -32,7 +32,7 @@ const navigation = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -48,6 +48,7 @@ export function Sidebar() {
     const handleDataChanged = () => {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['space'] }),
+        queryClient.invalidateQueries({ queryKey: ['space-preview'] }),
         queryClient.invalidateQueries({
           queryKey: ['space-materials'],
         }),
@@ -67,23 +68,15 @@ export function Sidebar() {
 
   // Загрузка нового материала.
   const handleUpload = async (data: Parameters<typeof uploadMaterial>[0]) => {
-    try {
-      await uploadMaterial(data)
+    await uploadMaterial(data)
 
-      // Сообщаем остальным страницам об изменении данных.
-      // Sidebar и другие компоненты обновят свои списки.
-      notifyDataChanged()
+    // Сообщаем остальным страницам об изменении данных.
+    // Sidebar и другие компоненты обновят свои списки.
+    notifyDataChanged()
 
-      setIsUploadModalOpen(false)
+    setIsUploadModalOpen(false)
 
-      toast.success(`Материал «${data.title}» успешно загружен`)
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Не удалось загрузить материал'
-      )
-
-      throw error
-    }
+    toast.success(`Материал «${data.title}» успешно загружен`)
   }
 
   // Определяем активный пункт навигации.
@@ -95,7 +88,9 @@ export function Sidebar() {
     if (path === '/spaces') {
       return (
         location.pathname === '/spaces' ||
-        location.pathname.startsWith('/spaces/')
+        location.pathname.startsWith('/spaces/') ||
+        location.pathname.startsWith('/tests/') ||
+        location.pathname.startsWith('/test-attempts/')
       )
     }
 
@@ -137,15 +132,17 @@ export function Sidebar() {
       </nav>
 
       {/* Кнопка загрузки всегда внизу меню */}
-      <button
-        type="button"
-        className={styles.uploadButton}
-        onClick={() => setIsUploadModalOpen(true)}
-      >
-        <Plus size={21} />
+      {showUpload && (
+        <button
+          type="button"
+          className={styles.uploadButton}
+          onClick={() => setIsUploadModalOpen(true)}
+        >
+          <Plus size={21} />
 
-        <span>Загрузить материал</span>
-      </button>
+          <span>Загрузить материал</span>
+        </button>
+      )}
 
       {/* Модальное окно загрузки */}
       <UploadModal

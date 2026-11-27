@@ -1,13 +1,15 @@
-
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { signOutToAuth } from '@/shared/api/supabase'
 import { getMe } from '@/shared/api/http'
-import { Search } from 'lucide-react'
+import { LogOut, Search } from 'lucide-react'
 import styles from './Header.module.scss'
 
 interface HeaderProps {
   search: string
   onSearchChange: (value: string) => void
   showGreeting?: boolean
+  searchPlaceholder?: string
 }
 
 let cachedUserName: string | null = null
@@ -101,17 +103,45 @@ function getInitials(name: string): string {
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
   }
 
-  return (parts[0] || 'П')
-    .slice(0, 2)
-    .toUpperCase()
+  return (parts[0] || 'П').slice(0, 2).toUpperCase()
 }
 
 export function Header({
   search,
   onSearchChange,
   showGreeting = true,
+  searchPlaceholder = 'Поиск...',
 }: HeaderProps) {
+  return (
+    <header
+      className={styles.header}
+      data-catalog-search={searchPlaceholder !== 'Поиск...' || undefined}
+    >
+      <label className={styles.search}>
+        <Search size={21} aria-hidden="true" />
+        <input
+          type="search"
+          placeholder={searchPlaceholder}
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          aria-label="Поиск по документам и предметам"
+        />
+      </label>
+      <ProfileButton showGreeting={showGreeting} showMaterialsLink />
+    </header>
+  )
+}
+
+export function ProfileButton({
+  showGreeting = false,
+  showMaterialsLink = false,
+}: {
+  showGreeting?: boolean
+  showMaterialsLink?: boolean
+}) {
   const [userName, setUserName] = useState(getInitialUserName)
+  const [isOpen, setIsOpen] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -130,34 +160,55 @@ export function Header({
   const initials = getInitials(userName)
 
   return (
-    <header className={styles.header}>
-      <label className={styles.search}>
-        <Search size={21} aria-hidden="true" />
-
-        <input
-          type="search"
-          placeholder="Поиск..."
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          aria-label="Поиск по документам и предметам"
-        />
-      </label>
-
+    <div
+      className={styles.profileMenu}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && isOpen) {
+          setIsOpen(false)
+          event.currentTarget.querySelector('button')?.focus()
+        }
+      }}
+    >
       <button
         type="button"
         className={styles.profile}
         aria-label={`Профиль пользователя ${userName}`}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((value) => !value)}
       >
         {showGreeting && (
-          <span className={styles.greeting}>
-            Привет, {userName}
-          </span>
+          <span className={styles.greeting}>Привет, {userName}</span>
         )}
 
-        <span className={styles.avatar}>
-          {initials}
-        </span>
+        <span className={styles.avatar}>{initials}</span>
       </button>
-    </header>
+      {isOpen && (
+        <div className={styles.profileDropdown}>
+          {showMaterialsLink && (
+            <Link
+              className={styles.profileLink}
+              to="/my-materials"
+              onClick={() => setIsOpen(false)}
+            >
+              Мои материалы
+            </Link>
+          )}
+          <button
+            type="button"
+            className={styles.profileLink}
+            disabled={isSigningOut}
+            onClick={() => {
+              setIsSigningOut(true)
+              void signOutToAuth().catch(() => undefined)
+            }}
+          >
+            <LogOut size={16} aria-hidden="true" /> Выйти из аккаунта
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

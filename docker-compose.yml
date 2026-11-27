@@ -90,10 +90,6 @@ services:
   frontend:
     build:
       context: ./frontend
-      args:
-        VITE_SUPABASE_URL: ${SUPABASE_URL}
-        VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?задайте SUPABASE_PUBLISHABLE_KEY в .env}
-        VITE_API_URL: http://localhost:${BACKEND_PORT:-8000}
     ports:
       - '127.0.0.1:${FRONTEND_PORT:-5173}:80'
     healthcheck:

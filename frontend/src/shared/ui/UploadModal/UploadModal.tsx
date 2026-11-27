@@ -1,8 +1,14 @@
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { Modal } from '../Modal'
 import { UploadCloud, Trash2, AlertCircle, ChevronDown } from 'lucide-react'
 import { ApiError } from '@/shared/api/http'
-import { getMySpaces, type SpaceDto } from '@/shared/api/spaces'
+import {
+  getMySpaces,
+  getSubjects,
+  type SpaceDto,
+  type SubjectDto,
+} from '@/shared/api/spaces'
+import { showError } from '../errorNoticeEvents'
 import {
   addExistingMaterial,
   checkDuplicate,
@@ -36,7 +42,7 @@ export function UploadModal({
   const [file, setFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
-  const [description, setDescription] = useState('')
+  const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const [selectedSpaceId, setSelectedSpaceId] = useState('')
   const [spaces, setSpaces] = useState<SpaceDto[]>([])
   const [options, setOptions] = useState<{
@@ -51,6 +57,10 @@ export function UploadModal({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
+  const reportError = useCallback((message: string) => {
+    setError(message)
+    showError(message, 'Ошибка загрузки материала')
+  }, [])
 
   // The sidebar keeps the modal mounted; start each opening with a clean form.
   if (isOpen !== previousIsOpen) {
@@ -59,7 +69,6 @@ export function UploadModal({
       setFile(null)
       setTitle('')
       setAuthor('')
-      setDescription('')
       setSelectedSpaceId(defaultSpaceId)
       setDuplicate(null)
       setCheckedFile(null)
@@ -73,18 +82,19 @@ export function UploadModal({
   useEffect(() => {
     if (!isOpen) return
     let active = true
-    Promise.all([getMySpaces(), getUploadOptions()])
-      .then(([own, limits]) => {
+    Promise.all([getMySpaces(), getUploadOptions(), getSubjects()])
+      .then(([own, limits, subjectList]) => {
         if (!active) return
         setSpaces(own)
         setOptions(limits)
+        setSubjects(subjectList)
         setSelectedSpaceId(
           own.some((space) => space.id === defaultSpaceId) ? defaultSpaceId : ''
         )
       })
       .catch((reason) => {
         if (active)
-          setError(
+          reportError(
             reason instanceof Error
               ? reason.message
               : 'Не удалось загрузить пространства'
@@ -93,7 +103,7 @@ export function UploadModal({
     return () => {
       active = false
     }
-  }, [isOpen, defaultSpaceId])
+  }, [isOpen, defaultSpaceId, reportError])
 
   useEffect(() => {
     if (!file) return
@@ -105,12 +115,11 @@ export function UploadModal({
         if (result.material) {
           setTitle(result.material.title)
           setAuthor(result.material.authors ?? '')
-          setDescription(result.material.description ?? '')
         }
       })
       .catch((reason) => {
         if (!controller.signal.aborted)
-          setError(
+          reportError(
             reason instanceof Error ? reason.message : 'Ошибка проверки дублей'
           )
       })
@@ -118,18 +127,22 @@ export function UploadModal({
         if (!controller.signal.aborted) setCheckedFile(file)
       })
     return () => controller.abort()
-  }, [file])
+  }, [file, reportError])
 
   function selectFile(selected: File | undefined) {
     if (!selected || busy) return
     const extension = selected.name.split('.').pop()?.toLowerCase() ?? ''
     if (!options?.allowed_extensions.includes(extension)) {
-      setError('Выберите файл PDF, DOCX или TXT')
+      reportError('Выберите файл PDF, DOCX или TXT')
       return
     }
-    if (!selected.size || selected.size > options.max_size_bytes) {
-      setError(
-        `Файл должен быть непустым и размером до ${options.max_size_bytes / 1024 / 1024} МиБ`
+    if (!selected.size) {
+      reportError('Выберите непустой файл.')
+      return
+    }
+    if (selected.size > options.max_size_bytes) {
+      reportError(
+        `Выберите файл размером до ${options.max_size_bytes / 1024 / 1024} МБ.`
       )
       return
     }
@@ -156,7 +169,7 @@ export function UploadModal({
     try {
       if (duplicate.is_duplicate) {
         if (!duplicate.material || duplicateAction !== 'catalog') {
-          setError(
+          reportError(
             'Файл с таким содержимым уже есть в каталоге. Выберите другой файл.'
           )
           return
@@ -170,12 +183,12 @@ export function UploadModal({
           file,
           title: title.trim(),
           author: author.trim(),
-          description: description.trim(),
+          description: '',
           spaceId: selectedSpaceId,
         })
       }
     } catch (reason) {
-      setError(
+      reportError(
         reason instanceof Error
           ? reason.message
           : 'Не удалось загрузить материал'
@@ -192,6 +205,9 @@ export function UploadModal({
       setBusy(false)
     }
   }
+
+  const destination = spaces.find((space) => space.id === selectedSpaceId)
+  const subject = subjects.find((item) => item.id === destination?.subject_id)
 
   if (!isOpen) return null
 
@@ -229,7 +245,7 @@ export function UploadModal({
             </p>
             <p className={styles.dropzoneHint}>
               Поддерживаются PDF, DOCX, TXT (до{' '}
-              {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МиБ)
+              {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МБ)
             </p>
             <input
               type="file"
@@ -332,15 +348,13 @@ export function UploadModal({
           </div>
 
           <div className={styles.inputGroup}>
-            <label htmlFor="upload-description">Описание</label>
+            <label htmlFor="upload-subject">Предмет</label>
             <input
               type="text"
-              placeholder="Краткое пояснение (семестр, раздел тем...)"
-              id="upload-description"
-              value={description}
-              maxLength={5000}
-              readOnly={isDuplicate || busy}
-              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Определяется по выбранному пространству"
+              id="upload-subject"
+              value={subject?.name ?? ''}
+              readOnly
             />
           </div>
         </div>

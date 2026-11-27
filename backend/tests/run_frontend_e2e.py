@@ -61,12 +61,14 @@ def main() -> int:
 
         import uvicorn
         from fastapi import Request
+        from reportlab.pdfgen import canvas
         from app.core import database, security
         from app.main import app
         from app.models import Material, Space
         from tests.conftest import PROJECT_KEY, TEST_SUPABASE_URL, make_token
         from tests.test_summaries import _result as summary_result
         from tests.test_tests_api import document as test_document
+        from tests.test_tests_api import review as test_review
 
         owner = uuid.uuid4()
         other = uuid.uuid4()
@@ -83,6 +85,12 @@ def main() -> int:
         settings.MATERIAL_LINK_SECRET = type(settings.MATERIAL_LINK_SECRET)(secrets.token_urlsafe(32))
         security.get_signing_key = lambda token: PROJECT_KEY.public_key()
         with tempfile.TemporaryDirectory(prefix="studyhub-e2e-uploads-") as directory:
+            pdf_fixture = Path(directory) / "e2e-source.pdf"
+            pdf = canvas.Canvas(str(pdf_fixture))
+            for page in (1, 2):
+                pdf.drawString(50, 750, f"StudyHub source page {page}")
+                pdf.showPage()
+            pdf.save()
             settings.UPLOAD_DIR = Path(directory)
             with database.SessionLocal.begin() as session:
                 subject = session.scalar(text("SELECT id FROM public.subject WHERE name = 'Математика'"))
@@ -111,12 +119,14 @@ def main() -> int:
                 (settings.UPLOAD_DIR / f"{material_id}.txt").write_bytes(b"private-content")
 
             @app.get("/__test__/session", include_in_schema=False)
-            def test_session():
+            def test_session(other_user: bool = False):
+                user_id = other if other_user else owner
+                email = "other@example.test" if other_user else "owner@example.test"
                 return {
-                    "access_token": make_token(owner, email="owner@example.test"), "refresh_token": "e2e-refresh-token",
+                    "access_token": make_token(user_id, email=email), "refresh_token": "e2e-refresh-token",
                     "token_type": "bearer", "expires_in": 3600, "expires_at": int(time.time()) + 3600,
-                    "user": {"id": str(owner), "aud": "authenticated", "role": "authenticated",
-                             "email": "owner@example.test", "created_at": "2026-01-01T00:00:00Z"},
+                    "user": {"id": str(user_id), "aud": "authenticated", "role": "authenticated",
+                             "email": email, "created_at": "2026-01-01T00:00:00Z"},
                 }
 
             # Only the provider boundary is replaced; browser requests use real API/DB/auth.
@@ -145,7 +155,17 @@ def main() -> int:
                 form = await request.form()
                 fields = {name: [str(item) for item in form.getlist(name)] for name in ("material_ids", "source_urls", "types")}
                 fields.update(count=str(form["count"]), difficulty=str(form["difficulty"]))
-                return test_document(uuid.UUID(str(form["test_id"])), fields)
+                document = test_document(uuid.UUID(str(form["test_id"])), fields)
+                for problem in document["questions"]:
+                    problem["source"]["section"]["page"] = 2
+                    problem["source"]["section"]["page_number"] = 2
+                return document
+
+            @app.post("/__ml_stub__/v1/tests/review", include_in_schema=False)
+            async def test_review_stub(request: Request):
+                assert "authorization" not in request.headers
+                submission = await request.json()
+                return test_review(submission["test"], submission["answers"])
 
             server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=backend_port, log_level="warning"))
             thread = threading.Thread(target=server.run, daemon=True)
@@ -159,6 +179,7 @@ def main() -> int:
             environment = {
                 **os.environ, "E2E_BACKEND_URL": f"http://127.0.0.1:{backend_port}",
                 "E2E_FRONTEND_URL": origin,
+                "E2E_PDF_FIXTURE": str(pdf_fixture),
             }
             try:
                 return subprocess.run(

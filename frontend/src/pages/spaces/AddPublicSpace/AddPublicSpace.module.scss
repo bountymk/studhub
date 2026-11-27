@@ -25,6 +25,39 @@
   overflow: hidden;
 }
 
+.emptyModal {
+  max-width: 880px;
+  min-height: min(680px, calc(90vh - 32px));
+  background: #18181e;
+
+  .content {
+    flex: 1;
+  }
+
+  .header,
+  .footer {
+    border: 0;
+  }
+}
+
+.overlay:has(.emptyModal) {
+  background: rgb(255 255 255 / 20%);
+  backdrop-filter: none;
+}
+
+@media (min-height: 820px) {
+  .emptyModal {
+    translate: 0 -40px;
+  }
+}
+
+.emptyList {
+  min-height: 300px;
+  flex: 1;
+  display: grid;
+  align-items: center;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -133,6 +166,10 @@
   color: $text-primary;
 }
 
+.filter:not(.filterActive) {
+  @include subject-filter-colors;
+}
+
 /* Список пространств */
 .list {
   display: flex;
@@ -155,6 +192,7 @@
 
 /* Карточка пространства */
 .card {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -167,6 +205,20 @@
   &:hover {
     transform: translateY(-2px);
   }
+}
+
+.cardPreview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.addButton {
+  position: relative;
+  z-index: 1;
 }
 
 .cardInfo {

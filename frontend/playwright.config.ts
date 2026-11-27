@@ -19,8 +19,6 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       VITE_API_URL: process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786',
-      VITE_SUPABASE_URL: 'https://test-project.supabase.co',
-      VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key',
     },
   },
 })

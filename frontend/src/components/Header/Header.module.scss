@@ -51,9 +51,56 @@
   cursor: default;
 }
 
+.header[data-catalog-search] {
+  .search {
+    width: min(580px, 80%);
+    border-radius: 25px;
+    background: #222228;
+  }
+}
+
+.profile[aria-expanded] {
+  cursor: pointer;
+}
+
 .greeting {
   color: $text-secondary;
   white-space: nowrap;
+}
+
+.profileMenu {
+  position: relative;
+}
+
+.profileDropdown {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid $input-border;
+  border-radius: 8px;
+  background: $surface;
+}
+
+.profileLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: $text-primary;
+  text-align: left;
+  white-space: nowrap;
+
+  &:hover,
+  &:focus-visible {
+    background: $surface-hover;
+  }
 }
 
 .avatar {

@@ -31,6 +31,7 @@ export interface SpaceDetailsDto extends SpaceDto {
     offset: number
   }
   tests: SpaceTestMetadataDto[]
+  summaries?: { id: string; material_id: string; content: string }[]
   space_summary: SpaceSummaryDto | null
 }
 
@@ -57,6 +58,9 @@ export const getSubscribedSpaces = (signal?: AbortSignal) =>
 
 export const getSpace = (id: string, signal?: AbortSignal) =>
   api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}`, { signal })
+
+export const getSpacePreview = (id: string, signal?: AbortSignal) =>
+  api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}/preview`, { signal })
 
 export const createSpace = (data: SpaceCreateDto) =>
   api<SpaceDto>('/spaces', {

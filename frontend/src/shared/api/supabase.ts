@@ -1,13 +1,29 @@
 import { createClient } from '@supabase/supabase-js'
+import { API_URL } from './baseUrl'
 
-const url = import.meta.env.VITE_SUPABASE_URL
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+const storageKey = 'studyhub-auth-session'
 
-if (!url || !key) {
-  throw new Error(
-    'Не заданы VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY в frontend/.env.local'
-  )
+export const supabase = createClient(
+  new URL(API_URL, window.location.origin).href,
+  'studyhub-auth-gateway',
+  { auth: { storageKey } }
+)
+
+export async function signOutToAuth() {
+  try {
+    await supabase.auth.signOut({ scope: 'local' })
+  } finally {
+    try {
+      for (const key of [
+        storageKey,
+        `${storageKey}-code-verifier`,
+        `${storageKey}-user`,
+        'userName',
+      ]) {
+        window.localStorage.removeItem(key)
+      }
+    } finally {
+      window.location.replace('/auth')
+    }
+  }
 }
-
-// сессия хранится в localStorage и обновляется автоматически
-export const supabase = createClient(url, key)

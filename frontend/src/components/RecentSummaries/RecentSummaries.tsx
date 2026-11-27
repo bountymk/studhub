@@ -1,15 +1,18 @@
 import { Eye, Share2, FileText } from 'lucide-react'
+import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import type { Summary } from '../../data/dashboard'
 import styles from './RecentSummaries.module.scss'
 
 interface RecentSummariesProps {
   items: Summary[]
+  showSearchEmptyIcon: boolean
   onPreview: (item: Summary) => void
   onShare: (item: Summary) => void
 }
 
 export function RecentSummaries({
   items,
+  showSearchEmptyIcon,
   onPreview,
   onShare,
 }: RecentSummariesProps) {
@@ -60,7 +63,7 @@ export function RecentSummaries({
                   <div className={styles.rowActions}>
                     <button
                       aria-label={`Просмотреть ${item.title}`}
-                      title="Скачать материал"
+                      title="Предпросмотр материала"
                       onClick={() => onPreview(item)}
                     >
                       <Eye size={20} />
@@ -81,6 +84,7 @@ export function RecentSummaries({
             {items.length === 0 && (
               <tr>
                 <td colSpan={5} className={styles.empty}>
+                  {showSearchEmptyIcon && <SearchEmptyIcon />}
                   Документы не найдены
                 </td>
               </tr>

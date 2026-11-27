@@ -32,3 +32,18 @@ $subject-physics-icon: #60a5fa;
 
 $subject-english: #dc2626;
 $subject-english-icon: #f87171;
+
+@mixin subject-filter-colors {
+  @each $subject, $color in (
+    math: $subject-math-icon,
+    computer: $subject-computer-icon,
+    biology: $subject-biology-icon,
+    physics: $subject-physics-icon,
+    english: $subject-english-icon
+  ) {
+    &[data-subject='#{$subject}'] {
+      border-color: color-mix(in srgb, #{$color} 55%, transparent);
+      color: $color;
+    }
+  }
+}

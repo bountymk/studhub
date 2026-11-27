@@ -1,5 +1,5 @@
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import styles from './Modal.module.scss'
 
@@ -9,6 +9,7 @@ interface ModalProps {
   onClose?: () => void
   children: ReactNode
   className?: string
+  overlayClassName?: string
 }
 
 export function Modal({
@@ -17,12 +18,15 @@ export function Modal({
   onClose,
   children,
   className,
+  overlayClassName,
 }: ModalProps) {
+  const modal = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!isOpen) return
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && onClose) {
+      const dialogs = document.querySelectorAll('[data-studyhub-modal]')
+      if (event.key === 'Escape' && onClose && !document.querySelector('dialog:modal') && dialogs[dialogs.length - 1] === modal.current) {
         onClose()
       }
     }
@@ -38,7 +42,7 @@ export function Modal({
 
   return createPortal(
     <div
-      className={styles.overlay}
+      className={`${styles.overlay} ${overlayClassName ?? ''}`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose?.()
@@ -47,6 +51,8 @@ export function Modal({
     >
       <div
         className={`${styles.modal} ${className ?? ''}`}
+        ref={modal}
+        data-studyhub-modal
         role="dialog"
         aria-modal="true"
         aria-label={title}

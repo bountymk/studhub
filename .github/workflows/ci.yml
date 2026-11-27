@@ -168,10 +168,6 @@ jobs:
         working-directory: frontend
     env:
       HUSKY: '0'
-      # Заглушки только для проверки сборки; настоящие ключи не нужны.
-      VITE_SUPABASE_URL: https://ci-example.supabase.co
-      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
-      VITE_API_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

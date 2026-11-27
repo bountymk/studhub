@@ -1,14 +1,35 @@
 
 @use '@/shared/styles/variables' as *;
 
+.overlay {
+    background: rgb(0 0 0 / 30%);
+    backdrop-filter: blur(3px);
+}
+
 .modalWidth {
+    display: flex;
+    flex-direction: column;
     width: 100%;
-    max-width: 636px;
-    padding: 24px 30px 28px;
+    max-width: 740px;
+    padding: 24px 35px 42px;
     border-radius: 15px;
+    background: #18181e;
+
+    > h2 {
+        font-size: 22px;
+        font-weight: 700;
+    }
+}
+
+@media (min-width: 601px) and (min-height: 800px) {
+    .modalWidth {
+        min-height: 600px;
+        translate: 0 -50px;
+    }
 }
 
 .content {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -214,7 +235,7 @@
 
 .questionTypes {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 0.9fr 1.05fr 1fr;
     gap: 14px 20px;
 }
 
@@ -280,8 +301,8 @@
     display: grid;
     grid-template-columns: 1fr 1.1fr;
     gap: 16px;
-    margin-top: 2px;
-    padding-top: 2px;
+    margin-top: auto;
+    padding-top: 28px;
 }
 
 .cancelButton,
@@ -350,6 +371,7 @@
     .actions {
         grid-template-columns: 1fr;
         gap: 10px;
+        margin-top: 12px;
     }
 
     .closeButton {
