@@ -1,7 +1,37 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
+
+
+class MaterialUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+
+    title: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$",
+    )] | SkipJsonSchema[None] = Field(
+        default=None, description="Новое название; null запрещён",
+        json_schema_extra=lambda schema: schema.pop("default", None),
+    )
+    subject_id: uuid.UUID | SkipJsonSchema[None] = Field(
+        default=None, description="UUID существующего предмета; null запрещён",
+        json_schema_extra=lambda schema: schema.pop("default", None),
+    )
+
+    @field_validator("title", "subject_id")
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Переданное поле не может быть null")
+        return value
+
+    @model_validator(mode="after")
+    def require_changes(self):
+        if not self.model_fields_set:
+            raise ValueError("Передайте title или subject_id")
+        return self
 
 
 class MaterialRead(BaseModel):
