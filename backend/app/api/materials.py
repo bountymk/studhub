@@ -15,6 +15,7 @@ from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query
+from app.core.material_deletion import removed_material_file
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
@@ -287,6 +288,51 @@ def remove_material_from_space(
         db.rollback()
         logger.error("Не удалось отвязать материал от пространства: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось отвязать материал от пространства") from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/materials/{material_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    summary="Удалить свой оригинальный материал и все его привязки",
+    description=(
+        "Только автор в своём исходном пространстве. Удаляются запись material, локальный файл, "
+        "все связи space_material и выжимки отдельных материалов. Пространства не удаляются. "
+        "Тесты и прохождения сохраняются, но потерявшие источник тесты становятся недоступны. "
+        "Отсутствующий на диске файл не мешает удалить метаданные."
+    ),
+    responses={
+        401: {"description": "Требуется авторизация"},
+        404: {"description": "Свой материал не найден"},
+        503: {"description": "Ошибка удаления из хранилища или БД"},
+    },
+)
+def delete_material(
+    material_id: uuid.UUID,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        material = db.scalar(
+            select(Material).join(Space, Space.id == Material.space_id)
+            .where(Material.id == material_id, Material.user_id == user.id, Space.user_id == user.id)
+            .with_for_update(of=Material)
+        )
+        if material is None:
+            raise HTTPException(status_code=404, detail="Материал не найден")
+        file_path = None
+        if material.file_type in FILE_TYPES and material.file_url == f"/materials/{material.id}/file":
+            file_path = settings.upload_dir_path / f"{material.id}.{material.file_type}"
+        db.delete(material)
+        # Let the existing FK rules remove links and mark missing test sources.
+        db.flush()
+        with removed_material_file(file_path):
+            db.commit()
+    except (OSError, SQLAlchemyError) as exc:
+        db.rollback()
+        logger.error("Не удалось удалить материал: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось удалить материал") from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
