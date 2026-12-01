@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = ""
     SUPABASE_URL: str = ""
     SUPABASE_PUBLISHABLE_KEY: str = ""
+    PASSWORD_RESET_REDIRECT_URL: str = "http://localhost:5173/auth/reset-password"
     UPLOAD_DIR: Path = Path("uploads")
     MAX_UPLOAD_SIZE_MB: int = Field(default=20, gt=0)
     MATERIAL_LINK_SECRET: SecretStr = SecretStr("")
