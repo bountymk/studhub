@@ -17,9 +17,9 @@ from app.core.database import get_db
 from app.core.material_access import accessible_material_query
 from app.core.material_deletion import removed_material_file
 from app.core.security import CurrentUser, get_current_user
-from app.models import Material, Space, SpaceMaterial
+from app.models import Material, Space, SpaceMaterial, Subject
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
-from app.schemas.material import MaterialDuplicateRead, MaterialRead
+from app.schemas.material import MaterialDuplicateRead, MaterialRead, MaterialUpdate
 from app.schemas.space_material import SpaceMaterialRead
 
 logger = logging.getLogger(__name__)
@@ -289,6 +289,59 @@ def remove_material_from_space(
         logger.error("Не удалось отвязать материал от пространства: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось отвязать материал от пространства") from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch(
+    "/api/v1/materials/{material_id}",
+    response_model=MaterialRead,
+    summary="Изменить название и предмет своего материала",
+    description=(
+        "Автор в своём исходном пространстве передаёт title и/или subject_id. "
+        "Пустое тело, null, лишние поля и несуществующий предмет запрещены. "
+        "Изменяется оригинал, поэтому новые метаданные видны во всех его привязках. "
+        "Файл, автор, исходное пространство и его предмет не меняются."
+    ),
+    responses={
+        401: {"description": "Требуется авторизация"},
+        403: {"description": "Материал не принадлежит пользователю"},
+        404: {"description": "Материал не найден"},
+        422: {"description": "Некорректные поля или несуществующий предмет"},
+        503: {"description": "Ошибка сохранения метаданных"},
+    },
+)
+def update_material(
+    material_id: uuid.UUID,
+    payload: MaterialUpdate,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        row = db.execute(
+            select(Material, Space.user_id).join(Space, Space.id == Material.space_id)
+            .where(Material.id == material_id).with_for_update(of=Material)
+        ).one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Материал не найден")
+        material, space_owner = row
+        if material.user_id != user.id or space_owner != user.id:
+            raise HTTPException(status_code=403, detail="Нет прав на изменение материала")
+        if payload.subject_id is not None:
+            if db.get(Subject, payload.subject_id) is None:
+                raise HTTPException(status_code=422, detail="Предмет не найден")
+            material.subject_id = payload.subject_id
+        if payload.title is not None:
+            material.title = payload.title
+        db.flush()
+        result = MaterialRead.model_validate(material)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Не удалось изменить материал: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось изменить материал") from None
+    return result
 
 
 @router.delete(
