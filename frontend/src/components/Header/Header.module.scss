@@ -1,4 +1,3 @@
-
 @use '@/shared/styles/variables' as *;
 
 .header {
@@ -75,13 +74,51 @@
 .profileDropdown {
   position: absolute;
   z-index: 5;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
-  min-width: 170px;
-  padding: 4px;
+  width: min(280px, calc(100vw - 32px));
+  padding: 12px;
   border: 1px solid $input-border;
-  border-radius: 8px;
+  border-radius: 14px;
   background: $surface;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+}
+
+.profileIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 12px;
+  border-bottom: 1px solid $input-border;
+  margin-bottom: 8px;
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    background: $surface-hover;
+    font-size: 11px;
+  }
+
+  div {
+    min-width: 0;
+  }
+
+  strong,
+  small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 14px;
+  }
+
+  small {
+    color: $text-secondary;
+    font-size: 12px;
+  }
 }
 
 .profileLink {
@@ -91,7 +128,7 @@
   width: 100%;
   padding: 9px 12px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 9px;
   background: transparent;
   color: $text-primary;
   text-align: left;
@@ -101,6 +138,31 @@
   &:focus-visible {
     background: $surface-hover;
   }
+}
+
+.materialsLink {
+  min-height: 44px;
+  background: $subject-physics;
+  font-weight: 600;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, $subject-physics 80%, $surface);
+  }
+}
+
+.materialsCount {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: $bg-header;
+  color: $subject-physics-icon;
+  font-size: 11px;
+}
+
+.signOut {
+  margin-top: 6px;
+  color: $subject-english-icon;
 }
 
 .avatar {
