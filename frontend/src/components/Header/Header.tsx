@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { signOutToAuth } from '@/shared/api/supabase'
 import { getMe } from '@/shared/api/http'
-import { LogOut, Search } from 'lucide-react'
+import { Folder, LogOut, Search } from 'lucide-react'
+import { useSession } from '@/shared/auth/useSession'
+import { useOwnMaterials } from '@/shared/useOwnMaterials'
 import styles from './Header.module.scss'
 
 interface HeaderProps {
@@ -10,6 +12,7 @@ interface HeaderProps {
   onSearchChange: (value: string) => void
   showGreeting?: boolean
   searchPlaceholder?: string
+  materialsCount?: number
 }
 
 let cachedUserName: string | null = null
@@ -111,6 +114,7 @@ export function Header({
   onSearchChange,
   showGreeting = true,
   searchPlaceholder = 'Поиск...',
+  materialsCount,
 }: HeaderProps) {
   return (
     <header
@@ -127,7 +131,11 @@ export function Header({
           aria-label="Поиск по документам и предметам"
         />
       </label>
-      <ProfileButton showGreeting={showGreeting} showMaterialsLink />
+      <ProfileButton
+        showGreeting={showGreeting}
+        showMaterialsLink
+        materialsCount={materialsCount}
+      />
     </header>
   )
 }
@@ -135,13 +143,21 @@ export function Header({
 export function ProfileButton({
   showGreeting = false,
   showMaterialsLink = false,
+  materialsCount,
 }: {
   showGreeting?: boolean
   showMaterialsLink?: boolean
+  materialsCount?: number
 }) {
+  const { session } = useSession()
   const [userName, setUserName] = useState(getInitialUserName)
   const [isOpen, setIsOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const ownMaterials = useOwnMaterials(
+    session?.user.id,
+    isOpen && showMaterialsLink && materialsCount === undefined
+  )
+  const count = materialsCount ?? ownMaterials.data?.length
 
   useEffect(() => {
     let active = true
@@ -187,18 +203,30 @@ export function ProfileButton({
       </button>
       {isOpen && (
         <div className={styles.profileDropdown}>
+          <div className={styles.profileIdentity}>
+            <span className={styles.avatar} aria-hidden="true">
+              {initials}
+            </span>
+            <div>
+              <strong>{userName}</strong>
+              {session?.user.email && <small>{session.user.email}</small>}
+            </div>
+          </div>
           {showMaterialsLink && (
             <Link
-              className={styles.profileLink}
+              className={`${styles.profileLink} ${styles.materialsLink}`}
               to="/my-materials"
               onClick={() => setIsOpen(false)}
             >
-              Мои материалы
+              <Folder size={17} aria-hidden="true" /> Мои материалы
+              {count !== undefined && (
+                <span className={styles.materialsCount}>{count}</span>
+              )}
             </Link>
           )}
           <button
             type="button"
-            className={styles.profileLink}
+            className={`${styles.profileLink} ${styles.signOut}`}
             disabled={isSigningOut}
             onClick={() => {
               setIsSigningOut(true)

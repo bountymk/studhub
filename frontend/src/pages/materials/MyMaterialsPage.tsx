@@ -1,35 +1,97 @@
-import { showError } from '@/shared/ui/errorNoticeEvents'
-import { useState } from 'react'
-import { Download, Plus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Download, Eye, Lock, LockOpen, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Header } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
-import { useSession } from '@/shared/auth/useSession'
-import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import {
+  DATA_CHANGED_EVENT,
   downloadMaterial,
+  getCatalog,
   materialFormat,
   notifyDataChanged,
   uploadMaterial,
+  type MaterialDto,
 } from '@/shared/api/materials'
+import { getMySpaces, getSubjects } from '@/shared/api/spaces'
+import { useSession } from '@/shared/auth/useSession'
 import { subjectLook } from '@/shared/subjects'
+import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { UploadModal } from '@/shared/ui/UploadModal'
+import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
+import { EditMaterialDialog } from './EditMaterialDialog'
 import styles from './MyMaterialsPage.module.scss'
+
+const ROWS_PER_BATCH = 20
+const SIZE_UNITS = ['Б', 'КБ', 'МБ', 'ГБ']
+const sizeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
+const dateLabel = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+function formatSize(bytes: number) {
+  const unit = Math.min(
+    Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)),
+    SIZE_UNITS.length - 1
+  )
+  return sizeNumber.format(bytes / 1024 ** unit) + ' ' + SIZE_UNITS[unit]
+}
+
+async function getSpaceAdditions(spaceId: string, signal: AbortSignal) {
+  const additions = new Map<string, number>()
+  let offset = 0
+
+  while (true) {
+    const page = await getCatalog(
+      { space_id: spaceId, limit: 100, offset },
+      signal
+    )
+    for (const material of page.items) {
+      additions.set(material.id, material.additions_count)
+    }
+
+    offset += page.items.length
+    if (!page.items.length || offset >= page.total) return additions
+  }
+}
 
 export function MyMaterialsPage() {
   const { session } = useSession()
-  const { spaces, materials, subjects, loading, error } = useWorkspaceData()
+  const userId = session?.user.id
+  const queryClient = useQueryClient()
+  const materialsQuery = useOwnMaterials(userId)
+  const contextQuery = useQuery({
+    queryKey: ['my-materials-context', userId],
+    enabled: Boolean(userId),
+    queryFn: async ({ signal }) => {
+      const [spaces, subjects] = await Promise.all([
+        getMySpaces(signal),
+        getSubjects(signal),
+      ])
+      return { spaces, subjects }
+    },
+  })
+
   const [search, setSearch] = useState('')
   const [isUploadOpen, setIsUploadOpen] = useState(false)
+  const [preview, setPreview] = useState<MaterialDto | null>(null)
+  const [editing, setEditing] = useState<MaterialDto | null>(null)
   const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
   )
-  const ownMaterials = materials.filter(
-    (material) => material.user_id === session?.user.id
+  const [rowLimit, setRowLimit] = useState(ROWS_PER_BATCH)
+  const scrollArea = useRef<HTMLDivElement>(null)
+  const listEnd = useRef<HTMLDivElement>(null)
+
+  const ownMaterials = materialsQuery.data ?? []
+  const subjects = contextQuery.data?.subjects ?? []
+  const spacesById = new Map(
+    contextQuery.data?.spaces.map((space) => [space.id, space])
   )
-  const spacesById = new Map(spaces.map((space) => [space.id, space]))
   const subjectsById = new Map(
     subjects.map((subject) => [subject.id, subject.name])
   )
@@ -38,18 +100,42 @@ export function MyMaterialsPage() {
   ).length
   const needle = search.trim().toLocaleLowerCase('ru')
   const visible = ownMaterials.filter((material) => {
-    const isPublic = Boolean(spacesById.get(material.space_id)?.is_public)
+    const space = spacesById.get(material.space_id)
     return (
       (!subjectId || material.subject_id === subjectId) &&
-      (visibility === 'all' || isPublic === (visibility === 'public')) &&
-      [
-        material.title,
-        material.authors,
-        material.description,
-        subjectsById.get(material.subject_id),
-      ].some((value) => value?.toLocaleLowerCase('ru').includes(needle))
+      (visibility === 'all' ||
+        Boolean(space?.is_public) === (visibility === 'public')) &&
+      (!needle ||
+        [
+          material.title,
+          material.authors,
+          material.description,
+          subjectsById.get(material.subject_id),
+          space?.title,
+        ].some((value) => value?.toLocaleLowerCase('ru').includes(needle)))
     )
   })
+  const visibleBatch = visible.slice(0, rowLimit)
+  const loading = materialsQuery.isPending || contextQuery.isPending
+  const error = materialsQuery.error ?? contextQuery.error
+  const hasMore = !loading && !error && visible.length > rowLimit
+  const publicSpacesInView = [
+    ...new Set(
+      visibleBatch
+        .filter((material) => spacesById.get(material.space_id)?.is_public)
+        .map((material) => material.space_id)
+    ),
+  ]
+  const additionsQueries = useQueries({
+    queries: publicSpacesInView.map((spaceId) => ({
+      queryKey: ['my-material-additions', userId, spaceId],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        getSpaceAdditions(spaceId, signal),
+    })),
+  })
+  const additionsById = new Map(
+    additionsQueries.flatMap((query) => (query.data ? [...query.data] : []))
+  )
   const visibilityOptions = [
     { value: 'all', name: 'Все', count: ownMaterials.length },
     { value: 'public', name: 'Публичные', count: publicCount },
@@ -60,15 +146,78 @@ export function MyMaterialsPage() {
     },
   ] as const
 
+  useEffect(() => {
+    function refresh() {
+      void queryClient.invalidateQueries({
+        queryKey: ['my-materials-context', userId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['my-material-additions', userId],
+      })
+    }
+    window.addEventListener(DATA_CHANGED_EVENT, refresh)
+    return () => window.removeEventListener(DATA_CHANGED_EVENT, refresh)
+  }, [queryClient, userId])
+
+  useEffect(() => {
+    const end = listEnd.current
+    if (!hasMore || !end) return
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          observer.disconnect()
+          setRowLimit(rowLimit + ROWS_PER_BATCH)
+        }
+      },
+      { root: scrollArea.current, rootMargin: '0px 0px 150px' }
+    )
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [hasMore, rowLimit])
+
+  function resetList() {
+    setRowLimit(ROWS_PER_BATCH)
+    scrollArea.current?.scrollTo({ top: 0 })
+  }
+
+  async function handleDownload(material: MaterialDto) {
+    try {
+      await downloadMaterial(material)
+      toast.success('Скачивание началось')
+    } catch (reason) {
+      toast.error(
+        reason instanceof Error ? reason.message : 'Не удалось скачать материал'
+      )
+    }
+  }
+
+  async function handleMaterialSaved(updated: MaterialDto) {
+    const queryKey = ownMaterialsQueryKey(userId)
+    await queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData<MaterialDto[]>(queryKey, (materials) =>
+      materials?.map((material) =>
+        material.id === updated.id ? updated : material
+      )
+    )
+    notifyDataChanged()
+    setEditing(null)
+    toast.success('Изменения сохранены')
+  }
+
   return (
     <div className={styles.layout}>
       <Sidebar />
       <main className={styles.main}>
         <Header
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => {
+            setSearch(value)
+            resetList()
+          }}
           showGreeting={false}
-          searchPlaceholder="Поиск по моим материалам, автору, темам..."
+          searchPlaceholder="Поиск по моим материалам, автору, предмету..."
+          materialsCount={materialsQuery.data?.length}
         />
         <div className={styles.title}>
           <h1>Мои материалы</h1>
@@ -77,23 +226,38 @@ export function MyMaterialsPage() {
           </button>
         </div>
         <div className={styles.filters}>
-          <div role="group" aria-label="Видимость материалов">
+          <div
+            className={styles.visibilityFilters}
+            role="group"
+            aria-label="Видимость материалов"
+          >
             {visibilityOptions.map(({ value, name, count }) => (
               <button
                 key={value}
                 type="button"
                 aria-pressed={visibility === value}
-                onClick={() => setVisibility(value)}
+                onClick={() => {
+                  setVisibility(value)
+                  resetList()
+                }}
               >
-                {name} ({count})
+                {name}
+                {loading || error ? '' : ' (' + count + ')'}
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Предметы">
+          <div
+            className={styles.subjectFilters}
+            role="group"
+            aria-label="Предметы"
+          >
             <button
               type="button"
               aria-pressed={!subjectId}
-              onClick={() => setSubjectId('')}
+              onClick={() => {
+                setSubjectId('')
+                resetList()
+              }}
             >
               Все предметы
             </button>
@@ -103,57 +267,184 @@ export function MyMaterialsPage() {
                 type="button"
                 data-subject={subjectLook(subject.name).theme}
                 aria-pressed={subjectId === subject.id}
-                onClick={() => setSubjectId(subject.id)}
+                onClick={() => {
+                  setSubjectId(subject.id)
+                  resetList()
+                }}
               >
                 {subject.name}
               </button>
             ))}
           </div>
         </div>
-        <div className={styles.table}>
-          <div className={styles.columns}>
-            <span>Формат</span>
-            <span>Название материала и автор</span>
-            <span>Предмет / раздел</span>
-            <span>Пространство</span>
-            <span>Статус приватности</span>
-            <span>Кол-во добавлений</span>
-            <span>Действия</span>
-          </div>
-          {loading || error ? (
-            <p role="status">{loading ? 'Загрузка…' : error}</p>
-          ) : visible.length === 0 ? (
-            <div className={styles.empty}>
-              <SearchEmptyState description="В вашем каталоге пока нет материалов, соответствующих критериям поиска" />
+        <div
+          className={styles.list}
+          ref={scrollArea}
+          role="region"
+          aria-label="Список моих материалов"
+          tabIndex={0}
+        >
+          <div role="table" aria-label="Мои материалы" aria-busy={loading}>
+            <div className={styles.columns} role="row">
+              <span role="columnheader">Формат</span>
+              <span role="columnheader">Название материала и автор</span>
+              <span role="columnheader">Предмет / раздел</span>
+              <span role="columnheader">Пространство</span>
+              <span role="columnheader">Статус приватности</span>
+              <span role="columnheader">Кол-во добавлений</span>
+              <span role="columnheader">Действия</span>
             </div>
-          ) : (
-            visible.map((material) => {
-              const space = spacesById.get(material.space_id)
-              return (
-                <div className={styles.row} key={material.id}>
-                  <span>{materialFormat(material.file_type)}</span>
-                  <span>
-                    <strong>{material.title}</strong>
-                    {material.authors && <small>{material.authors}</small>}
-                  </span>
-                  <span>{subjectsById.get(material.subject_id) ?? '—'}</span>
-                  <span>{space?.title ?? '—'}</span>
-                  <span>{space?.is_public ? 'Публичный' : 'Приватный'}</span>
-                  <span>—</span>
-                  <button
-                    type="button"
-                    aria-label={`Скачать ${material.title}`}
-                    onClick={() =>
-                      void downloadMaterial(material).catch(() =>
-                        showError('Не удалось скачать материал')
-                      )
-                    }
-                  >
-                    <Download size={18} aria-hidden="true" />
-                  </button>
-                </div>
-              )
-            })
+            <div className={styles.rows} role="rowgroup">
+              {!loading &&
+                !error &&
+                visibleBatch.map((material) => {
+                  const space = spacesById.get(material.space_id)
+                  const subject = subjectsById.get(material.subject_id)
+                  const format = materialFormat(material.file_type)
+                  const isPublic = Boolean(space?.is_public)
+                  const additions = additionsById.get(material.id)
+                  return (
+                    <div className={styles.row} role="row" key={material.id}>
+                      <div className={styles.fileFormat} role="cell">
+                        <span
+                          className={styles.formatBadge}
+                          data-format={format}
+                        >
+                          {format}
+                        </span>
+                        {material.file_size_bytes != null && (
+                          <small>{formatSize(material.file_size_bytes)}</small>
+                        )}
+                      </div>
+                      <div className={styles.materialDetails} role="cell">
+                        <strong>{material.title}</strong>
+                        <small>
+                          {material.authors &&
+                            'Автор: ' + material.authors + ' · '}
+                          Добавлено:{' '}
+                          {dateLabel.format(new Date(material.created_at))}
+                        </small>
+                      </div>
+                      <div role="cell">
+                        <span
+                          className={styles.subjectTag}
+                          data-subject={subjectLook(subject).theme}
+                        >
+                          {subject ?? '—'}
+                        </span>
+                      </div>
+                      <div role="cell">
+                        <span className={styles.spaceTag}>
+                          {space?.title ?? '—'}
+                        </span>
+                      </div>
+                      <div
+                        className={styles.privacy}
+                        role="cell"
+                        title="Видимость материала определяется исходным пространством"
+                      >
+                        <div className={styles.switchGroup}>
+                          <LockOpen size={12} aria-hidden="true" />
+                          <button
+                            className={styles.privacySwitch}
+                            type="button"
+                            role="switch"
+                            aria-label={
+                              'Публичность материала «' + material.title + '»'
+                            }
+                            aria-checked={isPublic}
+                            disabled
+                          />
+                          <Lock size={12} aria-hidden="true" />
+                        </div>
+                        <div>
+                          <strong data-public={isPublic}>
+                            {isPublic ? 'Публичный' : 'Приватный'}
+                          </strong>
+                          <small>
+                            {isPublic ? 'Виден в каталоге' : 'Только для вас'}
+                          </small>
+                        </div>
+                      </div>
+                      <div className={styles.additions} role="cell">
+                        {isPublic ? (
+                          additions === undefined ? (
+                            '—'
+                          ) : (
+                            sizeNumber.format(additions)
+                          )
+                        ) : (
+                          <>
+                            <Lock size={15} aria-hidden="true" /> Личный контент
+                          </>
+                        )}
+                      </div>
+                      <div className={styles.actions} role="cell">
+                        <button
+                          type="button"
+                          aria-label={'Посмотреть ' + material.title}
+                          title="Предпросмотр"
+                          onClick={() => setPreview(material)}
+                        >
+                          <Eye size={18} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={'Редактировать ' + material.title}
+                          title="Редактировать"
+                          onClick={() => setEditing(material)}
+                        >
+                          <Pencil size={17} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={'Скачать ' + material.title}
+                          title="Скачать"
+                          onClick={() => void handleDownload(material)}
+                        >
+                          <Download size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+            </div>
+          </div>
+          {loading && (
+            <p className={styles.status} role="status">
+              Загрузка материалов…
+            </p>
+          )}
+          {!loading && error && (
+            <div className={styles.status} role="alert">
+              <p>{error.message}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  void materialsQuery.refetch()
+                  void contextQuery.refetch()
+                }}
+              >
+                Повторить
+              </button>
+            </div>
+          )}
+          {!loading && !error && visible.length === 0 && (
+            <div className={styles.empty}>
+              <SearchEmptyState
+                title={
+                  ownMaterials.length === 0 ? 'Пока нет материалов' : undefined
+                }
+                description={
+                  ownMaterials.length === 0
+                    ? 'Загрузите первый материал, чтобы он появился в списке.'
+                    : 'В вашем каталоге пока нет материалов, соответствующих критериям поиска'
+                }
+              />
+            </div>
+          )}
+          {hasMore && (
+            <div ref={listEnd} className={styles.listEnd} aria-hidden="true" />
           )}
         </div>
         <UploadModal
@@ -163,9 +454,30 @@ export function MyMaterialsPage() {
             await uploadMaterial(data)
             notifyDataChanged()
             setIsUploadOpen(false)
-            toast.success(`Материал «${data.title}» успешно загружен`)
+            toast.success('Материал «' + data.title + '» успешно загружен')
           }}
         />
+        {preview && (
+          <MaterialPreview
+            material={preview}
+            onClose={() => setPreview(null)}
+          />
+        )}
+        {editing && (
+          <EditMaterialDialog
+            material={editing}
+            subjects={subjects}
+            originalSpace={spacesById.get(editing.space_id)}
+            date={dateLabel.format(new Date(editing.created_at))}
+            size={
+              editing.file_size_bytes == null
+                ? undefined
+                : formatSize(editing.file_size_bytes)
+            }
+            onClose={() => setEditing(null)}
+            onSaved={handleMaterialSaved}
+          />
+        )}
       </main>
     </div>
   )

@@ -117,6 +117,18 @@ export const addExistingMaterial = (spaceId: string, materialId: string) =>
     method: 'POST',
   })
 
+export interface MaterialUpdateDto {
+  title?: string
+  subject_id?: string
+}
+
+export function updateMaterial(id: string, changes: MaterialUpdateDto) {
+  return api<MaterialDto>(`/api/v1/materials/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  })
+}
+
 // Удаляет связь материала с пространством.
 // Сам материал и его файл должны оставаться в системе.
 export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
@@ -150,7 +162,9 @@ export function getMaterialFile(id: string, signal?: AbortSignal) {
 }
 
 export function getDocumentPreview(id: string, signal?: AbortSignal) {
-  return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, { signal })
+  return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, {
+    signal,
+  })
 }
 
 export async function shareMaterial(id: string) {
