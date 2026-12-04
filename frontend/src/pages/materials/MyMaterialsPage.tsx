@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Eye, Lock, LockOpen, Plus } from 'lucide-react'
+import { Download, Eye, Lock, LockOpen, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Header } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -19,7 +19,8 @@ import { subjectLook } from '@/shared/subjects'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { UploadModal } from '@/shared/ui/UploadModal'
-import { useOwnMaterials } from '@/shared/useOwnMaterials'
+import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
+import { EditMaterialDialog } from './EditMaterialDialog'
 import styles from './MyMaterialsPage.module.scss'
 
 const ROWS_PER_BATCH = 20
@@ -77,6 +78,7 @@ export function MyMaterialsPage() {
   const [search, setSearch] = useState('')
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const [preview, setPreview] = useState<MaterialDto | null>(null)
+  const [editing, setEditing] = useState<MaterialDto | null>(null)
   const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
@@ -188,6 +190,19 @@ export function MyMaterialsPage() {
         reason instanceof Error ? reason.message : 'Не удалось скачать материал'
       )
     }
+  }
+
+  async function handleMaterialSaved(updated: MaterialDto) {
+    const queryKey = ownMaterialsQueryKey(userId)
+    await queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData<MaterialDto[]>(queryKey, (materials) =>
+      materials?.map((material) =>
+        material.id === updated.id ? updated : material
+      )
+    )
+    notifyDataChanged()
+    setEditing(null)
+    toast.success('Изменения сохранены')
   }
 
   return (
@@ -375,6 +390,14 @@ export function MyMaterialsPage() {
                         </button>
                         <button
                           type="button"
+                          aria-label={'Редактировать ' + material.title}
+                          title="Редактировать"
+                          onClick={() => setEditing(material)}
+                        >
+                          <Pencil size={17} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
                           aria-label={'Скачать ' + material.title}
                           title="Скачать"
                           onClick={() => void handleDownload(material)}
@@ -438,6 +461,21 @@ export function MyMaterialsPage() {
           <MaterialPreview
             material={preview}
             onClose={() => setPreview(null)}
+          />
+        )}
+        {editing && (
+          <EditMaterialDialog
+            material={editing}
+            subjects={subjects}
+            originalSpace={spacesById.get(editing.space_id)}
+            date={dateLabel.format(new Date(editing.created_at))}
+            size={
+              editing.file_size_bytes == null
+                ? undefined
+                : formatSize(editing.file_size_bytes)
+            }
+            onClose={() => setEditing(null)}
+            onSaved={handleMaterialSaved}
           />
         )}
       </main>
