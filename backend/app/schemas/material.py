@@ -67,6 +67,17 @@ class MaterialPage(BaseModel):
     offset: int
 
 
+class MyMaterialRead(MaterialRead):
+    is_public: bool = Field(description="Публичность исходного пространства материала")
+
+
+class MyMaterialsPage(BaseModel):
+    items: list[MyMaterialRead]
+    next_cursor: str | None = Field(description="Курсор следующей страницы; null в конце списка")
+    has_more: bool
+    limit: int
+
+
 class MaterialDownloadLink(BaseModel):
     url: str
     expires_at: datetime

@@ -322,6 +322,9 @@ CREATE INDEX test_material_material_id_idx ON public.test_material (material_id)
 
 CREATE INDEX test_attempt_test_user_completed_idx ON public.test_attempt (test_id, user_id, completed_at DESC, id);
 
+CREATE INDEX material_user_created_id_idx
+    ON public.material (user_id, created_at DESC, id DESC);
+
 -- PostgreSQL database dump complete
 --
 
