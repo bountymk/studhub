@@ -153,6 +153,20 @@ export function getDocumentPreview(id: string, signal?: AbortSignal) {
   return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, { signal })
 }
 
+export interface DocumentStructure {
+  format: 'pdf' | 'docx' | 'txt'
+  page_count: number
+  sections: { title: string; level: number; page: number; line: number | null }[]
+  pages: string[] | null
+}
+
+export function getDocumentStructure(id: string, signal?: AbortSignal) {
+  return api<{
+    status: 'pending' | 'ready' | 'unavailable'
+    structure: DocumentStructure | null
+  }>(`/materials/${encodeURIComponent(id)}/structure`, { signal })
+}
+
 export async function shareMaterial(id: string) {
   const link = await getDownloadLink(id)
 

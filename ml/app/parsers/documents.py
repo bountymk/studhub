@@ -10,9 +10,7 @@ from app.parsers.txt import parse_txt
 from app.schemas.documents import SourceDocument
 
 
-def parse_document(
-    data: bytes, filename: str, settings: Settings
-) -> tuple[ParsedText, SourceDocument]:
+def document_name(data: bytes, filename: str, settings: Settings) -> str:
     if not isinstance(data, bytes) or not data:
         raise MLServiceError("empty_document", "Передайте непустой файл как bytes.")
     if len(data) > settings.max_upload_bytes:
@@ -21,6 +19,13 @@ def parse_document(
     name = PurePosixPath(filename.replace("\\", "/")).name if isinstance(filename, str) else ""
     if not name or len(name) > 255:
         raise MLServiceError("invalid_filename", "Некорректное имя файла.")
+    return name
+
+
+def parse_document(
+    data: bytes, filename: str, settings: Settings
+) -> tuple[ParsedText, SourceDocument]:
+    name = document_name(data, filename, settings)
     extension = PurePosixPath(name).suffix.lower()
     if extension == ".txt":
         parsed = parse_txt(data, max_chars=settings.max_document_chars)

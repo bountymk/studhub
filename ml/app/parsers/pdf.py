@@ -1,32 +1,39 @@
 from io import BytesIO
 
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
 
 from app.core.errors import MLServiceError
 from app.parsers.base import ParsedText, normalize_text
 
 
-def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: int) -> ParsedText:
+def open_pdf(data: bytes, max_pages: int) -> PdfReader:
     if not data.startswith(b"%PDF-"):
         raise MLServiceError("invalid_document", "Файл не является PDF.")
+    reader = PdfReader(BytesIO(data))
+    if reader.is_encrypted:
+        raise MLServiceError(
+            "encrypted_pdf", "PDF защищён паролем. Загрузите незашифрованный файл."
+        )
+    if len(reader.pages) > max_pages:
+        raise MLServiceError("too_many_pages", "Превышен лимит страниц PDF.", 413)
+    return reader
+
+
+def extract_page_text(page: PageObject, max_stream_bytes: int) -> str:
+    stream = page.get_contents()
+    if stream is not None and len(stream.get_data()) > max_stream_bytes:
+        raise MLServiceError("pdf_page_too_large", "Содержимое страницы PDF слишком велико.", 413)
+    return page.extract_text() or ""
+
+
+def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: int) -> ParsedText:
     try:
-        reader = PdfReader(BytesIO(data))
-        if reader.is_encrypted:
-            raise MLServiceError(
-                "encrypted_pdf", "PDF защищён паролем. Загрузите незашифрованный файл."
-            )
-        if len(reader.pages) > max_pages:
-            raise MLServiceError("too_many_pages", "Превышен лимит страниц PDF.", 413)
+        reader = open_pdf(data, max_pages)
         parts = []
         empty_pages = []
         extracted_chars = 0
         for number, page in enumerate(reader.pages, start=1):
-            stream = page.get_contents()
-            if stream is not None and len(stream.get_data()) > max_stream_bytes:
-                raise MLServiceError(
-                    "pdf_page_too_large", "Содержимое страницы PDF слишком велико.", 413
-                )
-            text = page.extract_text() or ""
+            text = extract_page_text(page, max_stream_bytes)
             extracted_chars += len(text)
             if extracted_chars > max_chars:
                 raise MLServiceError(

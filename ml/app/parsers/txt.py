@@ -4,7 +4,7 @@ from app.core.errors import MLServiceError
 from app.parsers.base import ParsedText, normalize_text
 
 
-def parse_txt(data: bytes, *, max_chars: int) -> ParsedText:
+def decode_txt(data: bytes) -> str:
     encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     try:
         text = data.decode(encoding)
@@ -14,4 +14,8 @@ def parse_txt(data: bytes, *, max_chars: int) -> ParsedText:
         ) from exc
     if any(ord(char) < 32 and char not in "\t\r\n\f" for char in text):
         raise MLServiceError("invalid_document", "TXT содержит двоичные данные.")
-    return ParsedText(normalize_text(text, max_chars))
+    return text
+
+
+def parse_txt(data: bytes, *, max_chars: int) -> ParsedText:
+    return ParsedText(normalize_text(decode_txt(data), max_chars))

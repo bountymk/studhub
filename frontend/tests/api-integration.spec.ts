@@ -718,6 +718,13 @@ test('space details persist summary and tests with real API contracts', async ({
     /^blob:/
   )
   await materialPreview
+    .getByRole('combobox', { name: 'Раздел', exact: true })
+    .selectOption({ label: 'Вторая глава' })
+  await expect(materialPreview.locator('iframe')).toHaveAttribute(
+    'src',
+    /#page=2$/
+  )
+  await materialPreview
     .getByRole('button', { name: 'Закрыть предпросмотр материала' })
     .click()
   const generatedSummary = page.waitForResponse((response) =>

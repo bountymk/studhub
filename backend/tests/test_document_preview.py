@@ -1,9 +1,14 @@
 import io
 import uuid
+from contextlib import nullcontext
+from types import SimpleNamespace
 from zipfile import ZipFile
 
+import httpx
 import pytest
 
+from app.api import materials
+from app.core import preview_ml
 from tests import test_materials as fixtures
 from tests.conftest import auth_header, make_token
 
@@ -60,3 +65,61 @@ def test_document_preview_rejects_other_formats(db_client, space, owner):
     uploaded = fixtures._upload(db_client, space, owner).json()
     response = db_client.get(f"/materials/{uploaded['id']}/preview", headers=auth_header(make_token(owner)))
     assert response.status_code == 415
+
+
+def test_upload_indexes_preview_and_public_read_uses_saved_structure(
+    db_client, db_session, space, owner, upload_dir, monkeypatch,
+):
+    scheduled = []
+    requests = []
+
+    async def record(material_id):
+        scheduled.append(material_id)
+
+    structure = {
+        "format": "txt",
+        "page_count": 1,
+        "sections": [{"title": "Introduction", "level": 1, "page": 1, "line": 0}],
+        "pages": ["# Introduction\nContent"],
+    }
+
+    def ml_transport(request):
+        assert request.url.path == "/v1/documents/structure"
+        assert "authorization" not in request.headers
+        assert b"# Introduction" in request.read()
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, json=structure)
+
+    monkeypatch.setattr(materials, "index_material_structure", record)
+    monkeypatch.setattr(preview_ml, "SessionLocal", SimpleNamespace(begin=lambda: nullcontext(db_session)))
+    monkeypatch.setattr(
+        preview_ml, "_ml_client", lambda: httpx.Client(transport=httpx.MockTransport(ml_transport)),
+    )
+    uploaded = fixtures._upload(
+        db_client, space, owner, "notes.txt", b"# Introduction\nContent",
+    )
+    assert uploaded.status_code == 201
+    material_id = uuid.UUID(uploaded.json()["id"])
+    assert scheduled == [material_id]
+    path = f"/materials/{material_id}/structure"
+    assert db_client.get(path).status_code == 401
+    headers = auth_header(make_token(uuid.uuid4()))
+    assert db_client.get(path, headers=headers).status_code == 404
+
+    preview_ml._index_structure(material_id)
+    own_response = db_client.get(path, headers=auth_header(make_token(owner)))
+    assert own_response.json() == {"status": "pending", "structure": None}
+    assert scheduled == [material_id, material_id]
+
+    preview_ml._index_structure(material_id)
+    preview_ml._index_structure(material_id)
+    assert len(requests) == 2  # A saved result prevents repeat extraction.
+    space.is_public = True
+    db_session.flush()
+    result = db_client.get(path, headers=headers)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
+    assert result.json() == {"status": "ready", "structure": structure}
+    assert scheduled == [material_id, material_id]

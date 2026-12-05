@@ -39,6 +39,7 @@ CREATE TABLE public.material (
     authors text,
     description text,
     page_count integer CONSTRAINT material_page_count_check CHECK (page_count >= 0),
+    preview_structure jsonb,
     file_size_bytes bigint CONSTRAINT material_file_size_bytes_check CHECK (file_size_bytes >= 0),
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );

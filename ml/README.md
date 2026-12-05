@@ -117,6 +117,9 @@ API генерации принимает PDF/DOCX/TXT на POST /v1/tests/jobs 
 ручной проверки сохраняются локально. Предложенные метрики и ограничения:
 [docs/evaluation.md](docs/evaluation.md).
 
+Извлечение глав и страниц для модального окна описано в
+[docs/document-preview.md](docs/document-preview.md).
+
 ## Docker
 
 Для /health не нужен ключ:

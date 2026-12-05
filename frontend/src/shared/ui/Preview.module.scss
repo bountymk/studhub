@@ -91,6 +91,29 @@
   }
 }
 
+.documentNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  select {
+    max-width: min(320px, 60vw);
+    padding: 4px 8px;
+    border: 1px solid $input-border;
+    border-radius: 6px;
+    background: $bg-base;
+    color: inherit;
+  }
+}
+
 .destinations,
 .spaceFooter {
   display: flex;

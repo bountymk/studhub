@@ -3,7 +3,7 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -16,10 +16,11 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query
 from app.core.material_deletion import removed_material_file
+from app.core.preview_ml import index_material_structure
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial, Subject
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
-from app.schemas.material import MaterialDuplicateRead, MaterialRead, MaterialUpdate
+from app.schemas.material import MaterialDuplicateRead, MaterialRead, MaterialStructureRead, MaterialUpdate
 from app.schemas.space_material import SpaceMaterialRead
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ def find_duplicate_material(file_hash: str, db: Session) -> Material | None:
 )
 def upload_material(
     space_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(..., description="Файл PDF, DOCX или TXT", json_schema_extra={"format": "binary"}),
     user: CurrentUser = Depends(get_current_user),
     title: str | None = Depends(_get_upload_title),
@@ -166,6 +168,7 @@ def upload_material(
             logger.exception("Не удалось сохранить материал")
             raise HTTPException(status_code=503, detail="Не удалось сохранить материал") from exc
         raise
+    background_tasks.add_task(index_material_structure, result.id)
     return result
 
 
@@ -432,6 +435,28 @@ def _accessible_file_material(db, material_id, user):
         raise HTTPException(status_code=404, detail="Материал не найден")
 
     return material
+
+
+@router.get(
+    "/materials/{material_id}/structure",
+    response_model=MaterialStructureRead,
+    summary="Получить главы и страницы предпросмотра материала",
+)
+def material_structure(
+    material_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    response: Response,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    material = _accessible_file_material(db, material_id, user)
+    _get_material_file_path(material)
+    response.headers["Cache-Control"] = "no-store"
+    if material.preview_structure is not None:
+        return MaterialStructureRead.model_validate(material.preview_structure)
+    # Older uploads and temporary ML failures get another opportunity when opened.
+    background_tasks.add_task(index_material_structure, material.id)
+    return MaterialStructureRead(status="pending")
 
 
 @router.get("/materials/{material_id}/preview", summary="Получить текст документа DOCX")

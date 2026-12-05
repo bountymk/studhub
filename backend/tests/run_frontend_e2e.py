@@ -60,7 +60,7 @@ def main() -> int:
                 connection.exec_driver_sql(sql)
 
         import uvicorn
-        from fastapi import Request
+        from fastapi import HTTPException, Request
         from reportlab.pdfgen import canvas
         from app.core import database, security
         from app.main import app
@@ -130,6 +130,20 @@ def main() -> int:
                 }
 
             # Only the provider boundary is replaced; browser requests use real API/DB/auth.
+            @app.post("/__ml_stub__/v1/documents/structure", include_in_schema=False)
+            async def structure_stub(request: Request):
+                assert "authorization" not in request.headers
+                async with request.form() as form:
+                    file = form["file"]
+                    if not file.filename.endswith(".pdf"):
+                        raise HTTPException(status_code=415)
+                return {
+                    "format": "pdf",
+                    "page_count": 2,
+                    "sections": [{"title": "Вторая глава", "level": 1, "page": 2, "line": None}],
+                    "pages": None,
+                }
+
             @app.post("/__ml_stub__/v1/spaces/{space_id}/summary", include_in_schema=False)
             async def summary_stub(space_id: uuid.UUID, request: Request):
                 import hashlib

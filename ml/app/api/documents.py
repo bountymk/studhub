@@ -9,9 +9,26 @@ from app.core.errors import MLServiceError
 from app.schemas.common import ErrorResponse
 from app.schemas.documents import DocumentAnalysisV2, SpaceSummary, SummaryLength, SummaryOptions
 from app.services.documents import SpaceMaterial, process_document, process_space
+from app.services.preview import DocumentStructure, extract_structure
 
 router = APIRouter(prefix="/v1", tags=["documents"])
 SUMMARY_ERRORS = {status: {"model": ErrorResponse} for status in (413, 415, 422, 502, 503, 504)}
+
+
+@router.post(
+    "/documents/structure",
+    response_model=DocumentStructure,
+    responses={status: {"model": ErrorResponse} for status in (413, 415, 422)},
+)
+async def document_structure(
+    file: Annotated[UploadFile, File()],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DocumentStructure:
+    try:
+        data = await file.read(settings.max_upload_bytes + 1)
+    finally:
+        await file.close()
+    return await run_in_threadpool(extract_structure, data, file.filename or "", settings)
 
 
 @router.post(

@@ -1,0 +1,131 @@
+{
+  "issue": "https://github.com/bountymk/studhub/issues/28",
+  "sprint": 5,
+  "mode": "local_asgi_testclient",
+  "endpoint": "POST /v1/documents/structure",
+  "samples_per_fixture": 30,
+  "environment": "Python 3.11 on Windows; synthetic files generated with pypdf and python-docx",
+  "measurement": "Includes multipart parsing, structure extraction and JSON serialization; excludes remote HTTP, database and browser rendering.",
+  "deepseek_calls": 0,
+  "cases": [
+    {
+      "fixture": "bookmarked.pdf",
+      "size_bytes": 1215,
+      "http_status": 200,
+      "latency_ms": {
+        "p50": 2.98,
+        "p95": 3.37
+      },
+      "result": {
+        "format": "pdf",
+        "page_count": 3,
+        "sections": [
+          {
+            "title": "Часть первая",
+            "level": 1,
+            "page": 1,
+            "line": null
+          },
+          {
+            "title": "Обзор",
+            "level": 2,
+            "page": 3,
+            "line": null
+          }
+        ],
+        "pages": null
+      }
+    },
+    {
+      "fixture": "headings.docx",
+      "size_bytes": 36780,
+      "http_status": 200,
+      "latency_ms": {
+        "p50": 9.39,
+        "p95": 15.43
+      },
+      "result": {
+        "format": "docx",
+        "page_count": 2,
+        "sections": [
+          {
+            "title": "Устройство сети",
+            "level": 1,
+            "page": 1,
+            "line": 0
+          },
+          {
+            "title": "Протокол TCP",
+            "level": 2,
+            "page": 2,
+            "line": 0
+          }
+        ],
+        "pages": [
+          "Устройство сети\nМаршрутизатор передаёт пакеты.\n",
+          "Протокол TCP\nTCP обеспечивает надёжную доставку."
+        ]
+      }
+    },
+    {
+      "fixture": "notes-utf16.txt",
+      "size_bytes": 98,
+      "http_status": 200,
+      "latency_ms": {
+        "p50": 2.38,
+        "p95": 2.68
+      },
+      "result": {
+        "format": "txt",
+        "page_count": 1,
+        "sections": [
+          {
+            "title": "Учебник",
+            "level": 1,
+            "page": 1,
+            "line": 0
+          },
+          {
+            "title": "Подраздел",
+            "level": 2,
+            "page": 1,
+            "line": 2
+          }
+        ],
+        "pages": [
+          "# Учебник\nПервая строка\n## Подраздел\nСодержание"
+        ]
+      }
+    },
+    {
+      "fixture": "50-pages-without-bookmarks.pdf",
+      "size_bytes": 21205,
+      "http_status": 200,
+      "latency_ms": {
+        "p50": 27.81,
+        "p95": 30.46
+      },
+      "result": {
+        "page_count": 50,
+        "chapter_count": 50,
+        "first_chapter": {
+          "title": "Chapter 1: Routing",
+          "level": 1,
+          "page": 1,
+          "line": null
+        },
+        "last_chapter": {
+          "title": "Chapter 50: Routing",
+          "level": 1,
+          "page": 50,
+          "line": null
+        }
+      }
+    }
+  ],
+  "regression_checks": [
+    "ml/tests/test_preview.py",
+    "backend/tests/test_document_preview.py",
+    "frontend/tests/api-integration.spec.ts"
+  ]
+}
