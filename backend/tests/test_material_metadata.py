@@ -25,7 +25,7 @@ def data(db_session, tmp_path, monkeypatch):
     db_session.flush()
     identifier = uuid.uuid4()
     row = Material(
-        id=identifier, user_id=owner, space_id=source.id, subject_id=first.id,
+        is_public=source.is_public, id=identifier, user_id=owner, space_id=source.id, subject_id=first.id,
         title=f"Original-{identifier}", file_type="txt", file_url=f"/materials/{identifier}/file",
         authors="Original author", description="Description", file_size_bytes=13,
     )

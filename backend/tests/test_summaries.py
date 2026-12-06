@@ -39,7 +39,7 @@ def summary_data(db_session, tmp_path, monkeypatch):
     def material(source, data=b"Transactions isolate operations.", file_type="txt"):
         identifier = uuid.uuid4()
         row = Material(
-            id=identifier, space_id=source.id, subject_id=subject.id, user_id=source.user_id,
+            is_public=source.is_public, id=identifier, space_id=source.id, subject_id=subject.id, user_id=source.user_id,
             title="Lecture", file_type=file_type, file_url=f"/materials/{identifier}/file",
             file_size_bytes=len(data),
         )
@@ -324,10 +324,10 @@ def test_private_source_and_changed_selection_prevent_export(db_client, db_sessi
     borrowed = data.material(public, b"Public lecture")
     data.link(data.target, borrowed)
     assert _post(db_client, data).status_code == 200
-    public.is_public = False
+    borrowed.is_public = False
     db_session.flush()
     assert _pdf(db_client, data).status_code == 409
-    public.is_public = True
+    borrowed.is_public = True
     db_session.flush()
     data.material(data.target, b"New lecture")
     assert _pdf(db_client, data).status_code == 409
@@ -336,10 +336,11 @@ def test_private_source_and_changed_selection_prevent_export(db_client, db_sessi
 def test_changed_access_during_generation_does_not_replace_summary(db_client, db_session, summary_data, ml_stub):
     data = summary_data
     public = data.space(data.other, public=True)
-    data.link(data.target, data.material(public))
+    borrowed = data.material(public)
+    data.link(data.target, borrowed)
     old = _post(db_client, data).json()
     def close_source():
-        public.is_public = False
+        borrowed.is_public = False
         db_session.flush()
     ml_stub.callback = close_source
     assert _post(db_client, data).status_code == 409

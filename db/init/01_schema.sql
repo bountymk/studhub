@@ -33,6 +33,7 @@ CREATE TABLE public.material (
     space_id uuid NOT NULL,
     subject_id uuid NOT NULL,
     user_id uuid NOT NULL,
+    is_public boolean DEFAULT false NOT NULL,
     title text NOT NULL,
     file_url text,
     file_type text,

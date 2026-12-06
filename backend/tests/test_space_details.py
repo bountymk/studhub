@@ -33,7 +33,7 @@ def details_data(db_session, tmp_path, monkeypatch):
     def material(source, *, created_at=timestamp):
         identifier = uuid.uuid4()
         row = Material(
-            id=identifier, space_id=source.id, subject_id=source.subject_id,
+            is_public=source.is_public, id=identifier, space_id=source.id, subject_id=source.subject_id,
             user_id=source.user_id, title="Lecture", file_type="txt",
             file_url=f"/materials/{identifier}/file", authors="Author",
             description="Material description", file_size_bytes=123, created_at=created_at,
@@ -210,7 +210,7 @@ def test_tests_and_summaries_cover_whole_space_not_just_page(db_client, details_
         assert all(row["content"] == "Saved summary" and row["length"] == "short" for row in payload["summaries"])
 
 
-def test_closing_source_hides_material_summary_and_test_despite_links(db_client, db_session, details_data):
+def test_hiding_material_hides_summary_and_test_despite_links(db_client, db_session, details_data):
     data = details_data
     source = data.space(data.author, public=True)
     original = data.material(source)
@@ -223,7 +223,7 @@ def test_closing_source_hides_material_summary_and_test_despite_links(db_client,
     visible = _get(db_client, data).json()
     assert visible["materials"]["total"] == 1
     assert len(visible["tests"]) == len(visible["summaries"]) == 1
-    source.is_public = False
+    original.is_public = False
     db_session.flush()
     hidden = _get(db_client, data).json()
     assert hidden["materials"]["items"] == [] and hidden["materials"]["total"] == 0

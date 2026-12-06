@@ -95,7 +95,7 @@ def test_upload_persists_metadata_and_file(
     resp = _upload(db_client, space, owner, filename, content, data={"title": "  Первая лекция  "})
     assert resp.status_code == 201
     data = resp.json()
-    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
+    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "is_public", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
     assert data["space_id"] == str(space.id)
     assert data["subject_id"] == str(space.subject_id)
     assert data["user_id"] == str(owner)
@@ -454,7 +454,7 @@ def test_storage_failure_rolls_back_record(db_client, db_session, space, owner, 
     assert db_session.scalar(select(Material).where(Material.space_id == space_id)) is None
 
 
-def test_download_checks_current_space_visibility(db_client, db_session, space, owner):
+def test_download_checks_current_material_visibility(db_client, db_session, space, owner):
     data = _upload(db_client, space, owner).json()
     reader = auth_header(make_token(uuid.uuid4()))
     assert db_client.get(data["file_url"]).status_code == 401
@@ -462,9 +462,14 @@ def test_download_checks_current_space_visibility(db_client, db_session, space, 
     assert db_client.get(data["file_url"], headers=reader).status_code == 404
     space.is_public = True
     db_session.flush()
+    assert db_client.get(data["file_url"], headers=reader).status_code == 404
+    path = f"/api/v1/materials/{data['id']}/privacy"
+    assert db_client.patch(path, json={"is_public": True}, headers=auth_header(make_token(owner))).status_code == 200
     assert db_client.get(data["file_url"], headers=reader).status_code == 200
     space.is_public = False
     db_session.flush()
+    assert db_client.get(data["file_url"], headers=reader).status_code == 200
+    assert db_client.patch(path, json={"is_public": False}, headers=auth_header(make_token(owner))).status_code == 200
     assert db_client.get(data["file_url"], headers=reader).status_code == 404
 
 

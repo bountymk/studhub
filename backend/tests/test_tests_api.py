@@ -48,7 +48,7 @@ def data(db_session, tmp_path, monkeypatch):
     def material(source, content=b"Transactions commit or roll back.", file_type="txt"):
         identifier = uuid.uuid4()
         row = Material(
-            id=identifier,
+            is_public=source.is_public, id=identifier,
             space_id=source.id,
             subject_id=subject.id,
             user_id=source.user_id,
@@ -481,13 +481,13 @@ def test_generation_error_rolls_back(db_client, db_session, data, ml, status, ex
     )
 
 
-def test_source_closed_during_generation_is_not_saved(db_client, db_session, data, ml):
+def test_material_hidden_during_generation_is_not_saved(db_client, db_session, data, ml):
     source_space = data.space(data.other, public=True)
     source = data.material(source_space)
     data.link(data.target, source)
 
     def callback(request):
-        source_space.is_public = False
+        source.is_public = False
         db_session.flush()
 
     ml.callback = callback
@@ -555,6 +555,7 @@ def test_copy_persistence_no_file_or_material_copy_and_source_revocation(
     original = db_session.get(Quiz, uuid.UUID(source["id"]))
     payload_before = deepcopy(original.payload)
     data.target.is_public = True
+    data.original.is_public = True
     db_session.flush()
     target = data.space(data.other, public=True)
     files_before = {p.name: p.read_bytes() for p in data.folder.iterdir()}
@@ -599,7 +600,7 @@ def test_copy_persistence_no_file_or_material_copy_and_source_revocation(
             f"/spaces/{target.id}", headers=headers(data.other)
         ).json()["tests"]
     )
-    data.target.is_public = False
+    data.original.is_public = False
     db_session.flush()
     assert (
         db_client.get(

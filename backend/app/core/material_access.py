@@ -8,11 +8,15 @@ from app.core.security import CurrentUser
 from app.models import Material, Space, SpaceMaterial
 
 
+def can_read_material(material: Material, user: CurrentUser) -> bool:
+    return material.user_id == user.id or material.is_public
+
+
 def accessible_material_query(user: CurrentUser, db: Session, space_id: uuid.UUID | None = None):
     query = (
         select(Material)
         .join(Space, Space.id == Material.space_id)
-        .where(or_(Space.user_id == user.id, Space.is_public.is_(True)))
+        .where(or_(Material.user_id == user.id, Material.is_public.is_(True)))
     )
     if space_id is not None:
         space = db.get(Space, space_id)

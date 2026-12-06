@@ -35,7 +35,7 @@ def data(db_session, tmp_path, monkeypatch):
 
     def material(source, day=1, **values):
         identifier = uuid.uuid4()
-        row = Material(id=identifier, user_id=source.user_id, subject_id=subject.id,
+        row = Material(is_public=source.is_public, id=identifier, user_id=source.user_id, subject_id=subject.id,
                        space_id=source.id, title=f"Material-{identifier}", file_type="txt",
                        file_url=f"/materials/{identifier}/file", created_at=date(day), **values)
         db_session.add(row)
@@ -125,13 +125,13 @@ def test_public_borrowed_material_without_subscription_is_included(db_client, da
     assert result["recent_materials"][0]["id"] == str(original.id)
 
 
-def test_closing_source_removes_material_counts_and_hidden_activity(db_client, db_session, data):
+def test_hiding_material_removes_counts_and_hidden_activity(db_client, db_session, data):
     target = data.space(public=True)
     source = data.space(data.author, True)
     original = data.material(source)
     data.link(target, original, day=50)
     assert dashboard(db_client, data).json()["spaces"][0]["materials_count"] == 1
-    source.is_public = False
+    original.is_public = False
     db_session.flush()
     result = dashboard(db_client, data).json()
     assert result["recent_materials"] == []

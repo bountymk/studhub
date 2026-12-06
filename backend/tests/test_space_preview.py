@@ -88,13 +88,14 @@ def test_public_preview_summary_requires_all_sources_to_remain_readable(
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     source = data.space(public=True)
     material = data.material(source, b'Linked source for summary')
     data.link(data.target, material)
     assert _post(db_client, data).status_code == 200
     response = preview(db_client, data, data.other)
     assert response.status_code == 200 and response.json()['space_summary'] is not None
-    source.is_public = False
+    material.is_public = False
     db_session.flush()
     assert preview(db_client, data, data.other).json()['space_summary'] is None
     assert preview(db_client, data).json()['space_summary'] is not None

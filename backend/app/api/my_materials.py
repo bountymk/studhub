@@ -74,7 +74,7 @@ def _decode_cursor(value, scope):
         "Только оригиналы с user_id текущего пользователя, включая его приватные материалы. "
         "Чужие файлы, подписки и привязки список не расширяют. Поиск без учёта регистра "
         "по названию, автору и описанию; %, _ и / ищутся как обычные символы. "
-        "public/private определяется публичностью исходного пространства. "
+        "public/private определяется собственным флагом материала независимо от пространства. "
         "Сортировка: created_at DESC, id DESC. Передайте next_cursor из предыдущего ответа "
         "с теми же фильтрами; при смене фильтров уберите cursor. Курсор не является снимком БД."
     ),
@@ -104,12 +104,12 @@ def list_my_materials(
     position = _decode_cursor(cursor, scope) if cursor is not None else None
     try:
         statement = (
-            select(Material, Space.is_public)
+            select(Material, Material.is_public)
             .join(Space, Space.id == Material.space_id)
             .where(Material.user_id == user.id)
         )
         if privacy != "all":
-            statement = statement.where(Space.is_public.is_(privacy == "public"))
+            statement = statement.where(Material.is_public.is_(privacy == "public"))
         if subject_id is not None:
             statement = statement.where(Material.subject_id == subject_id)
         if needle is not None:
@@ -134,9 +134,8 @@ def list_my_materials(
             items=[
                 MyMaterialRead(
                     **MaterialRead.model_validate(material).model_dump(),
-                    is_public=is_public,
                 )
-                for material, is_public in visible
+                for material, _is_public in visible
             ],
             next_cursor=_encode_cursor(visible[-1][0], scope) if has_more else None,
             has_more=has_more,

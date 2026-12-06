@@ -18,7 +18,12 @@ from app.core.database import get_db
 from app.core.material_access import accessible_material_query
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial
-from app.schemas.material import CatalogMaterialRead, MaterialDownloadLink, MaterialPage, MaterialRead
+from app.schemas.material import (
+    CatalogMaterialRead,
+    MaterialDownloadLink,
+    MaterialPage,
+    MaterialRead,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/materials", tags=["catalog"])
@@ -48,6 +53,7 @@ def _catalog_ordering(columns, sort: CatalogSort):
     },
 )
 def list_catalog_materials(
+    response: Response,
     subject_id: uuid.UUID | None = Query(default=None, description="UUID предмета"),
     space_id: uuid.UUID | None = Query(default=None, description="Материалы своего или публичного пространства"),
     search: str | None = Query(default=None, min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
@@ -57,6 +63,7 @@ def list_catalog_materials(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "no-store"
     try:
         additions = (
             select(SpaceMaterial.material_id, func.count().label("additions_count"))
@@ -68,8 +75,7 @@ def list_catalog_materials(
             .add_columns(func.coalesce(additions.c.additions_count, 0).label("additions_count"))
             .outerjoin(additions, additions.c.material_id == Material.id)
         )
-        if space_id is None:
-            query = query.where(Space.is_public.is_(True))
+        query = query.where(Material.is_public.is_(True))
         if subject_id is not None:
             query = query.where(Material.subject_id == subject_id)
         if search is not None:
@@ -111,7 +117,7 @@ def _get_public_material(material_id: uuid.UUID, db: Session) -> Material:
         material = db.scalar(
             select(Material)
             .join(Space, Space.id == Material.space_id)
-            .where(Material.id == material_id, Space.is_public.is_(True))
+            .where(Material.id == material_id, Material.is_public.is_(True))
         )
     except SQLAlchemyError as exc:
         db.rollback()

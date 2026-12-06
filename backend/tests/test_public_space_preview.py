@@ -159,6 +159,7 @@ def test_only_ready_tests_are_returned_without_answer_keys(
 ):
     data = quiz_data
     data.target.is_public = True
+    data.original.is_public = True
     test = quiz_fixtures.generated(db_client, data)
     legacy = quiz_fixtures.Quiz(
         space_id=data.target.id, material_id=data.original.id, title="No questions"
@@ -192,6 +193,7 @@ def test_ready_test_with_lost_foreign_source_is_hidden(
 ):
     data = quiz_data
     data.target.is_public = True
+    data.original.is_public = True
     source = data.space(data.third, public=True)
     material = data.material(source)
     data.link(data.target, material)
@@ -201,7 +203,7 @@ def test_ready_test_with_lost_foreign_source_is_hidden(
     assert generated.status_code == 200
     assert len(preview(db_client, data, data.other).json()["tests"]) == 1
     if change == "close":
-        source.is_public = False
+        material.is_public = False
     else:
         db_session.delete(material)
     db_session.flush()
@@ -215,6 +217,7 @@ def test_saved_summary_is_ready_independently_of_material_page(
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     generated = _post(db_client, data)
     assert generated.status_code == 200
     response = preview(db_client, data, data.other, limit=1, offset=100)
@@ -231,6 +234,7 @@ def test_changed_material_set_marks_summary_outdated(
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     assert _post(db_client, data).status_code == 200
     if change == "add":
         data.material(data.target, b"New synthetic lecture")
@@ -248,17 +252,18 @@ def test_changed_material_set_marks_summary_outdated(
     assert len(ml_stub.calls) == 1
 
 
-def test_closed_source_hides_summary_text_and_source_identifiers(
+def test_hidden_material_hides_summary_text_and_source_identifiers(
     db_client, db_session, summary_data, ml_stub
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     source = data.space(public=True)
     material = data.material(source, b"Synthetic private source")
     data.link(data.target, material)
     assert _post(db_client, data).status_code == 200
     assert preview(db_client, data, data.other).json()["summary_status"] == "ready"
-    source.is_public = False
+    material.is_public = False
     db_session.flush()
     response = preview(db_client, data, data.other)
     assert response.json()["summary_status"] == "outdated"
@@ -272,6 +277,7 @@ def test_invalid_stored_summary_returns_safe_503(
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     assert _post(db_client, data).status_code == 200
     row = db_session.scalar(select(SpaceSummary).where(SpaceSummary.space_id == data.target.id))
     payload = deepcopy(row.payload)
@@ -316,6 +322,7 @@ def test_preview_only_reads_metadata_and_never_subscribes_or_calls_ml(
 ):
     data = summary_data
     data.target.is_public = True
+    data.original.is_public = True
     assert _post(db_client, data).status_code == 200
     identifier = data.target.id
     headers = auth_header(make_token(data.other))

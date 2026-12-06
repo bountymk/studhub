@@ -50,8 +50,8 @@ def main() -> int:
                 JOIN subjects ON subjects.position = (n - 1) % subjects.total + 1
             """))
             connection.execute(text("""
-                INSERT INTO public.material (space_id, subject_id, user_id, title, created_at)
-                SELECT space.id, space.subject_id, space.user_id,
+                INSERT INTO public.material (space_id, subject_id, user_id, is_public, title, created_at)
+                SELECT space.id, space.subject_id, space.user_id, space.is_public,
                     CASE WHEN n % 3 = 0 THEN 'Алгебра ' ELSE 'Лекция ' END || lpad(n::text, 5, '0'),
                     TIMESTAMPTZ '2026-01-01 00:00:00+00' + n * INTERVAL '1 second'
                 FROM public.space CROSS JOIN generate_series(1, 100) AS n

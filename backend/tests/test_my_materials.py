@@ -35,6 +35,7 @@ def data(db_session):
         fields = dict(
             id=identifier,
             user_id=source.user_id,
+            is_public=source.is_public,
             space_id=source.id,
             subject_id=source.subject_id,
             title="Учебник",
@@ -98,7 +99,7 @@ def test_only_uploaded_originals_not_foreign_catalog_subscriptions_or_links(
 
 
 @pytest.mark.parametrize("privacy", ["all", "public", "private"])
-def test_privacy_follows_original_space(db_client, data, privacy):
+def test_privacy_follows_material_flag(db_client, data, privacy):
     private = data.material(data.space())
     public = data.material(data.space(public=True))
     data.material(data.space(data.other, True))
@@ -117,7 +118,7 @@ def test_privacy_change_is_visible_without_reupload(db_client, db_session, data)
     source = data.space(public=True)
     item = data.material(source)
     assert identifiers(listing(db_client, data, privacy="public")) == [str(item.id)]
-    source.is_public = False
+    item.is_public = False
     db_session.flush()
     assert identifiers(listing(db_client, data, privacy="public")) == []
     assert identifiers(listing(db_client, data, privacy="private")) == [str(item.id)]

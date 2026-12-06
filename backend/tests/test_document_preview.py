@@ -48,9 +48,15 @@ def test_docx_preview_authorization_publicity_and_missing_file(db_client, db_ses
     assert db_client.get(path, headers=other).status_code == 404
     space.is_public = True
     db_session.flush()
+    assert db_client.get(path, headers=other).status_code == 404
+    privacy_path = f"/api/v1/materials/{uploaded['id']}/privacy"
+    owner_headers = auth_header(make_token(owner))
+    assert db_client.patch(privacy_path, json={"is_public": True}, headers=owner_headers).status_code == 200
     assert db_client.get(path, headers=other).status_code == 200
     space.is_public = False
     db_session.flush()
+    assert db_client.get(path, headers=other).status_code == 200
+    assert db_client.patch(privacy_path, json={"is_public": False}, headers=owner_headers).status_code == 200
     assert db_client.get(path, headers=other).status_code == 404
     (upload_dir / f"{uploaded['id']}.docx").unlink()
     assert db_client.get(path, headers=auth_header(make_token(owner))).status_code == 404
