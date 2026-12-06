@@ -14,7 +14,7 @@ from app.core.test_access import readable_test_sources
 from app.models import Material, Space, SpaceSummary, Subject, Summary, Test
 from app.schemas.material import MaterialRead
 from app.schemas.space import (
-    SpaceCreate, SpaceDetailsRead, SpaceMaterialsPage, SpaceRead,
+    PublicSpacePreviewRead, SpaceCreate, SpaceDetailsRead, SpaceMaterialsPage, SpaceRead,
     SpaceSummaryRead, SpaceTestRead, SpaceUpdate,
 )
 from app.schemas.space_summary import SpaceSummaryRead as GeneratedSpaceSummaryRead
@@ -129,12 +129,15 @@ def preview_space(
     return _space_details(space_id, limit, offset, user, db, allow_public=True)
 
 
-def _space_details(space_id, limit, offset, user, db, *, allow_public=False):
+def _space_details(space_id, limit, offset, user, db, *, allow_public=False, public_only=False):
     try:
-        if allow_public:
+        if allow_public or public_only:
+            visibility = Space.is_public.is_(True)
+            if not public_only:
+                visibility = or_(Space.user_id == user.id, visibility)
             space = db.scalar(select(Space).where(
                 Space.id == space_id,
-                or_(Space.user_id == user.id, Space.is_public.is_(True)),
+                visibility,
             ))
             if space is None:
                 raise HTTPException(status_code=404, detail="Пространство не найдено")
@@ -160,13 +163,17 @@ def _space_details(space_id, limit, offset, user, db, *, allow_public=False):
             .select_from(totals).outerjoin(page, true())
             .order_by(page.c.created_at.desc(), page.c.id)
         ).all()
-        tests = db.scalars(
-            select(Test)
-            .where(Test.space_id == space_id, or_(
+        test_query = select(Test).where(Test.space_id == space_id)
+        if public_only:
+            # A legacy row without saved questions is not a ready-to-take test.
+            test_query = test_query.where(Test.payload.is_not(None), readable_test_sources(user, db))
+        else:
+            test_query = test_query.where(or_(
                 and_(Test.payload.is_(None), Test.material_id.in_(accessible_ids)),
                 and_(Test.payload.is_not(None), readable_test_sources(user, db)),
             ))
-            .order_by(Test.created_at.desc(), Test.id)
+        tests = db.scalars(
+            test_query.order_by(Test.created_at.desc(), Test.id)
         ).all()
         summaries = db.scalars(
             select(Summary).where(Summary.material_id.in_(accessible_ids))
@@ -178,14 +185,17 @@ def _space_details(space_id, limit, offset, user, db, *, allow_public=False):
             .where(SpaceSummary.space_id == space_id)
         ).one_or_none()
         space_summary = None
+        summary_status = "not_generated"
         if saved is not None:
+            summary_status = "outdated"
             row, current_ids = saved
             document = GeneratedSpaceSummaryRead.model_validate(row.payload)
             if document.id != row.id or document.space_id != space_id:
                 raise ValueError("Mismatched stored summary")
             if {source.material_id for source in document.materials} == set(current_ids or []):
                 space_summary = document
-        return SpaceDetailsRead(
+                summary_status = "ready"
+        details = dict(
             **SpaceRead.model_validate(space).model_dump(),
             materials=SpaceMaterialsPage(
                 items=[MaterialRead.model_validate(row[0]) for row in rows if row[0] is not None],
@@ -195,6 +205,9 @@ def _space_details(space_id, limit, offset, user, db, *, allow_public=False):
             summaries=[SpaceSummaryRead.model_validate(summary) for summary in summaries],
             space_summary=space_summary,
         )
+        if public_only:
+            return PublicSpacePreviewRead(**details, summary_status=summary_status)
+        return SpaceDetailsRead(**details)
     except (ValidationError, ValueError):
         raise HTTPException(status_code=503, detail="Не удалось прочитать сохранённые данные пространства") from None
     except SQLAlchemyError as exc:
