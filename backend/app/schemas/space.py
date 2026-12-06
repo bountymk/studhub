@@ -71,3 +71,10 @@ class SpaceDetailsRead(SpaceRead):
     space_summary: GeneratedSpaceSummaryRead | None = Field(
         default=None, description="Общая выжимка по актуальному набору доступных материалов, иначе null"
     )
+
+
+class PublicSpacePreviewRead(SpaceDetailsRead):
+    is_public: Literal[True]
+    summary_status: Literal["not_generated", "ready", "outdated"] = Field(
+        description="Общая выжимка: ещё не создана, актуальна или набор доступных источников изменился"
+    )
