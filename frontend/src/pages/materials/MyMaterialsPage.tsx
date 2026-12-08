@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Eye, Lock, LockOpen, Pencil, Plus } from 'lucide-react'
-import { toast } from 'sonner'
+import { Eye, Folder, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { toast } from '@/shared/ui/toasts'
 import { Header } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
   DATA_CHANGED_EVENT,
-  downloadMaterial,
   getCatalog,
   materialFormat,
   notifyDataChanged,
@@ -20,6 +19,7 @@ import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { UploadModal } from '@/shared/ui/UploadModal'
 import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
+import { DeleteMaterialDialog } from './DeleteMaterialDialog'
 import { EditMaterialDialog } from './EditMaterialDialog'
 import styles from './MyMaterialsPage.module.scss'
 
@@ -79,6 +79,7 @@ export function MyMaterialsPage() {
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const [preview, setPreview] = useState<MaterialDto | null>(null)
   const [editing, setEditing] = useState<MaterialDto | null>(null)
+  const [deleting, setDeleting] = useState<MaterialDto | null>(null)
   const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
@@ -118,6 +119,7 @@ export function MyMaterialsPage() {
   const visibleBatch = visible.slice(0, rowLimit)
   const loading = materialsQuery.isPending || contextQuery.isPending
   const error = materialsQuery.error ?? contextQuery.error
+  const noMaterials = !loading && !error && ownMaterials.length === 0
   const hasMore = !loading && !error && visible.length > rowLimit
   const publicSpacesInView = [
     ...new Set(
@@ -181,17 +183,6 @@ export function MyMaterialsPage() {
     scrollArea.current?.scrollTo({ top: 0 })
   }
 
-  async function handleDownload(material: MaterialDto) {
-    try {
-      await downloadMaterial(material)
-      toast.success('Скачивание началось')
-    } catch (reason) {
-      toast.error(
-        reason instanceof Error ? reason.message : 'Не удалось скачать материал'
-      )
-    }
-  }
-
   async function handleMaterialSaved(updated: MaterialDto) {
     const queryKey = ownMaterialsQueryKey(userId)
     await queryClient.cancelQueries({ queryKey })
@@ -204,6 +195,27 @@ export function MyMaterialsPage() {
     setEditing(null)
     toast.success('Изменения сохранены')
   }
+
+  async function handleMaterialDeleted(materialId: string) {
+    const queryKey = ownMaterialsQueryKey(userId)
+    await queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData<MaterialDto[]>(queryKey, (materials) =>
+      materials?.filter((material) => material.id !== materialId)
+    )
+    setDeleting(null)
+    notifyDataChanged()
+    toast.success('Материал удалён')
+  }
+
+  const uploadButton = (
+    <button
+      className={styles.uploadButton}
+      type="button"
+      onClick={() => setIsUploadOpen(true)}
+    >
+      <Plus size={17} aria-hidden="true" /> Загрузить материал
+    </button>
+  )
 
   return (
     <div className={styles.layout}>
@@ -221,9 +233,7 @@ export function MyMaterialsPage() {
         />
         <div className={styles.title}>
           <h1>Мои материалы</h1>
-          <button type="button" onClick={() => setIsUploadOpen(true)}>
-            <Plus size={17} aria-hidden="true" /> Загрузить материал
-          </button>
+          {!noMaterials && uploadButton}
         </div>
         <div className={styles.filters}>
           <div
@@ -284,7 +294,12 @@ export function MyMaterialsPage() {
           aria-label="Список моих материалов"
           tabIndex={0}
         >
-          <div role="table" aria-label="Мои материалы" aria-busy={loading}>
+          <div
+            role="table"
+            aria-label="Мои материалы"
+            aria-busy={loading}
+            hidden={noMaterials}
+          >
             <div className={styles.columns} role="row">
               <span role="columnheader">Формат</span>
               <span role="columnheader">Название материала и автор</span>
@@ -397,12 +412,13 @@ export function MyMaterialsPage() {
                           <Pencil size={17} aria-hidden="true" />
                         </button>
                         <button
+                          className={styles.deleteAction}
                           type="button"
-                          aria-label={'Скачать ' + material.title}
-                          title="Скачать"
-                          onClick={() => void handleDownload(material)}
+                          aria-label={'Удалить ' + material.title}
+                          title="Удалить материал"
+                          onClick={() => setDeleting(material)}
                         >
-                          <Download size={18} aria-hidden="true" />
+                          <Trash2 size={18} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -429,18 +445,27 @@ export function MyMaterialsPage() {
               </button>
             </div>
           )}
-          {!loading && !error && visible.length === 0 && (
+          {noMaterials && (
+            <section
+              className={styles.emptyInventory}
+              aria-labelledby="my-materials-empty-title"
+            >
+              <span className={styles.emptyFolder}>
+                <Folder size={32} aria-hidden="true" />
+              </span>
+              <h2 id="my-materials-empty-title">
+                У вас пока нет загруженных материалов
+              </h2>
+              <p>
+                Загрузите лекции, конспекты или методички, чтобы управлять ими и
+                делиться с одногруппниками
+              </p>
+              {uploadButton}
+            </section>
+          )}
+          {!loading && !error && !noMaterials && visible.length === 0 && (
             <div className={styles.empty}>
-              <SearchEmptyState
-                title={
-                  ownMaterials.length === 0 ? 'Пока нет материалов' : undefined
-                }
-                description={
-                  ownMaterials.length === 0
-                    ? 'Загрузите первый материал, чтобы он появился в списке.'
-                    : 'В вашем каталоге пока нет материалов, соответствующих критериям поиска'
-                }
-              />
+              <SearchEmptyState description="В вашем каталоге пока нет материалов, соответствующих критериям поиска" />
             </div>
           )}
           {hasMore && (
@@ -476,6 +501,20 @@ export function MyMaterialsPage() {
             }
             onClose={() => setEditing(null)}
             onSaved={handleMaterialSaved}
+          />
+        )}
+        {deleting && (
+          <DeleteMaterialDialog
+            material={deleting}
+            subject={subjectsById.get(deleting.subject_id)}
+            additions={additionsById.get(deleting.id)}
+            size={
+              deleting.file_size_bytes == null
+                ? undefined
+                : formatSize(deleting.file_size_bytes)
+            }
+            onClose={() => setDeleting(null)}
+            onDeleted={handleMaterialDeleted}
           />
         )}
       </main>

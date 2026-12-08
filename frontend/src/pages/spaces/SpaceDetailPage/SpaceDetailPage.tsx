@@ -13,7 +13,7 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/shared/ui/toasts'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
@@ -191,6 +191,9 @@ export function SpaceDetailPage() {
 
   const summaryMutation = useMutation({
     mutationFn: () => generateSpaceSummary(id!),
+    onMutate: () => {
+      toast.info('Генерация ИИ-выжимки запущена')
+    },
 
     onSuccess: (result) => {
       queryClient.setQueryData<SpaceDetailsDto>(['space', id], (current) =>
@@ -578,10 +581,18 @@ export function SpaceDetailPage() {
                           <div className={styles.cardContent} key={material.id}>
                             <div className={styles.cardHeader}>
                               <div className={styles.cardTitleBlock}>
-                                <h3><button type="button" className={styles.previewTitle} onClick={(event) => {
-                                  event.stopPropagation()
-                                  setPreview(material)
-                                }}>{material.title}</button></h3>
+                                <h3>
+                                  <button
+                                    type="button"
+                                    className={styles.previewTitle}
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      setPreview(material)
+                                    }}
+                                  >
+                                    {material.title}
+                                  </button>
+                                </h3>
                               </div>
 
                               <div className={styles.menuWrapper}>
@@ -766,7 +777,12 @@ export function SpaceDetailPage() {
             isGenerating={testMutation.isPending}
             onGenerate={(settings) => testMutation.mutate(settings)}
           />
-          {preview && <MaterialPreview material={preview} onClose={() => setPreview(null)} />}
+          {preview && (
+            <MaterialPreview
+              material={preview}
+              onClose={() => setPreview(null)}
+            />
+          )}
         </div>
       </main>
     </div>

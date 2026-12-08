@@ -1,4 +1,5 @@
 import { api, apiBlob } from './http'
+import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
   id: string
@@ -129,6 +130,9 @@ export function updateMaterial(id: string, changes: MaterialUpdateDto) {
   })
 }
 
+export const deleteMaterial = (id: string) =>
+  api<void>(`/materials/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
 // Удаляет связь материала с пространством.
 // Сам материал и его файл должны оставаться в системе.
 export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
@@ -172,8 +176,12 @@ export async function shareMaterial(id: string) {
 
   try {
     await navigator.clipboard.writeText(link.url)
-    window.alert('Ссылка скопирована. Она действует 5 минут.')
+    toast.success('Ссылка скопирована', {
+      description: 'Она действует 5 минут.',
+    })
   } catch {
-    window.prompt('Ссылка действует 5 минут', link.url)
+    toast.info('Скопируйте ссылку. Она действует 5 минут.', {
+      description: link.url,
+    })
   }
 }

@@ -1,0 +1,155 @@
+@use '@/shared/styles/variables' as *;
+
+.viewport {
+  position: fixed;
+  z-index: 10050;
+  inset: auto 24px 24px auto;
+  display: flex;
+  width: min(420px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  flex-direction: column-reverse;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: $text-primary;
+  pointer-events: none;
+}
+
+.card {
+  --toast-accent: #{$subject-physics-icon};
+
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  min-height: 74px;
+  padding: 12px 12px 18px 15px;
+  overflow: hidden;
+  border: 1px solid $input-border;
+  border-radius: 12px;
+  background: $bg-header;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 28%);
+  pointer-events: auto;
+  animation: enter 200ms ease-out both;
+
+  &[data-tone='success'] {
+    --toast-accent: #{$success};
+  }
+  &[data-tone='error'] {
+    --toast-accent: #{$subject-english-icon};
+  }
+  &[data-tone='warning'] {
+    --toast-accent: #f59e0b;
+  }
+
+  &::before {
+    position: absolute;
+    inset: 9px auto 9px 0;
+    width: 4px;
+    border-radius: 0 2px 2px 0;
+    background: var(--toast-accent);
+    content: '';
+  }
+}
+
+.icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--toast-accent) 15%, $bg-header);
+  color: var(--toast-accent);
+}
+
+.body {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.4;
+
+  strong {
+    font-size: 14px;
+  }
+
+  p {
+    margin: 3px 0 0;
+    color: $text-secondary;
+    user-select: text;
+  }
+}
+
+.close,
+.action {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: $text-secondary;
+
+  &:hover,
+  &:focus-visible {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+.close {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+}
+
+.action {
+  margin-top: 9px;
+  padding: 4px 12px;
+  border-color: $input-border;
+  background: $surface;
+}
+
+.progress {
+  position: absolute;
+  inset: auto 11px 2px 11px;
+  height: 2px;
+  background: var(--toast-accent);
+  transform-origin: left;
+  animation: time-left var(--toast-duration) linear both;
+}
+
+.card[data-paused='true'] .progress {
+  animation-play-state: paused;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes time-left {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 480px) {
+  .viewport {
+    inset: auto 12px 12px auto;
+    width: calc(100vw - 24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

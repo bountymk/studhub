@@ -14,6 +14,7 @@ import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SpacePreview } from '@/shared/ui/SpacePreview'
 import { showError } from '@/shared/ui/errorNoticeEvents'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { toast } from '@/shared/ui/toasts'
 import {
   addExistingMaterial,
   DATA_CHANGED_EVENT,
@@ -196,7 +197,13 @@ export function CatalogPage() {
                 ? reason.message
                 : 'Не удалось загрузить материалы'
             setError(message)
-            showError(message, 'Каталог недоступен')
+            toast.error('Каталог недоступен', {
+              description: message,
+              action: {
+                label: 'Повторить',
+                onClick: () => setRevision((value) => value + 1),
+              },
+            })
           }
         } finally {
           if (!signal.aborted) setLoading(false)
@@ -265,7 +272,9 @@ export function CatalogPage() {
 
       notifyDataChanged()
 
-      window.alert(`Материал добавлен в пространство «${space.title}»`)
+      toast.success('Материал добавлен в пространство', {
+        description: `Файл привязан к пространству «${space.title}».`,
+      })
 
       setLinkMenuId(null)
     } catch (reason) {

@@ -541,11 +541,13 @@ test('temporary link works and expires', async ({ request }) => {
 
 test('catalog displays API errors', async ({ page, request }) => {
   await login(page, request)
+  let requests = 0
   await page.route('**/api/v1/materials?**', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.continue()
       return
     }
+    requests += 1
     await route.fulfill({
       status: 503,
       json: { detail: 'Тестовая недоступность каталога' },
@@ -553,14 +555,18 @@ test('catalog displays API errors', async ({ page, request }) => {
     })
   })
   await page.getByRole('button', { name: 'Каталог', exact: true }).click()
-  const notice = page.getByRole('dialog', { name: 'Каталог недоступен' })
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Каталог недоступен' })
   await expect(
     notice.getByText('Тестовая недоступность каталога')
   ).toBeVisible()
-  await notice.getByRole('button', { name: 'Свернуть ошибку' }).click()
-  await expect(notice).not.toBeVisible()
-  await page.getByRole('button', { name: 'Каталог недоступен' }).click()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  const beforeRetry = requests
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+  await expect.poll(() => requests).toBeGreaterThan(beforeRetry)
+  await page
+    .getByRole('button', { name: 'Закрыть уведомление «Каталог недоступен»' })
+    .click()
   await expect(notice).not.toBeVisible()
 })
 
@@ -581,16 +587,21 @@ test('upload validates server limits and accepts drag and drop', async ({
     mimeType: 'text/plain',
     buffer: Buffer.alloc(0),
   })
-  const notice = page.getByRole('dialog', { name: 'Ошибка загрузки материала' })
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Ошибка загрузки материала' })
+  const dismiss = page.getByRole('button', {
+    name: 'Закрыть уведомление «Ошибка загрузки материала»',
+  })
   await expect(notice.getByText('Выберите непустой файл.')).toBeVisible()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await dismiss.click()
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'large.txt',
     mimeType: 'text/plain',
     buffer: Buffer.alloc(1024 * 1024 + 1),
   })
   await expect(notice.getByText(/до 1 МБ/)).toBeVisible()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await dismiss.click()
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer()
     data.items.add(
@@ -961,7 +972,9 @@ test('space details detach only a borrowed material through versioned DELETE', a
   await expect(
     page.getByText(/Исходный материал нельзя отвязать/)
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await page
+    .getByRole('button', { name: 'Закрыть уведомление «Ошибка»' })
+    .click()
   expect(deletions).toBe(0)
   await page
     .getByRole('button', { name: 'Следующий материал', exact: true })
