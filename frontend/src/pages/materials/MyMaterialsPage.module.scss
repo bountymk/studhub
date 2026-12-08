@@ -111,9 +111,9 @@
   display: grid;
   grid-template-columns:
     60px minmax(200px, 2fr) minmax(125px, 0.9fr) minmax(120px, 1fr)
-    minmax(150px, 1.15fr) minmax(122px, 1fr) 92px;
+    minmax(150px, 1.15fr) minmax(122px, 1fr) 120px;
   align-items: center;
-  min-width: 976px;
+  min-width: 1004px;
   gap: 14px;
   padding: 10px 15px;
 }

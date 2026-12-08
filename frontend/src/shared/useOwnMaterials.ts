@@ -2,6 +2,9 @@ import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DATA_CHANGED_EVENT, getMaterials } from './api/materials'
 
+export const ownMaterialsQueryKey = (userId: string | undefined) =>
+  ['own-materials', userId] as const
+
 export function useOwnMaterials(userId: string | undefined, enabled = true) {
   const queryClient = useQueryClient()
   const active = Boolean(userId) && enabled
@@ -11,7 +14,7 @@ export function useOwnMaterials(userId: string | undefined, enabled = true) {
 
     function refresh() {
       void queryClient.invalidateQueries({
-        queryKey: ['own-materials', userId],
+        queryKey: ownMaterialsQueryKey(userId),
       })
     }
 
@@ -20,7 +23,7 @@ export function useOwnMaterials(userId: string | undefined, enabled = true) {
   }, [active, queryClient, userId])
 
   return useQuery({
-    queryKey: ['own-materials', userId],
+    queryKey: ownMaterialsQueryKey(userId),
     enabled: active,
     queryFn: async ({ signal }) => {
       const materials = await getMaterials(undefined, signal)
