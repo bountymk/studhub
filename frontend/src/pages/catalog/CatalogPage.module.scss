@@ -434,43 +434,144 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 220px;
+  z-index: 500;
+  display: flex;
+  width: min(280px, calc(100vw - 32px));
+  flex-direction: column;
   background: $surface;
   border: 1px solid $input-border;
   border-radius: $radius-md;
   box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
-  padding: 8px;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  padding: 6px;
 }
 
 .linkDropdownTitle {
-  font-size: 11px;
-  color: $text-muted;
-  text-transform: uppercase;
-  padding: 4px 8px 8px;
-  border-bottom: 1px solid $input-border;
-  margin-bottom: 4px;
+  padding: 8px 10px;
+  color: $text-primary;
+  font-size: 13px;
+}
+
+.linkSpaces {
+  display: grid;
+  min-width: 0;
+  max-height: min(264px, 42dvh);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 0;
 }
 
 .linkSpaceItem {
+  position: relative;
   display: flex;
   align-items: center;
-  width: 100%;
-  padding: 8px 10px;
-  background: transparent;
-  border: none;
+  gap: 10px;
+  min-height: 43px;
+  padding: 6px 10px;
+  border-bottom: 1px solid $input-border;
   border-radius: $radius-sm;
+  color: $text-secondary;
+  font-size: 13px;
+
+  &:last-child {
+    border-bottom-color: transparent;
+  }
+
+  > svg {
+    flex-shrink: 0;
+  }
+
+  &:has(input:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  &:has(input:not(:disabled)):hover,
+  &:has(input:checked) {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 1px solid $subject-physics-icon;
+    outline-offset: -2px;
+  }
+
+  input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+}
+
+.linkSpaceName {
+  flex: 1;
+  min-width: 0;
+  color: $text-primary;
+  overflow-wrap: anywhere;
+}
+
+.linkSelectIcon {
+  color: $subject-math-icon;
+}
+
+.linkChecking,
+.linkAdded,
+.linkRetry {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.linkAdded {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: $subject-biology-icon;
+}
+
+.linkMessage {
+  margin: 0;
+  padding: 8px 10px 10px;
+  color: $text-secondary;
+  font-size: 13px;
+}
+
+.linkRetry {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: $surface-hover;
+  color: $text-primary;
+}
+
+.linkMessage .linkRetry {
+  margin-left: 6px;
+}
+
+.linkFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding: 8px 4px 4px;
+  border-top: 1px solid $input-border;
+}
+
+.linkSubmit {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: $radius-sm;
+  background: $accent;
   color: $text-primary;
   font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 150ms;
+  font-weight: 600;
 
-  &:hover {
-    background: $surface-hover;
+  &:hover:not(:disabled) {
+    background: $accent-hover;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 
@@ -506,7 +607,6 @@
 
 /* Адаптив */
 @media (max-width: 1200px) {
-
   .tableHeader,
   .row {
     grid-template-columns: 60px 2fr 1fr 1fr 80px 100px 40px;
@@ -519,7 +619,6 @@
 }
 
 @media (max-width: 800px) {
-
   .tableHeader,
   .row {
     grid-template-columns: 60px 1fr 80px 40px;
@@ -542,14 +641,6 @@
 .linkWrapperOpen {
   position: relative;
   z-index: 300;
-}
-
-/* Выпадающий список пространств */
-.linkDropdown {
-  position: absolute;
-  z-index: 500 !important;
-  max-height: min(260px, 50vh);
-  overflow-y: auto;
 }
 
 /* Значок и название пространства */
