@@ -85,6 +85,67 @@ def find_duplicate_material(file_hash: str, db: Session) -> Material | None:
     return None
 
 
+def _upload_metadata(space, user, file, title=None, authors=None, description=None):
+    # Имя клиента используется только для названия, путь формируется по UUID.
+    filename = Path((file.filename or "").replace("\\", "/")).name
+    file_type = Path(filename).suffix.lower().lstrip(".")
+    if file_type not in FILE_TYPES:
+        raise HTTPException(status_code=415, detail="Поддерживаются только PDF, DOCX и TXT")
+    material_title = (title if title is not None else Path(filename).stem).strip()
+    if not 1 <= len(material_title) <= 200:
+        raise HTTPException(status_code=422, detail="Название должно содержать от 1 до 200 символов")
+    return Material(
+        space_id=space.id, subject_id=space.subject_id, user_id=user.id,
+        is_public=space.is_public, title=material_title, file_type=file_type,
+        authors=(authors or "").strip() or None,
+        description=(description or "").strip() or None,
+    )
+
+
+def _write_upload(material, file, created_paths):
+    settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
+    path = settings.upload_dir_path / f"{material.id}.{material.file_type}"
+    size = 0
+    digest = hashlib.sha256()
+    with path.open("xb") as destination:
+        created_paths.append(path)
+        while chunk := file.file.read(CHUNK_SIZE):
+            size += len(chunk)
+            if size > settings.MAX_UPLOAD_SIZE_MB * CHUNK_SIZE:
+                raise HTTPException(
+                    status_code=413, detail=f"Размер файла превышает {settings.MAX_UPLOAD_SIZE_MB} МБ",
+                )
+            destination.write(chunk)
+            digest.update(chunk)
+        if size == 0:
+            raise HTTPException(status_code=400, detail="Файл не должен быть пустым")
+    return path, size, digest
+
+
+def _finish_upload(material, path, size):
+    material.file_url = f"/materials/{material.id}/file"
+    material.file_size_bytes = size
+    if material.file_type == "pdf":
+        try:
+            reader = PdfReader(path)
+            if not reader.is_encrypted:
+                material.page_count = len(reader.pages)
+        except (PdfReadError, ValueError, KeyError, TypeError, IndexError, RecursionError):
+            logger.info("Число страниц PDF определить не удалось")
+    return MaterialRead.model_validate(material)
+
+
+def _rollback_upload(db, created_paths):
+    try:
+        db.rollback()
+    finally:
+        for path in created_paths:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.error("Не удалось удалить файл после ошибки загрузки: %s", type(exc).__name__)
+
+
 @router.post(
     "/spaces/{space_id}/materials",
     response_model=MaterialRead,
@@ -109,49 +170,12 @@ def upload_material(
     db: Session = Depends(get_db),
 ):
     space = _get_own_space(space_id, user, db)
-    # Убираем пути и Windows, и Unix. Имя клиента используется только для названия.
-    filename = Path((file.filename or "").replace("\\", "/")).name
-    file_type = Path(filename).suffix.lower().lstrip(".")
-    if file_type not in FILE_TYPES:
-        raise HTTPException(status_code=415, detail="Поддерживаются только PDF, DOCX и TXT")
-
-    material_title = (title if title is not None else Path(filename).stem).strip()
-    if not 1 <= len(material_title) <= 200:
-        raise HTTPException(status_code=422, detail="Название должно содержать от 1 до 200 символов")
-
-    material = Material(
-        space_id=space.id,
-        subject_id=space.subject_id,
-        user_id=user.id,
-        is_public=space.is_public,
-        title=material_title,
-        file_type=file_type,
-        authors=(authors or "").strip() or None,
-        description=(description or "").strip() or None,
-    )
-    file_path = None
-    file_created = False
+    material = _upload_metadata(space, user, file, title, authors, description)
+    created_paths = []
     try:
         db.add(material)
         db.flush()
-        settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
-        file_path = settings.upload_dir_path / f"{material.id}.{file_type}"
-        size = 0
-        file_hash = hashlib.sha256()
-        # UUID в имени исключает перезапись файлов с одинаковыми исходными именами.
-        with file_path.open("xb") as destination:
-            file_created = True
-            while chunk := file.file.read(CHUNK_SIZE):
-                size += len(chunk)
-                if size > settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"Размер файла превышает {settings.MAX_UPLOAD_SIZE_MB} МБ",
-                    )
-                destination.write(chunk)
-                file_hash.update(chunk)
-            if size == 0:
-                raise HTTPException(status_code=400, detail="Файл не должен быть пустым")
+        file_path, size, file_hash = _write_upload(material, file, created_paths)
 
         # Одинаковые файлы блокируются общим ключом во всех пространствах.
         # PostgreSQL освободит блокировку при commit/rollback.
@@ -160,30 +184,83 @@ def upload_material(
         if find_duplicate_material(file_hash.hexdigest(), db) is not None:
             raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
 
-        material.file_url = f"/materials/{material.id}/file"
-        material.file_size_bytes = size
-        if file_type == "pdf":
-            try:
-                reader = PdfReader(file_path)
-                if not reader.is_encrypted:
-                    material.page_count = len(reader.pages)
-            except (PdfReadError, ValueError, KeyError, TypeError, IndexError, RecursionError):
-                logger.info("Число страниц PDF определить не удалось")
         # Готовим ответ до commit, чтобы после успешного сохранения не делать новый запрос к БД.
-        result = MaterialRead.model_validate(material)
+        result = _finish_upload(material, file_path, size)
         db.commit()
     except Exception as exc:
-        db.rollback()
-        if file_created:
-            try:
-                file_path.unlink(missing_ok=True)
-            except OSError:
-                logger.exception("Не удалось удалить файл после ошибки загрузки")
+        _rollback_upload(db, created_paths)
         if isinstance(exc, (OSError, SQLAlchemyError)):
-            logger.exception("Не удалось сохранить материал")
+            logger.error("Не удалось сохранить материал: %s", type(exc).__name__)
             raise HTTPException(status_code=503, detail="Не удалось сохранить материал") from exc
         raise
     return result
+
+
+@router.post(
+    "/api/v1/materials/upload",
+    response_model=list[MaterialRead],
+    status_code=status.HTTP_201_CREATED,
+    summary="Загрузить от 1 до 5 материалов в своё пространство одной пачкой",
+    description=(
+        "multipart/form-data: один space_id и повторяющееся поле files (PDF, DOCX, TXT). "
+        "Названия берутся из имён файлов без расширения; автор и предмет определяются сервером. "
+        "Текущий лимит размера применяется к каждому файлу. Сохраняются либо все материалы, "
+        "либо ни один: ошибка любого файла откатывает пачку и удаляет новые файлы. "
+        "Дубли по содержимому проверяются внутри пачки и во всём каталоге. "
+        "Результат возвращается в порядке переданных файлов."
+    ),
+    responses={
+        400: {"description": "Один из файлов пустой; вся пачка отменена"},
+        401: {"description": "Требуется авторизация"},
+        404: {"description": "Своё пространство не найдено"},
+        409: {"description": "Дубли внутри пачки или в каталоге; вся пачка отменена"},
+        422: {"description": "Нужно 1–5 файлов; неверный UUID, расширение, размер или название"},
+        503: {"description": "Ошибка хранилища или БД; вся пачка отменена"},
+    },
+)
+def upload_materials(
+    space_id: uuid.UUID = Form(..., description="UUID своего целевого пространства"),
+    files: list[UploadFile] = File(
+        ..., min_length=1, max_length=5, description="От 1 до 5 PDF, DOCX или TXT",
+        json_schema_extra={"items": {"type": "string", "format": "binary"}},
+    ),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    created_paths = []
+    try:
+        space = _get_own_space(space_id, user, db)
+        materials = [_upload_metadata(space, user, file) for file in files]
+        db.add_all(materials)
+        db.flush()
+        prepared = [
+            _write_upload(material, file, created_paths)
+            for material, file in zip(materials, files, strict=True)
+        ]
+        hashes = [digest.hexdigest() for _, _, digest in prepared]
+        if len(set(hashes)) != len(hashes):
+            raise HTTPException(status_code=409, detail="В пачке есть файлы с одинаковым содержимым")
+        # Одинаковый порядок блокировок исключает взаимную блокировку пачек A,B и B,A.
+        lock_keys = sorted({int.from_bytes(digest.digest()[:8], "big", signed=True) for _, _, digest in prepared})
+        for lock_key in lock_keys:
+            db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+        for digest in hashes:
+            if find_duplicate_material(digest, db) is not None:
+                raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
+        results = [
+            _finish_upload(material, path, size)
+            for material, (path, size, _) in zip(materials, prepared, strict=True)
+        ]
+        db.commit()
+        return results
+    except Exception as exc:
+        _rollback_upload(db, created_paths)
+        if isinstance(exc, HTTPException) and exc.status_code in (413, 415):
+            raise HTTPException(status_code=422, detail=exc.detail) from None
+        if isinstance(exc, (OSError, SQLAlchemyError)):
+            logger.error("Не удалось сохранить пачку материалов: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="Не удалось сохранить пачку материалов") from None
+        raise
 
 
 @router.post(
