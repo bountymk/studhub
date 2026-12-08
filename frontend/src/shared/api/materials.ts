@@ -1,10 +1,12 @@
 import { api, apiBlob } from './http'
+import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
   id: string
   space_id: string
   subject_id: string
   user_id: string
+  is_public: boolean
   title: string
   file_url: string | null
   file_type: string | null
@@ -58,6 +60,41 @@ export function getMaterials(spaceId?: string, signal?: AbortSignal) {
   const query = spaceId ? `?space_id=${encodeURIComponent(spaceId)}` : ''
 
   return api<MaterialDto[]>(`/materials${query}`, { signal })
+}
+
+export interface MyMaterialsPage {
+  items: MaterialDto[]
+  next_cursor: string | null
+  has_more: boolean
+  limit: number
+}
+
+export function getMyMaterialsPage(
+  options: {
+    search?: string
+    privacy?: 'all' | 'public' | 'private'
+    subject_id?: string
+    limit?: number
+    cursor?: string
+  } = {},
+  signal?: AbortSignal
+) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  }
+  return api<MyMaterialsPage>(`/api/v1/users/me/materials?${query}`, { signal })
+}
+
+export async function getMyMaterials(signal?: AbortSignal) {
+  const materials: MaterialDto[] = []
+  let cursor: string | undefined
+  do {
+    const page = await getMyMaterialsPage({ limit: 100, cursor }, signal)
+    materials.push(...page.items)
+    cursor = page.has_more ? (page.next_cursor ?? undefined) : undefined
+  } while (cursor)
+  return materials
 }
 
 export function getCatalog(
@@ -117,6 +154,31 @@ export const addExistingMaterial = (spaceId: string, materialId: string) =>
     method: 'POST',
   })
 
+export interface MaterialUpdateDto {
+  title?: string
+  subject_id?: string
+}
+
+export function updateMaterial(id: string, changes: MaterialUpdateDto) {
+  return api<MaterialDto>(`/api/v1/materials/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  })
+}
+
+export function updateMaterialPrivacy(id: string, isPublic: boolean) {
+  return api<MaterialDto>(
+    `/api/v1/materials/${encodeURIComponent(id)}/privacy`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ is_public: isPublic }),
+    }
+  )
+}
+
+export const deleteMaterial = (id: string) =>
+  api<void>(`/materials/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
 // Удаляет связь материала с пространством.
 // Сам материал и его файл должны оставаться в системе.
 export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
@@ -150,7 +212,9 @@ export function getMaterialFile(id: string, signal?: AbortSignal) {
 }
 
 export function getDocumentPreview(id: string, signal?: AbortSignal) {
-  return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, { signal })
+  return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, {
+    signal,
+  })
 }
 
 export async function shareMaterial(id: string) {
@@ -158,8 +222,12 @@ export async function shareMaterial(id: string) {
 
   try {
     await navigator.clipboard.writeText(link.url)
-    window.alert('Ссылка скопирована. Она действует 5 минут.')
+    toast.success('Ссылка скопирована', {
+      description: 'Она действует 5 минут.',
+    })
   } catch {
-    window.prompt('Ссылка действует 5 минут', link.url)
+    toast.info('Скопируйте ссылку. Она действует 5 минут.', {
+      description: link.url,
+    })
   }
 }

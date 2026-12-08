@@ -9,6 +9,7 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { showError } from '../errorNoticeEvents'
+import { toast } from '../toasts'
 import {
   addExistingMaterial,
   checkDuplicate,
@@ -115,6 +116,12 @@ export function UploadModal({
         if (result.material) {
           setTitle(result.material.title)
           setAuthor(result.material.authors ?? '')
+          if (result.is_duplicate) {
+            toast.warning('Найден дубликат в Общем каталоге', {
+              description:
+                'Этот файл уже загружен. Можно использовать готовую версию.',
+            })
+          }
         }
       })
       .catch((reason) => {
@@ -176,7 +183,7 @@ export function UploadModal({
         }
         await addExistingMaterial(selectedSpaceId, duplicate.material.id)
         notifyDataChanged()
-        window.alert('Материал добавлен в пространство')
+        toast.success('Материал добавлен в пространство')
         onClose()
       } else {
         await onUpload({

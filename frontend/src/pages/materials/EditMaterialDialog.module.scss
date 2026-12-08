@@ -1,0 +1,228 @@
+@use '@/shared/styles/variables' as *;
+
+.dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid $input-border;
+  border-radius: 16px;
+  background: $surface;
+  color: $text-primary;
+  color-scheme: dark;
+
+  &::backdrop {
+    background: rgb(0 0 0 / 60%);
+  }
+}
+
+.panel {
+  padding: 24px 35px 32px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid $input-border;
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 23px;
+    line-height: 1.25;
+  }
+
+  p {
+    color: $text-secondary;
+    font-size: 12px;
+  }
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.visibility {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: $text-secondary;
+  font-size: 12px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: $text-secondary;
+
+  &:hover {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+
+.field,
+.fileDetails {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: $text-secondary;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid $input-border;
+  border-radius: 10px;
+  background: $input-bg;
+  color: $text-primary;
+  font: inherit;
+  font-weight: 400;
+
+  &:focus-visible {
+    border-color: $subject-physics-icon;
+    outline: 1px solid $subject-physics-icon;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: $subject-english-icon;
+  }
+
+  &[readonly] {
+    color: $text-secondary;
+  }
+}
+
+.select {
+  position: relative;
+
+  select {
+    appearance: none;
+    padding-right: 36px;
+  }
+
+  svg {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    pointer-events: none;
+    transform: translateY(-50%);
+  }
+}
+
+.hint {
+  margin-top: 12px;
+  color: $text-secondary;
+  font-size: 12px;
+}
+
+.fileDetails {
+  margin-top: 18px;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 14px;
+  border: 1px solid $input-border;
+  border-radius: 10px;
+  background: $input-bg;
+  overflow-wrap: anywhere;
+
+  strong,
+  small {
+    display: block;
+  }
+
+  strong {
+    color: $text-primary;
+  }
+
+  small {
+    font-weight: 400;
+  }
+}
+
+.format {
+  flex-shrink: 0;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: $surface-hover;
+  font-size: 11px;
+
+  &[data-format='PDF'] {
+    background: color-mix(in srgb, $subject-english-icon 15%, $surface);
+    color: $subject-english-icon;
+  }
+
+  &[data-format='DOCX'] {
+    background: color-mix(in srgb, $subject-physics-icon 14%, $surface);
+    color: $subject-physics-icon;
+  }
+}
+
+.error {
+  color: $subject-english-icon;
+  font-size: 13px;
+}
+
+.fileDetails + .error {
+  margin-top: 12px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.save {
+  min-width: 156px;
+  border-radius: 9px;
+  background: $subject-physics;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, $subject-physics 80%, $surface);
+  }
+}
+
+@media (max-width: 560px) {
+  .panel {
+    padding: 20px;
+  }
+
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .visibility {
+    display: none;
+  }
+}

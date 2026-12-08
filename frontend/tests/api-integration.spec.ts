@@ -61,7 +61,11 @@ test('public preview shows saved content, copies tests and opens subscriptions r
   )
   expect(forbiddenOwnerDetails.status()).toBe(404)
 
+  const previewResponse = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/spaces/public/${source.id}/preview`)
+  )
   await page.goto(`/catalog?space_id=${source.id}&preview=space`)
+  expect((await previewResponse).status()).toBe(200)
   const preview = page.getByRole('dialog', {
     name: `Предпросмотр: ${source.title}`,
     exact: true,
@@ -122,6 +126,14 @@ test('public preview shows saved content, copies tests and opens subscriptions r
     data: { is_public: false },
   })
   expect(closed.status()).toBe(200)
+  // Closing a space does not revoke independently public materials.
+  await page.goto(`/spaces/${destination.id}`)
+  await expect(page.getByText('Generated test', { exact: true })).toBeVisible()
+  const hidden = await request.patch(
+    `${backend}/api/v1/materials/${material.id}/privacy`,
+    { headers, data: { is_public: false } }
+  )
+  expect(hidden.status()).toBe(200)
   await page.goto(`/spaces/${destination.id}`)
   await expect(
     page.getByRole('heading', { level: 1, name: destination.title })
@@ -541,11 +553,13 @@ test('temporary link works and expires', async ({ request }) => {
 
 test('catalog displays API errors', async ({ page, request }) => {
   await login(page, request)
+  let requests = 0
   await page.route('**/api/v1/materials?**', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.continue()
       return
     }
+    requests += 1
     await route.fulfill({
       status: 503,
       json: { detail: 'Тестовая недоступность каталога' },
@@ -553,14 +567,18 @@ test('catalog displays API errors', async ({ page, request }) => {
     })
   })
   await page.getByRole('button', { name: 'Каталог', exact: true }).click()
-  const notice = page.getByRole('dialog', { name: 'Каталог недоступен' })
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Каталог недоступен' })
   await expect(
     notice.getByText('Тестовая недоступность каталога')
   ).toBeVisible()
-  await notice.getByRole('button', { name: 'Свернуть ошибку' }).click()
-  await expect(notice).not.toBeVisible()
-  await page.getByRole('button', { name: 'Каталог недоступен' }).click()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  const beforeRetry = requests
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+  await expect.poll(() => requests).toBeGreaterThan(beforeRetry)
+  await page
+    .getByRole('button', { name: 'Закрыть уведомление «Каталог недоступен»' })
+    .click()
   await expect(notice).not.toBeVisible()
 })
 
@@ -581,16 +599,21 @@ test('upload validates server limits and accepts drag and drop', async ({
     mimeType: 'text/plain',
     buffer: Buffer.alloc(0),
   })
-  const notice = page.getByRole('dialog', { name: 'Ошибка загрузки материала' })
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Ошибка загрузки материала' })
+  const dismiss = page.getByRole('button', {
+    name: 'Закрыть уведомление «Ошибка загрузки материала»',
+  })
   await expect(notice.getByText('Выберите непустой файл.')).toBeVisible()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await dismiss.click()
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'large.txt',
     mimeType: 'text/plain',
     buffer: Buffer.alloc(1024 * 1024 + 1),
   })
   await expect(notice.getByText(/до 1 МБ/)).toBeVisible()
-  await notice.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await dismiss.click()
   const transfer = await page.evaluateHandle(() => {
     const data = new DataTransfer()
     data.items.add(
@@ -961,7 +984,9 @@ test('space details detach only a borrowed material through versioned DELETE', a
   await expect(
     page.getByText(/Исходный материал нельзя отвязать/)
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Закрыть ошибку' }).click()
+  await page
+    .getByRole('button', { name: 'Закрыть уведомление «Ошибка»' })
+    .click()
   expect(deletions).toBe(0)
   await page
     .getByRole('button', { name: 'Следующий материал', exact: true })
@@ -1016,4 +1041,196 @@ test('space details report material request failure without substituting mocks',
   await expect(
     page.getByText('Ошибка получения материалов E2E', { exact: true })
   ).toBeVisible()
+})
+
+for (const spacePublic of [false, true]) {
+  test(`material privacy is independent of space, persists and preserves counts (${spacePublic})`, async ({
+    page,
+    request,
+  }) => {
+    const auth = await login(page, request)
+    const headers = { Authorization: `Bearer ${auth.access_token}` }
+    const space = await createSpace(
+      request,
+      auth.access_token,
+      `Приватность E2E ${spacePublic}`,
+      spacePublic
+    )
+    const material = await uploadForDetails(
+      request,
+      auth.access_token,
+      space.id,
+      `Видимость E2E ${spacePublic}`
+    )
+    await uploadForDetails(
+      request,
+      auth.access_token,
+      space.id,
+      `Сосед E2E ${spacePublic}`
+    )
+    const listing = page.waitForResponse((response) =>
+      response.url().includes('/api/v1/users/me/materials?')
+    )
+    await page.goto('/my-materials')
+    expect((await listing).status()).toBe(200)
+    const row = page.getByRole('row').filter({
+      has: page.getByText(material.title, { exact: true }),
+    })
+    const toggle = row.getByRole('switch')
+    await expect(toggle).toHaveAttribute('aria-checked', String(spacePublic))
+    const changed = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/materials/${material.id}/privacy`) &&
+        response.request().method() === 'PATCH'
+    )
+    await toggle.click()
+    expect((await changed).status()).toBe(200)
+    await expect(toggle).toHaveAttribute('aria-checked', String(!spacePublic))
+    await expect(toggle).toBeEnabled()
+    await page.reload()
+    await expect(toggle).toHaveAttribute('aria-checked', String(!spacePublic))
+    const details = await (
+      await request.get(`${backend}/spaces/${space.id}`, { headers })
+    ).json()
+    expect(details.is_public).toBe(spacePublic)
+    expect(
+      details.materials.items.find(
+        (item: { id: string }) => item.id !== material.id
+      ).is_public
+    ).toBe(spacePublic)
+    await page
+      .getByRole('button', {
+        name: spacePublic ? /^Приватные \(/ : /^Публичные \(/,
+      })
+      .click()
+    await expect(row).toBeVisible()
+    await page.goto('/catalog')
+    await page.getByRole('searchbox').fill(material.title)
+    await expect(page.getByText(material.title, { exact: true })).toHaveCount(
+      spacePublic ? 0 : 1
+    )
+    // Both originals count even when one is private, including after reload.
+    await page.goto('/spaces')
+    const card = page.locator('article').filter({
+      has: page.getByRole('button', {
+        name: `Открыть пространство: ${space.title}`,
+        exact: true,
+      }),
+    })
+    await expect(card.getByText('2 файлов', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(card.getByText('2 файлов', { exact: true })).toBeVisible()
+  })
+}
+
+for (const status of [403, 503]) {
+  test(`privacy error ${status} leaves UI and database unchanged and allows retry`, async ({
+    page,
+    request,
+  }) => {
+    const auth = await login(page, request)
+    const space = await createSpace(
+      request,
+      auth.access_token,
+      `Ошибка видимости E2E ${status}`
+    )
+    const material = await uploadForDetails(
+      request,
+      auth.access_token,
+      space.id,
+      `Ошибка приватности E2E ${status}`
+    )
+    const path = `${backend}/api/v1/materials/${material.id}/privacy`
+    await page.route(path, (route) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        json: { detail: `Проверка ошибки приватности ${status}` },
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    )
+    await page.goto('/my-materials')
+    const toggle = page
+      .getByRole('row')
+      .filter({
+        has: page.getByText(material.title, { exact: true }),
+      })
+      .getByRole('switch')
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await toggle.click()
+    await expect(
+      page.getByText(`Проверка ошибки приватности ${status}`, { exact: true })
+    ).toBeVisible()
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await expect(toggle).toBeEnabled()
+    const own = await (
+      await request.get(`${backend}/api/v1/users/me/materials`, {
+        headers: { Authorization: `Bearer ${auth.access_token}` },
+        params: { search: material.title },
+      })
+    ).json()
+    expect(own.items[0].is_public).toBe(false)
+    await page.unroute(path)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  })
+}
+
+test('my materials follows server cursors before applying existing local filters', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const space = await createSpace(request, auth.access_token, 'Курсор E2E')
+  for (const index of [1, 2, 3]) {
+    await uploadForDetails(
+      request,
+      auth.access_token,
+      space.id,
+      `Курсорный файл E2E ${index}`
+    )
+  }
+  const cursors: string[] = []
+  await page.route(`${backend}/api/v1/users/me/materials?**`, async (route) => {
+    const url = new URL(route.request().url())
+    const cursor = url.searchParams.get('cursor')
+    if (cursor) cursors.push(cursor)
+    // Real API and DB, smaller pages force the frontend to consume next_cursor.
+    url.searchParams.set('limit', '2')
+    await route.continue({ url: url.toString() })
+  })
+  await page.goto('/my-materials')
+  await page.getByRole('searchbox').fill('Курсорный файл E2E')
+  for (const index of [1, 2, 3]) {
+    await expect(
+      page.getByText(`Курсорный файл E2E ${index}`, { exact: true })
+    ).toBeVisible()
+  }
+  expect(cursors.length).toBeGreaterThan(0)
+  expect(new Set(cursors).size).toBe(cursors.length)
+})
+
+test('my materials API failure shows an error without catalog fallback', async ({
+  page,
+  request,
+}) => {
+  await login(page, request)
+  await page.route(`${backend}/api/v1/users/me/materials?**`, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      json: { detail: 'Личный список недоступен E2E' },
+      headers: { 'access-control-allow-origin': '*' },
+    })
+  )
+  await page.goto('/my-materials')
+  await expect(
+    page
+      .getByRole('alert')
+      .getByText('Личный список недоступен E2E', { exact: true })
+  ).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('switch')).toHaveCount(0)
+  await expect(
+    page.getByText('Публичный материал 11', { exact: true })
+  ).toHaveCount(0)
 })

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from './toasts'
 import {
   getMaterials,
   materialFormat,
@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/materials'
 import {
   getMySpaces,
+  getPublicSpacePreview,
   getSpacePreview,
   type SpaceDto,
 } from '@/shared/api/spaces'
@@ -63,7 +64,10 @@ export function SpacePreview({
   })
   const details = useQuery({
     queryKey: ['space-preview', space.id],
-    queryFn: ({ signal }) => getSpacePreview(space.id, signal),
+    queryFn: ({ signal }) =>
+      space.is_public
+        ? getPublicSpacePreview(space.id, signal)
+        : getSpacePreview(space.id, signal),
   })
   const files = useQuery({
     queryKey: ['space-materials', space.id],

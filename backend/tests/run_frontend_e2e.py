@@ -104,6 +104,7 @@ def main() -> int:
                     content = f"public-content-{index}".encode()
                     material = Material(
                         id=material_id, space_id=public_space.id, subject_id=subject, user_id=other,
+                        is_public=True,
                         title=f"Публичный материал {index:02}", authors="Иванов И.",
                         description=f"Описание лекции {index}", file_type="txt", file_size_bytes=len(content),
                         file_url=f"/materials/{material_id}/file", created_at=datetime(2026, 1, index + 1, tzinfo=timezone.utc),

@@ -62,6 +62,17 @@ export const getSpace = (id: string, signal?: AbortSignal) =>
 export const getSpacePreview = (id: string, signal?: AbortSignal) =>
   api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}/preview`, { signal })
 
+export interface PublicSpacePreviewDto extends SpaceDetailsDto {
+  is_public: true
+  summary_status: 'not_generated' | 'ready' | 'outdated'
+}
+
+export const getPublicSpacePreview = (id: string, signal?: AbortSignal) =>
+  api<PublicSpacePreviewDto>(
+    `/api/v1/spaces/public/${encodeURIComponent(id)}/preview`,
+    { signal }
+  )
+
 export const createSpace = (data: SpaceCreateDto) =>
   api<SpaceDto>('/spaces', {
     method: 'POST',

@@ -5,7 +5,7 @@ import {
   type SpaceDto,
   type SubjectDto,
 } from '@/shared/api/spaces'
-import { getCatalog } from '@/shared/api/materials'
+import { getMaterials } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { SpacePreview } from '@/shared/ui/SpacePreview'
@@ -45,7 +45,7 @@ export function AddPublicSpace({
         Promise.all(
           spaces.map(async (space) => ({
             ...space,
-            files: (await getCatalog({ space_id: space.id, limit: 1 })).total,
+            files: (await getMaterials(space.id)).length,
           }))
         )
       )
