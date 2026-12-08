@@ -57,14 +57,14 @@ def test_saved_summary_is_returned_after_reload_without_reading_files(
         event.remove(engine, "before_cursor_execute", record)
 
 
-def test_closed_foreign_source_hides_saved_space_summary(db_client, db_session, summary_data, ml_stub):
+def test_hidden_foreign_material_hides_saved_space_summary(db_client, db_session, summary_data, ml_stub):
     data = summary_data
     source = data.space(data.other, public=True)
     borrowed = data.material(source, b"Borrowed public source")
     data.link(data.target, borrowed)
     assert _post(db_client, data).status_code == 200
     assert details(db_client, data).json()["space_summary"] is not None
-    source.is_public = False
+    borrowed.is_public = False
     db_session.flush()
     response = details(db_client, data)
     assert response.status_code == 200

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { DATA_CHANGED_EVENT, getMaterials } from './api/materials'
+import { DATA_CHANGED_EVENT, getMyMaterials } from './api/materials'
 
 export const ownMaterialsQueryKey = (userId: string | undefined) =>
   ['own-materials', userId] as const
@@ -25,9 +25,6 @@ export function useOwnMaterials(userId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ownMaterialsQueryKey(userId),
     enabled: active,
-    queryFn: async ({ signal }) => {
-      const materials = await getMaterials(undefined, signal)
-      return materials.filter((material) => material.user_id === userId)
-    },
+    queryFn: ({ signal }) => getMyMaterials(signal),
   })
 }

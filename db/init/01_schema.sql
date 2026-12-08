@@ -33,6 +33,7 @@ CREATE TABLE public.material (
     space_id uuid NOT NULL,
     subject_id uuid NOT NULL,
     user_id uuid NOT NULL,
+    is_public boolean DEFAULT false NOT NULL,
     title text NOT NULL,
     file_url text,
     file_type text,
@@ -321,6 +322,9 @@ CREATE TABLE public.test_material (
 CREATE INDEX test_material_material_id_idx ON public.test_material (material_id);
 
 CREATE INDEX test_attempt_test_user_completed_idx ON public.test_attempt (test_id, user_id, completed_at DESC, id);
+
+CREATE INDEX material_user_created_id_idx
+    ON public.material (user_id, created_at DESC, id DESC);
 
 -- PostgreSQL database dump complete
 --

@@ -30,7 +30,7 @@ def make_material(db_session, tmp_path, monkeypatch):
 
     def create(space, *, created_at=None):
         material = Material(
-            space_id=space.id,
+            is_public=space.is_public, space_id=space.id,
             subject_id=space.subject_id,
             user_id=space.user_id,
             title=f"Лекция {uuid.uuid4()}",
@@ -91,27 +91,28 @@ def test_list_returns_own_and_public_materials(db_client, make_space, make_mater
 
     for row in rows:
         if row["id"] in expected:
-            assert set(row) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
+            assert set(row) == {"id", "space_id", "subject_id", "user_id", "title", "is_public", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
             download = db_client.get(row["file_url"], headers=auth_header(make_token(user_id)))
             assert download.status_code == 200
             assert download.content == b"Material contents"
 
 
-def test_list_uses_current_source_space_visibility(db_client, db_session, make_space, make_material):
+def test_list_uses_current_material_visibility(db_client, db_session, make_space, make_material):
     owner_id, reader_id = uuid.uuid4(), uuid.uuid4()
     source = make_space(owner_id, is_public=True)
-    material_id = str(make_material(source).id)
+    material = make_material(source)
+    material_id = str(material.id)
     assert material_id in {row["id"] for row in _list_materials(db_client, reader_id)}
-    source.is_public = False
+    material.is_public = False
     db_session.flush()
     assert material_id not in {row["id"] for row in _list_materials(db_client, reader_id)}
     assert material_id in {row["id"] for row in _list_materials(db_client, owner_id)}
-    source.is_public = True
+    material.is_public = True
     db_session.flush()
     assert material_id in {row["id"] for row in _list_materials(db_client, reader_id)}
 
 
-def test_source_space_ownership_matches_download_rules(db_client, db_session, make_space, make_material):
+def test_uploader_ownership_matches_download_rules(db_client, db_session, make_space, make_material):
     user_id, other_id = uuid.uuid4(), uuid.uuid4()
     own = make_material(make_space(user_id))
     foreign = make_material(make_space(other_id))
@@ -119,8 +120,8 @@ def test_source_space_ownership_matches_download_rules(db_client, db_session, ma
     foreign.user_id = user_id
     db_session.flush()
     ids = {row["id"] for row in _list_materials(db_client, user_id)}
-    assert str(own.id) in ids
-    assert str(foreign.id) not in ids
+    assert str(own.id) not in ids
+    assert str(foreign.id) in ids
 
 
 def test_added_material_is_listed_once_and_keeps_source_access_rules(
@@ -135,7 +136,7 @@ def test_added_material_is_listed_once_and_keeps_source_access_rules(
     ids = [row["id"] for row in _list_materials(db_client, reader_id)]
     assert ids.count(str(material.id)) == 1
 
-    source.is_public = False
+    material.is_public = False
     db_session.flush()
     assert str(material.id) not in {row["id"] for row in _list_materials(db_client, reader_id)}
     response = db_client.get(material.file_url, headers=auth_header(make_token(reader_id)))

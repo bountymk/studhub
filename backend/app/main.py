@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api import auth, catalog, materials, spaces, subjects, subscriptions, summaries, tests
-from app.api import dashboard, password_recovery
+from app.api import dashboard, my_materials, password_recovery
+from app.api import public_spaces
 from app.core import database
 from app.core.config import settings
 
@@ -23,7 +24,9 @@ app.include_router(subjects.router)
 # subscriptions подключён раньше spaces: иначе /spaces/subscribed совпадёт с /spaces/{space_id}
 app.include_router(subscriptions.router)
 app.include_router(spaces.router)
+app.include_router(public_spaces.router)
 app.include_router(materials.router)
+app.include_router(my_materials.router)
 app.include_router(catalog.router)
 app.include_router(summaries.router)
 app.include_router(tests.router)

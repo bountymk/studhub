@@ -2,7 +2,15 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
 
@@ -34,6 +42,12 @@ class MaterialUpdate(BaseModel):
         return self
 
 
+class MaterialPrivacyUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_public: StrictBool = Field(description="Публикация материала независимо от исходного пространства")
+
+
 class MaterialRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -42,6 +56,7 @@ class MaterialRead(BaseModel):
     subject_id: uuid.UUID
     user_id: uuid.UUID
     title: str
+    is_public: bool
     file_url: str | None
     file_type: str | None
     created_at: datetime
@@ -65,6 +80,17 @@ class MaterialPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class MyMaterialRead(MaterialRead):
+    is_public: bool = Field(description="Публичность самого материала, независимо от пространства")
+
+
+class MyMaterialsPage(BaseModel):
+    items: list[MyMaterialRead]
+    next_cursor: str | None = Field(description="Курсор следующей страницы; null в конце списка")
+    has_more: bool
+    limit: int
 
 
 class MaterialDownloadLink(BaseModel):

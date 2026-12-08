@@ -28,7 +28,7 @@ def catalog(db_session):
         material_id = material_id or uuid.uuid4()
         values = {} if created_at is None else {"created_at": created_at}
         material = Material(
-            id=material_id,
+            is_public=space.is_public, id=material_id,
             space_id=space.id,
             subject_id=space.subject_id,
             user_id=space.user_id,
@@ -108,7 +108,7 @@ def test_list_shows_own_and_public_sources_without_subscription(db_client, db_se
 
 def test_empty_global_list_is_an_array(db_client, db_session):
     # Изолируем пустой каталог в транзакции; фикстура откатит изменения публичности.
-    db_session.execute(update(Space).where(Space.is_public.is_(True)).values(is_public=False))
+    db_session.execute(update(Material).where(Material.is_public.is_(True)).values(is_public=False))
     response = _list(db_client, uuid.uuid4())
     assert response.status_code == 200
     assert response.json() == []
@@ -168,7 +168,7 @@ def test_invalid_space_filter(db_client, value):
     assert _list(db_client, uuid.uuid4(), value).status_code == 422
 
 
-def test_closed_source_disappears_despite_link_and_subscription(db_client, db_session, catalog):
+def test_hidden_material_disappears_despite_link_and_subscription(db_client, db_session, catalog):
     material = catalog.make_material(catalog.foreign_public)
     link = catalog.add_link(catalog.own_private, material)
     db_session.add(SpaceSubscription(user_id=catalog.reader_id, space_id=catalog.foreign_public.id))
@@ -176,6 +176,7 @@ def test_closed_source_disappears_despite_link_and_subscription(db_client, db_se
     assert str(material.id) in _ids(_list(db_client, catalog.reader_id))
     assert _ids(_list(db_client, catalog.reader_id, catalog.own_private.id)) == [str(material.id)]
     catalog.foreign_public.is_public = False
+    material.is_public = False
     db_session.flush()
     assert str(material.id) not in _ids(_list(db_client, catalog.reader_id))
     assert _ids(_list(db_client, catalog.reader_id, catalog.own_private.id)) == []
@@ -218,7 +219,7 @@ def test_response_keeps_original_fields(db_client, db_session, catalog):
     assert response.status_code == 200
     assert len(response.json()) == 1
     data = response.json()[0]
-    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
+    assert set(data) == {"id", "space_id", "subject_id", "user_id", "title", "is_public", "file_url", "file_type", "created_at", "authors", "description", "page_count", "file_size_bytes"}
     for name in ["id", "space_id", "subject_id", "user_id"]:
         assert data[name] == str(original[name])
     for name in ["title", "file_url", "file_type"]:

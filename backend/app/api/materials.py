@@ -3,7 +3,18 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -14,12 +25,17 @@ from sqlalchemy.orm import Session
 from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.material_access import accessible_material_query
+from app.core.material_access import accessible_material_query, can_read_material
 from app.core.material_deletion import removed_material_file
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial, Subject
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
-from app.schemas.material import MaterialDuplicateRead, MaterialRead, MaterialUpdate
+from app.schemas.material import (
+    MaterialDuplicateRead,
+    MaterialPrivacyUpdate,
+    MaterialRead,
+    MaterialUpdate,
+)
 from app.schemas.space_material import SpaceMaterialRead
 
 logger = logging.getLogger(__name__)
@@ -107,6 +123,7 @@ def upload_material(
         space_id=space.id,
         subject_id=space.subject_id,
         user_id=user.id,
+        is_public=space.is_public,
         title=material_title,
         file_type=file_type,
         authors=(authors or "").strip() or None,
@@ -200,8 +217,7 @@ def check_material_duplicate(
         duplicate = find_duplicate_material(digest.hexdigest(), db)
         accessible = None
         if duplicate is not None:
-            source = db.get(Space, duplicate.space_id)
-            if source is not None and (source.user_id == user.id or source.is_public):
+            if can_read_material(duplicate, user):
                 accessible = MaterialRead.model_validate(duplicate)
         return MaterialDuplicateRead(is_duplicate=duplicate is not None, material=accessible)
     except (OSError, SQLAlchemyError) as exc:
@@ -232,9 +248,7 @@ def add_existing_material(
         material = db.get(Material, material_id)
         if material is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
-        source_space = db.get(Space, material.space_id)
-        # Доступ совпадает с правилами скачивания: своё исходное пространство либо публичное.
-        if source_space is None or (source_space.user_id != user.id and not source_space.is_public):
+        if not can_read_material(material, user):
             raise HTTPException(status_code=404, detail="Материал не найден")
         if material.space_id == space_id:
             raise HTTPException(status_code=409, detail="Материал уже есть в пространстве")
@@ -344,6 +358,52 @@ def update_material(
     return result
 
 
+@router.patch(
+    "/api/v1/materials/{material_id}/privacy",
+    response_model=MaterialRead,
+    summary="Изменить приватность своего материала",
+    description=(
+        "Принимает только is_public: true/false. Публикация файла не публикует его пространство. "
+        "Каталог читает флаг из БД: после commit материал сразу появляется или исчезает из выдачи. "
+        "Приватный материал доступен только автору; подписки, привязки и ранее выданные ссылки "
+        "не дают другим пользователям доступ к скрытому файлу. Файлы не изменяются и не удаляются."
+    ),
+    responses={
+        401: {"description": "Требуется авторизация"},
+        403: {"description": "Материал принадлежит другому пользователю"},
+        404: {"description": "Материал не найден"},
+        422: {"description": "Требуется JSON с булевым is_public"},
+        503: {"description": "Ошибка сохранения приватности"},
+    },
+)
+def update_material_privacy(
+    material_id: uuid.UUID,
+    payload: MaterialPrivacyUpdate,
+    response: Response,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
+        if material is None:
+            raise HTTPException(status_code=404, detail="Материал не найден")
+        if material.user_id != user.id:
+            raise HTTPException(status_code=403, detail="Нет прав на изменение приватности материала")
+        material.is_public = payload.is_public
+        db.flush()
+        result = MaterialRead.model_validate(material)
+        db.commit()
+        return result
+    except HTTPException:
+        db.rollback()
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.error("Не удалось изменить приватность материала: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Не удалось изменить приватность материала") from None
+
+
 @router.delete(
     "/materials/{material_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -399,12 +459,14 @@ def delete_material(
     },
 )
 def list_materials(
+    response: Response,
     space_id: uuid.UUID | None = Query(
         default=None, description="Своё или публичное пространство, включая добавленные материалы"
     ),
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "no-store"
     try:
         query = accessible_material_query(user, db, space_id)
         return db.scalars(query.order_by(Material.created_at.desc(), Material.id)).all()
@@ -420,15 +482,16 @@ def download_material(
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return _material_file_response(_accessible_file_material(db, material_id, user))
+    response = _material_file_response(_accessible_file_material(db, material_id, user))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _accessible_file_material(db, material_id, user):
     material = db.get(Material, material_id)
     if material is None:
         raise HTTPException(status_code=404, detail="Материал не найден")
-    space = db.get(Space, material.space_id)
-    if space is None or (space.user_id != user.id and not space.is_public):
+    if not can_read_material(material, user):
         raise HTTPException(status_code=404, detail="Материал не найден")
 
     return material
@@ -437,9 +500,11 @@ def _accessible_file_material(db, material_id, user):
 @router.get("/materials/{material_id}/preview", summary="Получить текст документа DOCX")
 def preview_document(
     material_id: uuid.UUID,
+    response: Response,
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    response.headers["Cache-Control"] = "no-store"
     # Only bounded UTF-8 XML without DTD/entities is passed to the parser below.
     from xml.etree import ElementTree  # nosec B405
     from zipfile import BadZipFile, ZipFile

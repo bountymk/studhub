@@ -36,7 +36,7 @@ def catalog_data(db_session, tmp_path, monkeypatch):
         db_session.add(space)
         db_session.flush()
         material = Material(
-            id=uuid.uuid4(), space_id=space.id, subject_id=space.subject_id,
+            is_public=space.is_public, id=uuid.uuid4(), space_id=space.id, subject_id=space.subject_id,
             user_id=space.user_id, title=f"{prefix} {title}", file_type="txt",
         )
         if created_at is not None:
@@ -138,7 +138,7 @@ def test_equal_sort_values_use_uuid_and_links_do_not_duplicate_rows(db_client, d
         page = _page(db_client, data, search=f"{data.prefix} Same", sort=sort)
         assert page["total"] == 2
         assert [item["id"] for item in page["items"]] == sorted([str(first.id), str(second.id)])
-    source.is_public = False
+    first.is_public = False
     db_session.flush()
     assert _page(db_client, data, search=f"{data.prefix} Same")["total"] == 1
 
@@ -218,10 +218,10 @@ def test_temporary_link_cannot_be_modified(db_client, catalog_data, part):
     assert db_client.get(tampered).status_code == 403
 
 
-def test_link_revoked_when_source_becomes_private(db_client, db_session, catalog_data):
+def test_link_revoked_when_material_becomes_private(db_client, db_session, catalog_data):
     material, source = catalog_data.create()
     url = _create_link(db_client, catalog_data, material.id, expires_in=10).json()["url"]
-    source.is_public = False
+    material.is_public = False
     db_session.flush()
     assert db_client.get(url).status_code == 404
     assert _create_link(db_client, catalog_data, material.id).status_code == 404
@@ -295,7 +295,7 @@ def test_catalog_sorts_real_link_counts_and_file_sizes(db_client, db_session, ca
     assert [row['id'] for row in by_size] == [str(larger.id), str(smaller.id), str(unknown.id)]
 
 
-def test_catalog_space_scope_uses_source_permissions(db_client, db_session, catalog_data):
+def test_catalog_space_scope_only_returns_public_materials(db_client, db_session, catalog_data):
     own_private, target = catalog_data.create('Own private', public=False)
     public, _ = catalog_data.create('Public', owner=uuid.uuid4())
     foreign_private, _ = catalog_data.create('Foreign private', public=False, owner=uuid.uuid4())
@@ -305,7 +305,7 @@ def test_catalog_space_scope_uses_source_permissions(db_client, db_session, cata
     ])
     db_session.flush()
     rows = _page(db_client, catalog_data, space_id=str(target.id))
-    assert {row['id'] for row in rows['items']} == {str(own_private.id), str(public.id)}
+    assert {row['id'] for row in rows['items']} == {str(public.id)}
     global_rows = _page(db_client, catalog_data)
     assert str(own_private.id) not in {row['id'] for row in global_rows['items']}
     response = db_client.get(CATALOG_URL, params={'space_id': str(foreign_private.space_id)},

@@ -37,7 +37,7 @@ def data(db_session, tmp_path, monkeypatch):
     original, target = space(owner, True), space(reader, True)
     identifier = uuid.uuid4()
     row = Material(
-        id=identifier, space_id=original.id, subject_id=subject.id, user_id=owner,
+        is_public=original.is_public, id=identifier, space_id=original.id, subject_id=subject.id, user_id=owner,
         title="Original", file_type="txt", file_url=f"/materials/{identifier}/file",
     )
     db_session.add(row)

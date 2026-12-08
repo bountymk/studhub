@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/materials'
 import {
   getMySpaces,
+  getPublicSpacePreview,
   getSpacePreview,
   type SpaceDto,
 } from '@/shared/api/spaces'
@@ -63,7 +64,10 @@ export function SpacePreview({
   })
   const details = useQuery({
     queryKey: ['space-preview', space.id],
-    queryFn: ({ signal }) => getSpacePreview(space.id, signal),
+    queryFn: ({ signal }) =>
+      space.is_public
+        ? getPublicSpacePreview(space.id, signal)
+        : getSpacePreview(space.id, signal),
   })
   const files = useQuery({
     queryKey: ['space-materials', space.id],

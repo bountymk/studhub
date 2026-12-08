@@ -48,7 +48,7 @@ def source_space(db_session):
 @pytest.fixture
 def material(db_session, source_space, upload_dir):
     material = Material(
-        space_id=source_space.id,
+        is_public=source_space.is_public, space_id=source_space.id,
         subject_id=source_space.subject_id,
         user_id=source_space.user_id,
         title="Исходная лекция",
@@ -143,6 +143,7 @@ def test_private_foreign_material_and_unknown_material_are_not_found(
     db_client, db_session, target_space, source_space, material, reader_id
 ):
     source_space.is_public = False
+    material.is_public = False
     db_session.flush()
     private = _add(db_client, target_space.id, material.id, reader_id)
     missing = _add(db_client, target_space.id, uuid.uuid4(), reader_id)
@@ -217,7 +218,7 @@ def test_deleting_original_removes_links_but_keeps_target(
     assert db_session.get(Space, space_id) is not None
 
 
-def test_link_does_not_grant_access_after_source_becomes_private(
+def test_link_does_not_grant_access_after_material_becomes_private(
     db_client, db_session, target_space, source_space, material, reader_id
 ):
     material_id, space_id = material.id, target_space.id
@@ -225,7 +226,7 @@ def test_link_does_not_grant_access_after_source_becomes_private(
     headers = auth_header(make_token(reader_id))
     assert _add(db_client, space_id, material_id, reader_id).status_code == 201
     assert db_client.get(file_url, headers=headers).status_code == 200
-    source_space.is_public = False
+    material.is_public = False
     target_space.is_public = True
     db_session.flush()
     assert db_client.get(file_url, headers=headers).status_code == 404
@@ -303,7 +304,7 @@ def test_remove_only_deletes_selected_link_and_preserves_material_and_file(
     other_space = _make_space(db_session, reader_id)
     other_space_id = other_space.id
     other_material = Material(
-        space_id=source_space.id,
+        is_public=source_space.is_public, space_id=source_space.id,
         subject_id=source_space.subject_id,
         user_id=source_space.user_id,
         title="Другой материал",
@@ -392,12 +393,12 @@ def test_remove_missing_link_does_not_delete_original(
     assert (upload_dir / f"{material.id}.txt").read_bytes() == b"Original lecture"
 
 
-def test_remove_link_after_source_becomes_private(
+def test_remove_link_after_material_becomes_private(
     db_client, db_session, target_space, source_space, material, reader_id
 ):
     space_id, material_id = target_space.id, material.id
     assert _add(db_client, space_id, material_id, reader_id).status_code == 201
-    source_space.is_public = False
+    material.is_public = False
     db_session.flush()
     assert _remove(db_client, space_id, material_id, reader_id).status_code == 204
     assert _link_count(db_session, space_id, material_id) == 0

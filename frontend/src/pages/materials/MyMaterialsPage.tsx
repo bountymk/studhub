@@ -9,6 +9,7 @@ import {
   getCatalog,
   materialFormat,
   notifyDataChanged,
+  updateMaterialPrivacy,
   uploadMaterial,
   type MaterialDto,
 } from '@/shared/api/materials'
@@ -80,6 +81,7 @@ export function MyMaterialsPage() {
   const [preview, setPreview] = useState<MaterialDto | null>(null)
   const [editing, setEditing] = useState<MaterialDto | null>(null)
   const [deleting, setDeleting] = useState<MaterialDto | null>(null)
+  const [privacyPending, setPrivacyPending] = useState<Set<string>>(new Set())
   const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
@@ -97,7 +99,7 @@ export function MyMaterialsPage() {
     subjects.map((subject) => [subject.id, subject.name])
   )
   const publicCount = ownMaterials.filter(
-    (material) => spacesById.get(material.space_id)?.is_public
+    (material) => material.is_public
   ).length
   const needle = search.trim().toLocaleLowerCase('ru')
   const visible = ownMaterials.filter((material) => {
@@ -105,7 +107,7 @@ export function MyMaterialsPage() {
     return (
       (!subjectId || material.subject_id === subjectId) &&
       (visibility === 'all' ||
-        Boolean(space?.is_public) === (visibility === 'public')) &&
+        material.is_public === (visibility === 'public')) &&
       (!needle ||
         [
           material.title,
@@ -124,7 +126,7 @@ export function MyMaterialsPage() {
   const publicSpacesInView = [
     ...new Set(
       visibleBatch
-        .filter((material) => spacesById.get(material.space_id)?.is_public)
+        .filter((material) => material.is_public)
         .map((material) => material.space_id)
     ),
   ]
@@ -183,7 +185,7 @@ export function MyMaterialsPage() {
     scrollArea.current?.scrollTo({ top: 0 })
   }
 
-  async function handleMaterialSaved(updated: MaterialDto) {
+  async function cacheMaterial(updated: MaterialDto) {
     const queryKey = ownMaterialsQueryKey(userId)
     await queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData<MaterialDto[]>(queryKey, (materials) =>
@@ -192,8 +194,38 @@ export function MyMaterialsPage() {
       )
     )
     notifyDataChanged()
+    void queryClient.invalidateQueries({ queryKey: ['space'] })
+    void queryClient.invalidateQueries({ queryKey: ['space-preview'] })
+    void queryClient.invalidateQueries({ queryKey: ['space-materials'] })
+  }
+
+  async function handleMaterialSaved(updated: MaterialDto) {
+    await cacheMaterial(updated)
     setEditing(null)
     toast.success('Изменения сохранены')
+  }
+
+  async function handlePrivacyChange(material: MaterialDto) {
+    if (privacyPending.has(material.id)) return
+    setPrivacyPending((current) => new Set(current).add(material.id))
+    try {
+      const updated = await updateMaterialPrivacy(
+        material.id,
+        !material.is_public
+      )
+      await cacheMaterial(updated)
+      toast.success('Видимость материала изменена')
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Не удалось изменить видимость'
+      )
+    } finally {
+      setPrivacyPending((current) => {
+        const next = new Set(current)
+        next.delete(material.id)
+        return next
+      })
+    }
   }
 
   async function handleMaterialDeleted(materialId: string) {
@@ -316,7 +348,7 @@ export function MyMaterialsPage() {
                   const space = spacesById.get(material.space_id)
                   const subject = subjectsById.get(material.subject_id)
                   const format = materialFormat(material.file_type)
-                  const isPublic = Boolean(space?.is_public)
+                  const isPublic = material.is_public
                   const additions = additionsById.get(material.id)
                   return (
                     <div className={styles.row} role="row" key={material.id}>
@@ -356,7 +388,7 @@ export function MyMaterialsPage() {
                       <div
                         className={styles.privacy}
                         role="cell"
-                        title="Видимость материала определяется исходным пространством"
+                        title="Видимость материала в общем каталоге"
                       >
                         <div className={styles.switchGroup}>
                           <LockOpen size={12} aria-hidden="true" />
@@ -368,7 +400,9 @@ export function MyMaterialsPage() {
                               'Публичность материала «' + material.title + '»'
                             }
                             aria-checked={isPublic}
-                            disabled
+                            disabled={privacyPending.has(material.id)}
+                            aria-busy={privacyPending.has(material.id)}
+                            onClick={() => void handlePrivacyChange(material)}
                           />
                           <Lock size={12} aria-hidden="true" />
                         </div>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   DATA_CHANGED_EVENT,
-  getCatalog,
   getMaterials,
   type MaterialDto,
 } from './api/materials'
@@ -47,9 +46,7 @@ export function useWorkspaceData() {
         const withCounts = await Promise.all(
           allSpaces.map(async (space) => ({
             ...space,
-            filesCount: (
-              await getCatalog({ space_id: space.id, limit: 1 }, signal)
-            ).total,
+            filesCount: (await getMaterials(space.id, signal)).length,
           }))
         )
         if (signal.aborted) return
