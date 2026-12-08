@@ -1,0 +1,188 @@
+@use '@/shared/styles/variables' as *;
+
+.dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, $danger 25%, $input-border);
+  border-radius: 16px;
+  background: $surface;
+  color: $text-primary;
+  color-scheme: dark;
+
+  &::backdrop {
+    background: rgb(0 0 0 / 60%);
+  }
+}
+
+.panel {
+  position: relative;
+  padding: 32px clamp(16px, 5vw, 35px);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-right: 28px;
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 21px;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 0;
+    color: $text-secondary;
+    font-size: 13px;
+  }
+}
+
+.icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, $danger 18%, $surface);
+  color: $subject-english-icon;
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: $text-secondary;
+
+  &:hover:not(:disabled) {
+    background: $surface-hover;
+    color: $text-primary;
+  }
+}
+
+.material {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 15px;
+  border: 1px solid $input-border;
+  border-radius: 10px;
+  background: $bg-header;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 3px 0 0;
+    color: $text-secondary;
+    font-size: 12px;
+  }
+}
+
+.format {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: $surface-hover;
+  color: $text-secondary;
+  font-size: 11px;
+  font-weight: 600;
+
+  &[data-format='PDF'] {
+    background: color-mix(in srgb, $danger 18%, $surface);
+    color: $subject-english-icon;
+  }
+
+  &[data-format='DOCX'] {
+    background: color-mix(in srgb, $subject-physics-icon 14%, $surface);
+    color: $subject-physics-icon;
+  }
+}
+
+.warning {
+  margin-top: 15px;
+  padding: 14px 15px;
+  border: 1px solid color-mix(in srgb, $danger 55%, $input-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, $danger 8%, $bg-header);
+  font-size: 13px;
+
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: $subject-english-icon;
+    font-size: 14px;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  ul {
+    margin: 9px 0 0;
+    padding-left: 18px;
+  }
+
+  li + li {
+    margin-top: 6px;
+  }
+}
+
+.error {
+  margin: 16px 0 0;
+  color: $subject-english-icon;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid $input-border;
+
+  .cancel,
+  .confirm {
+    height: 44px;
+    padding-inline: 16px;
+    border: 0;
+    border-radius: 10px;
+    color: $text-primary;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .cancel {
+    min-width: 120px;
+    background: $surface-hover;
+
+    &:hover:not(:disabled) {
+      background: $input-border;
+    }
+  }
+
+  .confirm {
+    min-width: 182px;
+    background: $danger;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, $danger 85%, $bg-base);
+    }
+  }
+}

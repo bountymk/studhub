@@ -9,6 +9,7 @@ import {
 } from '@/shared/api/materials'
 import type { SpaceDto, SubjectDto } from '@/shared/api/spaces'
 import { Button } from '@/shared/ui/Button'
+import { toast } from '@/shared/ui/toasts'
 import styles from './EditMaterialDialog.module.scss'
 
 interface EditMaterialDialogProps {
@@ -56,6 +57,11 @@ export function EditMaterialDialog({
     mutationFn: (changes: MaterialUpdateDto) =>
       updateMaterial(material.id, changes),
     onSuccess: onSaved,
+    onError: (error) => {
+      toast.error('Не удалось сохранить изменения', {
+        description: error.message,
+      })
+    },
   })
 
   const titleChanged = title.trim() !== material.title.trim()

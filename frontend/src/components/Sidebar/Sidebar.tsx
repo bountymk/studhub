@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/shared/ui/toasts'
 
 import { UploadModal } from '@/shared/ui/UploadModal'
 

@@ -26,22 +26,23 @@
     margin: 0;
     font-size: 28px;
   }
+}
 
-  button {
-    display: inline-flex;
-    gap: 5px;
-    align-items: center;
-    min-height: 42px;
-    padding: 8px 18px;
-    border: 0;
-    border-radius: 9px;
-    background: $subject-physics;
-    color: $text-primary;
-    font-weight: 600;
+.uploadButton {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 9px;
+  background: $subject-physics;
+  color: $text-primary;
+  font-weight: 600;
 
-    &:hover {
-      background: color-mix(in srgb, $subject-physics 80%, $surface);
-    }
+  &:hover {
+    background: color-mix(in srgb, $subject-physics 80%, $surface);
   }
 }
 
@@ -303,6 +304,18 @@
       color: $text-primary;
     }
   }
+
+  .deleteAction {
+    border-color: color-mix(in srgb, $danger 24%, $input-border);
+    background: color-mix(in srgb, $danger 10%, $surface);
+    color: $subject-english-icon;
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, $danger 22%, $surface);
+      color: $subject-english-icon;
+    }
+  }
 }
 
 .status {
@@ -327,6 +340,47 @@
   border: 1px solid $input-border;
   border-radius: 12px;
   background: $input-bg;
+}
+
+.emptyInventory {
+  display: grid;
+  min-height: min(55vh, 595px);
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 32px 20px;
+  border: 1px solid $input-border;
+  border-radius: 16px;
+  background: $bg-header;
+  text-align: center;
+
+  h2 {
+    margin: 0;
+    font-size: 23px;
+  }
+
+  p {
+    margin: 0;
+    color: $text-secondary;
+  }
+
+  .uploadButton {
+    min-width: min(244px, 100%);
+    margin-top: 14px;
+  }
+}
+
+.emptyFolder {
+  display: grid;
+  width: 84px;
+  height: 84px;
+  place-items: center;
+  margin-bottom: 4px;
+  border: 1px solid $input-border;
+  border-radius: 50%;
+  background: $surface;
+  color: $text-muted;
 }
 
 .listEnd {
