@@ -4,7 +4,7 @@ from sqlalchemy import text
 
 from app.api import auth, catalog, materials, spaces, subjects, subscriptions, summaries, tests
 from app.api import dashboard, my_materials, password_recovery
-from app.api import public_spaces
+from app.api import material_preview, public_spaces
 from app.core import database
 from app.core.config import settings
 
@@ -15,7 +15,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition"],
+    expose_headers=["Content-Disposition", "Accept-Ranges", "Content-Range", "ETag", "Last-Modified"],
 )
 app.include_router(auth.router)
 app.include_router(password_recovery.router)
@@ -28,6 +28,7 @@ app.include_router(public_spaces.router)
 app.include_router(materials.router)
 app.include_router(my_materials.router)
 app.include_router(catalog.router)
+app.include_router(material_preview.router)
 app.include_router(summaries.router)
 app.include_router(tests.router)
 
