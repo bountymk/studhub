@@ -1,4 +1,5 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import {
   Plus,
@@ -12,13 +13,14 @@ import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SpacePreview } from '@/shared/ui/SpacePreview'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { ApiError } from '@/shared/api/http'
+import { useSession } from '@/shared/auth/useSession'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { toast } from '@/shared/ui/toasts'
 import {
-  addExistingMaterial,
   DATA_CHANGED_EVENT,
   getCatalog,
+  linkCatalogMaterial,
   materialFormat,
   notifyDataChanged,
   type CatalogSort,
@@ -34,9 +36,12 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
+import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
 
 type SortType = CatalogSort
+
+const emptySpaces: SpaceDto[] = []
 
 const sortOptions = [
   { value: 'date_desc', label: 'По дате загрузки (сначала новые)' },
@@ -68,6 +73,14 @@ function waitForScroll(end: HTMLElement, signal: AbortSignal) {
 export function CatalogPage() {
   const [params, setParams] = useSearchParams()
   const spaceId = params.get('space_id') ?? undefined
+  const { session } = useSession()
+  const queryClient = useQueryClient()
+  const ownSpacesQuery = useQuery({
+    queryKey: ['catalog-own-spaces', session?.user.id],
+    queryFn: ({ signal }) => getMySpaces(signal),
+    enabled: Boolean(session),
+  })
+  const ownSpaces = ownSpacesQuery.data ?? emptySpaces
 
   const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')
@@ -80,9 +93,16 @@ export function CatalogPage() {
 
   const [linkMenuId, setLinkMenuId] = useState<string | null>(null)
 
-  const [ownSpaces, setOwnSpaces] = useState<SpaceDto[]>([])
-  const [allSpaces, setAllSpaces] = useState<SpaceDto[]>([])
+  const [externalSpaces, setExternalSpaces] = useState<SpaceDto[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const allSpaces = useMemo(
+    () => [
+      ...new Map(
+        [...externalSpaces, ...ownSpaces].map((space) => [space.id, space])
+      ).values(),
+    ],
+    [externalSpaces, ownSpaces]
+  )
 
   const [materials, setMaterials] = useState<CatalogMaterialDto[]>([])
 
@@ -96,6 +116,14 @@ export function CatalogPage() {
   const linkingRef = useRef(false)
 
   const [revision, setRevision] = useState(0)
+  const catalogRefreshPending = useRef(false)
+  const closeLinkMenu = useCallback(() => {
+    setLinkMenuId(null)
+    if (catalogRefreshPending.current) {
+      catalogRefreshPending.current = false
+      setRevision((value) => value + 1)
+    }
+  }, [])
 
   // Reuse the existing public preview when opening a subscribed space.
   const requestedPreview =
@@ -119,25 +147,14 @@ export function CatalogPage() {
     const signal = controller.signal
 
     Promise.all([
-      getMySpaces(signal),
       getPublicSpaces(signal),
       getSubscribedSpaces(signal),
       getSubjects(signal),
     ])
-      .then(([own, publicSpaces, subscribedSpaces, subjectList]) => {
+      .then(([publicSpaces, subscribedSpaces, subjectList]) => {
         if (signal.aborted) return
 
-        setOwnSpaces(own)
-
-        // Убираем дубли пространств по ID.
-        const uniqueSpaces = new Map<string, SpaceDto>(
-          [...own, ...publicSpaces, ...subscribedSpaces].map(
-            (space) => [space.id, space] as const
-          )
-        )
-
-        setAllSpaces(Array.from(uniqueSpaces.values()))
-
+        setExternalSpaces([...publicSpaces, ...subscribedSpaces])
         setSubjects(subjectList)
       })
       .catch((reason) => {
@@ -221,7 +238,13 @@ export function CatalogPage() {
   // Автоматическое обновление после добавления материалов.
   useEffect(() => {
     const refresh = () => {
-      setRevision((value) => value + 1)
+      void queryClient.invalidateQueries({ queryKey: ['catalog-own-spaces'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['catalog-space-material-ids'],
+        refetchType: 'none',
+      })
+      if (linkMenuId) catalogRefreshPending.current = true
+      else setRevision((value) => value + 1)
     }
 
     window.addEventListener(DATA_CHANGED_EVENT, refresh)
@@ -229,7 +252,7 @@ export function CatalogPage() {
     return () => {
       window.removeEventListener(DATA_CHANGED_EVENT, refresh)
     }
-  }, [])
+  }, [linkMenuId, queryClient])
 
   // Закрытие меню при нажатии вне него.
   useEffect(() => {
@@ -241,7 +264,7 @@ export function CatalogPage() {
       }
 
       if (linkMenuRef.current && !linkMenuRef.current.contains(target)) {
-        setLinkMenuId(null)
+        closeLinkMenu()
       }
     }
 
@@ -250,7 +273,7 @@ export function CatalogPage() {
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
     }
-  }, [])
+  }, [closeLinkMenu])
 
   const handleSearchChange = (value: string) => {
     setSearch(value)
@@ -268,21 +291,36 @@ export function CatalogPage() {
     setLinking(true)
 
     try {
-      await addExistingMaterial(space.id, materialId)
+      let alreadyLinked = false
+      try {
+        await linkCatalogMaterial(space.id, materialId)
+      } catch (reason) {
+        if (!(reason instanceof ApiError) || reason.status !== 409) throw reason
+        alreadyLinked = true
+      }
+
+      const queryKey = ['catalog-space-material-ids', space.id]
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<string[]>(queryKey, (ids) =>
+        ids && !ids.includes(materialId) ? [...ids, materialId] : ids
+      )
+
+      if (alreadyLinked) {
+        toast.info('Материал уже добавлен', { description: space.title })
+      } else {
+        setMaterials((items) =>
+          items.map((item) =>
+            item.id === materialId
+              ? { ...item, additions_count: item.additions_count + 1 }
+              : item
+          )
+        )
+        toast.success('Материал добавлен в пространство', {
+          description: `Файл привязан к пространству «${space.title}».`,
+        })
+      }
 
       notifyDataChanged()
-
-      toast.success('Материал добавлен в пространство', {
-        description: `Файл привязан к пространству «${space.title}».`,
-      })
-
-      setLinkMenuId(null)
-    } catch (reason) {
-      showError(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось добавить материал'
-      )
     } finally {
       linkingRef.current = false
       setLinking(false)
@@ -549,6 +587,13 @@ export function CatalogPage() {
                         linkMenuId === item.id ? styles.linkWrapperOpen : ''
                       }`}
                       ref={linkMenuId === item.id ? linkMenuRef : null}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape' && linkMenuId === item.id) {
+                          event.preventDefault()
+                          closeLinkMenu()
+                          event.currentTarget.querySelector('button')?.focus()
+                        }
+                      }}
                     >
                       <button
                         type="button"
@@ -556,33 +601,29 @@ export function CatalogPage() {
                         title="Добавить себе"
                         aria-label="Добавить материал в пространство"
                         aria-expanded={linkMenuId === item.id}
-                        onClick={() =>
-                          setLinkMenuId(linkMenuId === item.id ? null : item.id)
+                        aria-controls={
+                          linkMenuId === item.id
+                            ? `catalog-link-${item.id}`
+                            : undefined
                         }
+                        onClick={() => {
+                          if (linkMenuId === item.id) closeLinkMenu()
+                          else setLinkMenuId(item.id)
+                        }}
                       >
-                        <Plus size={20} />
+                        <Plus size={20} aria-hidden="true" />
                       </button>
 
                       {linkMenuId === item.id && (
-                        <div className={styles.linkDropdown}>
-                          <span className={styles.linkDropdownTitle}>
-                            {ownSpaces.length
-                              ? 'Добавить в пространство:'
-                              : 'Сначала создайте своё пространство'}
-                          </span>
-
-                          {ownSpaces.map((space) => (
-                            <button
-                              type="button"
-                              key={space.id}
-                              className={styles.linkSpaceItem}
-                              disabled={linking}
-                              onClick={() => void handleLink(item.id, space)}
-                            >
-                              {space.title}
-                            </button>
-                          ))}
-                        </div>
+                        <CatalogMaterialLinkMenu
+                          material={item}
+                          spaces={ownSpaces}
+                          loadingSpaces={ownSpacesQuery.isPending}
+                          spacesError={ownSpacesQuery.error?.message}
+                          retrySpaces={() => void ownSpacesQuery.refetch()}
+                          linking={linking}
+                          onLink={(space) => handleLink(item.id, space)}
+                        />
                       )}
                     </div>
                   </div>

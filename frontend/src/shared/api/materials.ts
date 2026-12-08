@@ -1,4 +1,4 @@
-import { api, apiBlob } from './http'
+import { api, apiBlob, ApiError } from './http'
 import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
@@ -153,6 +153,26 @@ export const addExistingMaterial = (spaceId: string, materialId: string) =>
   api(`/spaces/${spaceId}/materials/${materialId}`, {
     method: 'POST',
   })
+
+export async function linkCatalogMaterial(spaceId: string, materialId: string) {
+  try {
+    await api(`/api/v1/spaces/${encodeURIComponent(spaceId)}/materials/link`, {
+      method: 'POST',
+      body: JSON.stringify({ material_id: materialId }),
+    })
+  } catch (error) {
+    // The deployed API still exposes the single-material route without /api/v1.
+    if (
+      error instanceof ApiError &&
+      (error.status === 405 ||
+        (error.status === 404 && error.message === 'Not Found'))
+    ) {
+      await addExistingMaterial(spaceId, materialId)
+      return
+    }
+    throw error
+  }
+}
 
 export interface MaterialUpdateDto {
   title?: string

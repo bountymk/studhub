@@ -502,7 +502,16 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
       exact: true,
     })
     .click()
-  await row.getByRole('button', { name: target.title, exact: true }).click()
+  const linkForm = row.getByRole('form', { name: 'Добавить в пространство' })
+  await linkForm.getByText(target.title, { exact: true }).click()
+  await expect(
+    linkForm.getByRole('radio', { name: target.title })
+  ).toBeChecked()
+  await linkForm.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await expect(linkForm.getByText('Добавлено', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('Материал добавлен в пространство', { exact: true })
+  ).toBeVisible()
   const headers = { Authorization: `Bearer ${auth.access_token}` }
   await expect
     .poll(
@@ -516,6 +525,17 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
         ).length
     )
     .toBe(1)
+  await page.reload()
+  await page.getByRole('searchbox').fill('Публичный материал 00')
+  await row
+    .getByRole('button', { name: 'Добавить материал в пространство' })
+    .click()
+  await expect(linkForm.getByText('Добавлено', { exact: true })).toBeVisible()
+  await expect(linkForm.getByRole('radio', { name: target.title })).toHaveCount(
+    0
+  )
+  await page.keyboard.press('Escape')
+  await expect(linkForm).toHaveCount(0)
   const download = page.waitForEvent('download')
   await page.getByText('Публичный материал 00', { exact: true }).click()
   const preview = page.getByRole('dialog', {
