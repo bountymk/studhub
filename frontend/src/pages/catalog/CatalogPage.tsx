@@ -36,6 +36,7 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
+import { materialSpaceQueryKey } from '@/shared/useMaterialSpaceMembership'
 import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
 
@@ -299,7 +300,7 @@ export function CatalogPage() {
         alreadyLinked = true
       }
 
-      const queryKey = ['catalog-space-material-ids', space.id]
+      const queryKey = materialSpaceQueryKey(space.id)
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData<string[]>(queryKey, (ids) =>
         ids && !ids.includes(materialId) ? [...ids, materialId] : ids
@@ -504,17 +505,22 @@ export function CatalogPage() {
 
                 return (
                   <div key={item.id} className={styles.row}>
-                    <div
+                    <button
+                      type="button"
+                      id={`catalog-preview-icon-${item.id}`}
                       className={`${styles.format} ${
                         styles[item.format.toLowerCase()]
                       }`}
+                      aria-label={`Предпросмотр материала: ${item.title}`}
+                      onClick={() => setPreview(item)}
                     >
                       {item.format}
-                    </div>
+                    </button>
 
                     <div className={styles.titleCol}>
                       <button
                         type="button"
+                        id={`catalog-preview-title-${item.id}`}
                         className={styles.title}
                         onClick={() => setPreview(item)}
                       >
@@ -648,8 +654,8 @@ export function CatalogPage() {
           <MaterialPreview
             material={preview}
             onClose={() => setPreview(null)}
-            spaces={ownSpaces}
             onAdd={(space) => handleLink(preview.id, space)}
+            linking={linking}
           />
         )}
         {spacePreview && (

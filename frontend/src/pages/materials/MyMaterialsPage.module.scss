@@ -207,17 +207,25 @@
 }
 
 .materialDetails {
-  strong,
+  .materialTitle,
   small {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  strong {
-    display: block;
-    font-weight: 600;
-  }
+}
+
+.materialTitle {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
 }
 
 .privacy {

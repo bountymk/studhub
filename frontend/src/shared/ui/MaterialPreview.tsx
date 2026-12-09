@@ -1,154 +1,489 @@
-import { useEffect, useState } from 'react'
-import { Download, FileText, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  LockKeyhole,
+  Plus,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { ApiError } from '@/shared/api/http'
 import {
   downloadMaterial,
   getDocumentPreview,
-  getMaterialFile,
+  getMaterialPreviewFile,
   materialFormat,
   type MaterialDto,
 } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { Modal } from './Modal'
+import { MaterialPdfPage } from './MaterialPdfPage'
+import { MaterialSpaceMenu } from './MaterialSpaceMenu'
 import { showError } from './errorNoticeEvents'
-import styles from './Preview.module.scss'
+import styles from './MaterialPreview.module.scss'
 
-export function MaterialPreview({
-  material,
-  onClose,
-  spaces = [],
-  onAdd,
-}: {
+type Preview =
+  | { kind: 'pdf'; pdf: PDFDocumentProxy }
+  | { kind: 'text'; pages: string[] }
+  | { kind: 'error'; message: string; status?: number }
+
+interface MaterialPreviewProps {
   material: MaterialDto
   onClose: () => void
-  spaces?: SpaceDto[]
   onAdd?: (space: SpaceDto) => Promise<void>
-}) {
-  const [preview, setPreview] = useState<{
-    url?: string
-    text?: string
-    error?: string
-  }>()
+  linking?: boolean
+}
+
+const zoomLevels = [50, 75, 100, 125, 150, 200]
+const pdfResources = import.meta.env.DEV
+  ? '/node_modules/pdfjs-dist/'
+  : '/assets/pdfjs/'
+
+function splitText(text: string) {
+  const pages = []
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(start + 64_000, text.length)
+    if (end < text.length) {
+      const newline = text.lastIndexOf('\n', end - 1)
+      if (newline > start) end = newline + 1
+      else if (/[\uDC00-\uDFFF]/u.test(text.charAt(end))) end -= 1
+    }
+    pages.push(text.slice(start, end))
+    start = end
+  }
+  return pages.length ? pages : ['Документ не содержит текста.']
+}
+
+function formatPreviewText(text: string, page: number) {
+  const lines = text.split('\n')
+  const firstLine = lines.findIndex((line) => line.trim())
+  let inCodeBlock = false
+
+  return lines.map((line, index) => {
+    const trimmed = line.trim()
+    const content = index === lines.length - 1 ? line : `${line}\n`
+    const fence = /^`{3}[\w+-]*$/.test(trimmed)
+    const code = inCodeBlock || fence || /^(?:\t| {4})\S/.test(line)
+    if (fence) inCodeBlock = !inCodeBlock
+    if (code) return <code key={index}>{content}</code>
+
+    const heading =
+      page === 1 &&
+      index === firstLine &&
+      trimmed.length <= 100 &&
+      trimmed === trimmed.toUpperCase() &&
+      trimmed !== trimmed.toLowerCase()
+    if (heading) return <strong key={index}>{content}</strong>
+    if (
+      /^\d+[.)]\s/.test(trimmed) ||
+      (trimmed.length <= 70 && trimmed.endsWith(':'))
+    ) {
+      return (
+        <span key={index} className={styles.sectionLabel}>
+          {content}
+        </span>
+      )
+    }
+
+    return content
+  })
+}
+
+function previewError(reason: unknown): Preview {
+  return {
+    kind: 'error',
+    message:
+      reason instanceof Error ? reason.message : 'Не удалось открыть материал',
+    status: reason instanceof ApiError ? reason.status : undefined,
+  }
+}
+
+export function MaterialPreview(props: MaterialPreviewProps) {
+  return <MaterialPreviewDialog key={props.material.id} {...props} />
+}
+
+function MaterialPreviewDialog({
+  material,
+  onClose,
+  onAdd,
+  linking,
+}: MaterialPreviewProps) {
+  const [preview, setPreview] = useState<Preview>()
+  const [page, setPage] = useState(1)
+  const [pageInput, setPageInput] = useState<string>()
+  const [zoom, setZoom] = useState(100)
   const [showSpaces, setShowSpaces] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const spacePicker = useRef<HTMLDivElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const downloadRequest = useRef<AbortController>(null)
+  const spacesId = useId()
+  const format = materialFormat(material.file_type)
+
+  const total =
+    preview?.kind === 'pdf'
+      ? preview.pdf.numPages
+      : preview?.kind === 'text'
+        ? preview.pages.length
+        : 0
+  const restricted =
+    preview?.kind === 'error' &&
+    (preview.status === 403 || preview.status === 404)
+  const zoomIndex = zoomLevels.indexOf(zoom)
+
+  useEffect(() => {
+    const opener = document.activeElement
+    closeButton.current?.focus({ preventScroll: true })
+    return () => {
+      downloadRequest.current?.abort()
+      if (opener instanceof HTMLElement) {
+        const target = opener.isConnected
+          ? opener
+          : document.getElementById(opener.id)
+        target?.focus({ preventScroll: true })
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    let url: string | undefined
+    let pdfTask: PDFDocumentLoadingTask | undefined
+
     async function load() {
       try {
-        if (material.file_type === 'docx') {
-          const result = await getDocumentPreview(material.id, signal)
-          if (!signal.aborted) setPreview({ text: result.text })
-          return
-        }
-        const blob = await getMaterialFile(material.id, signal)
+        const file = await getMaterialPreviewFile(
+          material.id,
+          signal,
+          format === 'DOCX' ? 'bytes=0-0' : undefined
+        )
         if (signal.aborted) return
-        if (material.file_type === 'pdf' && blob.type === 'application/pdf') {
-          url = URL.createObjectURL(blob)
-          setPreview({ url })
-        } else if (material.file_type === 'txt') {
-          const text = await blob.slice(0, 100_000).text()
-          if (!signal.aborted) setPreview({ text })
+
+        if (format === 'PDF' && file.type === 'application/pdf') {
+          const [{ GlobalWorkerOptions, getDocument }, data] =
+            await Promise.all([import('pdfjs-dist'), file.arrayBuffer()])
+          if (signal.aborted) return
+          GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+          pdfTask = getDocument({
+            data,
+            cMapUrl: `${pdfResources}cmaps/`,
+            standardFontDataUrl: `${pdfResources}standard_fonts/`,
+            wasmUrl: `${pdfResources}wasm/`,
+            useWasm: false,
+          })
+          const pdf = await pdfTask.promise
+          if (!signal.aborted) setPreview({ kind: 'pdf', pdf })
+        } else if (format === 'TXT' || format === 'DOCX') {
+          const text =
+            format === 'DOCX'
+              ? (await getDocumentPreview(material.id, signal)).text
+              : await file.text()
+          if (!signal.aborted)
+            setPreview({ kind: 'text', pages: splitText(text) })
         } else {
-          setPreview({ error: 'Предпросмотр этого формата недоступен.' })
+          setPreview({
+            kind: 'error',
+            message: 'Предпросмотр этого файла недоступен.',
+          })
         }
-      } catch (error) {
-        if (!signal.aborted) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : 'Не удалось открыть материал'
-          setPreview({ error: message })
-          showError(message, 'Предпросмотр недоступен')
-        }
+      } catch (reason) {
+        if (!signal.aborted) setPreview(previewError(reason))
       }
     }
+
     void load()
     return () => {
       controller.abort()
-      if (url) URL.revokeObjectURL(url)
+      void pdfTask?.destroy().catch(() => undefined)
     }
-  }, [material.id, material.file_type])
+  }, [material.id, format])
+
+  useEffect(() => {
+    if (!showSpaces) return
+    function closeOutside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !spacePicker.current?.contains(event.target)
+      ) {
+        setShowSpaces(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [showSpaces])
+
+  const handleRenderError = useCallback(() => {
+    setPreview({
+      kind: 'error',
+      message: 'Не удалось отобразить страницу PDF.',
+    })
+  }, [])
+
+  function goToPage(value: number) {
+    if (Number.isFinite(value))
+      setPage(Math.max(1, Math.min(total, Math.trunc(value))))
+    setPageInput(undefined)
+  }
+
+  async function download() {
+    const controller = new AbortController()
+    downloadRequest.current = controller
+    setDownloading(true)
+    try {
+      await downloadMaterial(material, controller.signal)
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      if (
+        reason instanceof ApiError &&
+        (reason.status === 403 || reason.status === 404)
+      ) {
+        setShowSpaces(false)
+        setPreview(previewError(reason))
+      } else {
+        showError(
+          reason instanceof Error ? reason.message : 'Повторите попытку',
+          'Не удалось скачать материал'
+        )
+      }
+    } finally {
+      if (!controller.signal.aborted) setDownloading(false)
+    }
+  }
 
   return (
     <Modal
       isOpen
       title={`Предпросмотр материала: ${material.title}`}
       onClose={onClose}
-      className={`${styles.dialog} ${styles.materialDialog}`}
+      className={styles.dialog}
+      overlayClassName={styles.overlay}
     >
-      <div className={styles.toolbar}>
-        <span className={styles.format}>
-          <FileText size={16} /> {materialFormat(material.file_type)}
-        </span>
-        <div className={styles.metadata}>
-          <strong>{material.title}</strong>
-          {material.authors && <span>{material.authors}</span>}
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            void downloadMaterial(material).catch((error: Error) =>
-              showError(error.message, 'Не удалось скачать материал')
-            )
+      <div
+        className={styles.layout}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && showSpaces) {
+            event.stopPropagation()
+            setShowSpaces(false)
+            addButton.current?.focus()
           }
-        >
-          <Download size={16} /> Скачать
-        </button>
-        {onAdd && spaces.length > 0 && (
+
+          if (event.key === 'Tab') {
+            const focusable = Array.from(
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not(:disabled), input, select, [tabindex="0"]'
+              )
+            ).filter((element) => element.getClientRects().length > 0)
+            const first = focusable[0]
+            const last = focusable.at(-1)
+            if (event.shiftKey && event.target === first) {
+              event.preventDefault()
+              last?.focus()
+            } else if (!event.shiftKey && event.target === last) {
+              event.preventDefault()
+              first?.focus()
+            }
+          }
+        }}
+      >
+        <header className={styles.header}>
+          <span className={styles.format} data-format={format}>
+            {format}
+          </span>
+          <div className={styles.metadata}>
+            <strong title={material.title}>{material.title}</strong>
+            {material.authors && (
+              <span title={material.authors}>{material.authors}</span>
+            )}
+          </div>
+          {!restricted && (
+            <div className={styles.actions}>
+              <button
+                type="button"
+                disabled={!preview || downloading}
+                onClick={() => void download()}
+              >
+                <ArrowDown size={15} aria-hidden="true" />
+                {downloading ? 'Скачиваем…' : 'Скачать'}
+              </button>
+              <div ref={spacePicker} className={styles.spacePicker}>
+                <button
+                  type="button"
+                  disabled={!total}
+                  ref={addButton}
+                  aria-expanded={showSpaces}
+                  aria-controls={spacesId}
+                  onClick={() => setShowSpaces(!showSpaces)}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  Добавить в пространство
+                </button>
+                <MaterialSpaceMenu
+                  id={spacesId}
+                  open={showSpaces}
+                  material={material}
+                  onAdd={onAdd}
+                  linking={linking}
+                />
+              </div>
+            </div>
+          )}
           <button
             type="button"
-            onClick={() => setShowSpaces(!showSpaces)}
-            aria-expanded={showSpaces}
+            className={styles.close}
+            ref={closeButton}
+            aria-label="Закрыть предпросмотр материала"
+            onClick={onClose}
           >
-            Добавить в пространство
+            <X size={21} aria-hidden="true" />
           </button>
-        )}
-        <button
-          type="button"
-          aria-label="Закрыть предпросмотр материала"
-          onClick={onClose}
-        >
-          <X size={18} />
-        </button>
-      </div>
-      {showSpaces && (
-        <div className={styles.destinations}>
-          {spaces.map((space) => (
-            <button
-              key={space.id}
-              type="button"
-              disabled={adding}
-              onClick={async () => {
-                setAdding(true)
-                try {
-                  await onAdd?.(space)
-                  setShowSpaces(false)
-                } catch (error) {
-                  showError(
-                    error instanceof Error
-                      ? error.message
-                      : 'Не удалось добавить материал'
-                  )
-                } finally {
-                  setAdding(false)
-                }
-              }}
+        </header>
+
+        <div className={styles.body}>
+          {total > 0 && (
+            <div className={styles.controls}>
+              {preview?.kind === 'pdf' || total > 1 ? (
+                <div className={styles.pagination}>
+                  <button
+                    type="button"
+                    aria-label="Предыдущая страница"
+                    disabled={page === 1}
+                    onClick={() => goToPage(page - 1)}
+                  >
+                    <ArrowLeft size={15} aria-hidden="true" />
+                  </button>
+                  <input
+                    aria-label="Номер страницы"
+                    inputMode="numeric"
+                    maxLength={String(total).length}
+                    value={pageInput ?? String(page)}
+                    onChange={(event) => {
+                      if (/^\d*$/.test(event.target.value))
+                        setPageInput(event.target.value)
+                    }}
+                    onBlur={() =>
+                      goToPage(pageInput ? Number(pageInput) : page)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur()
+                    }}
+                  />
+                  <span>из {total}</span>
+                  <button
+                    type="button"
+                    aria-label="Следующая страница"
+                    disabled={page === total}
+                    onClick={() => goToPage(page + 1)}
+                  >
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <span>
+                  1 из 1 <span aria-hidden="true">•</span>
+                </span>
+              )}
+              {preview?.kind === 'pdf' ? (
+                <select
+                  aria-label="Масштаб"
+                  value={zoom}
+                  onChange={(event) => setZoom(Number(event.target.value))}
+                >
+                  {zoomLevels.map((level) => (
+                    <option key={level} value={level}>
+                      {level}%
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span>Размер шрифта: {zoom}%</span>
+              )}
+              <div className={styles.zoom}>
+                <button
+                  type="button"
+                  aria-label={
+                    preview?.kind === 'pdf'
+                      ? 'Уменьшить масштаб'
+                      : 'Уменьшить шрифт'
+                  }
+                  disabled={zoomIndex === 0}
+                  onClick={() => setZoom(zoomLevels[zoomIndex - 1])}
+                >
+                  {preview?.kind === 'pdf' ? (
+                    <ZoomOut size={16} aria-hidden="true" />
+                  ) : (
+                    'A−'
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label={
+                    preview?.kind === 'pdf'
+                      ? 'Увеличить масштаб'
+                      : 'Увеличить шрифт'
+                  }
+                  disabled={zoomIndex === zoomLevels.length - 1}
+                  onClick={() => setZoom(zoomLevels[zoomIndex + 1])}
+                >
+                  {preview?.kind === 'pdf' ? (
+                    <ZoomIn size={16} aria-hidden="true" />
+                  ) : (
+                    'A+'
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {preview?.kind === 'pdf' ? (
+            <MaterialPdfPage
+              pdf={preview.pdf}
+              pageNumber={page}
+              zoom={zoom}
+              onError={handleRenderError}
+            />
+          ) : preview?.kind === 'text' ? (
+            <pre
+              key={page}
+              className={styles.text}
+              tabIndex={0}
+              aria-label="Текст материала"
+              style={{ fontSize: `${(12 * zoom) / 100}px` }}
             >
-              {space.title}
-            </button>
-          ))}
+              {formatPreviewText(preview.pages[page - 1], page)}
+            </pre>
+          ) : preview?.kind === 'error' ? (
+            <div className={styles.status} data-restricted={restricted}>
+              {restricted && (
+                <span className={styles.lock}>
+                  <LockKeyhole size={36} strokeWidth={1.5} aria-hidden="true" />
+                </span>
+              )}
+              <h3 role="alert">
+                {restricted
+                  ? `Нет доступа к материалу (${preview.status})`
+                  : preview.message}
+              </h3>
+              {restricted && (
+                <p>
+                  Автор ограничил доступ к этому файлу или удалил его из общего
+                  каталога
+                </p>
+              )}
+              <button type="button" onClick={onClose}>
+                Закрыть
+              </button>
+            </div>
+          ) : (
+            <div className={styles.status} role="status">
+              Загрузка материала…
+            </div>
+          )}
         </div>
-      )}
-      <div className={styles.document}>
-        {preview?.url ? (
-          <iframe src={preview.url} title={material.title} />
-        ) : preview?.text !== undefined ? (
-          <pre>{preview.text || 'Документ не содержит текста.'}</pre>
-        ) : (
-          <p role="status">{preview?.error ?? 'Загрузка материала…'}</p>
-        )}
       </div>
     </Modal>
   )

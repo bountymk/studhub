@@ -353,18 +353,27 @@ export function MyMaterialsPage() {
                   return (
                     <div className={styles.row} role="row" key={material.id}>
                       <div className={styles.fileFormat} role="cell">
-                        <span
+                        <button
+                          type="button"
                           className={styles.formatBadge}
                           data-format={format}
+                          aria-label={`Предпросмотр материала: ${material.title}`}
+                          onClick={() => setPreview(material)}
                         >
                           {format}
-                        </span>
+                        </button>
                         {material.file_size_bytes != null && (
                           <small>{formatSize(material.file_size_bytes)}</small>
                         )}
                       </div>
                       <div className={styles.materialDetails} role="cell">
-                        <strong>{material.title}</strong>
+                        <button
+                          type="button"
+                          className={styles.materialTitle}
+                          onClick={() => setPreview(material)}
+                        >
+                          {material.title}
+                        </button>
                         <small>
                           {material.authors &&
                             'Автор: ' + material.authors + ' · '}
