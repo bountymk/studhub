@@ -1,0 +1,38 @@
+@use 'sass:color';
+@use './variables' as *;
+
+@mixin subject-tag-colors {
+  @each $theme, $base,
+    $foreground
+      in (
+        (math, $subject-math, $subject-math-icon),
+        (computer, $subject-computer, $subject-computer-icon),
+        (biology, $subject-biology, $subject-biology-icon),
+        (physics, $subject-physics, $subject-physics-icon),
+        (english, $subject-english, $subject-english-icon)
+      )
+  {
+    &[data-subject='#{$theme}'] {
+      background-color: color.change($base, $alpha: 0.2);
+      color: $foreground;
+      border-color: color.change($base, $alpha: 0.3);
+    }
+  }
+}
+
+@mixin format-tag-colors {
+  &[data-format='pdf'] {
+    background-color: color.change($danger, $alpha: 0.15);
+    color: $subject-english-icon;
+  }
+
+  &[data-format='docx'] {
+    background-color: color.change($subject-physics, $alpha: 0.15);
+    color: $subject-physics-icon;
+  }
+
+  &[data-format='txt'] {
+    background-color: color.change($text-muted, $alpha: 0.15);
+    color: $text-secondary;
+  }
+}

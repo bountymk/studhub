@@ -10,7 +10,6 @@ import {
   materialFormat,
   notifyDataChanged,
   updateMaterialPrivacy,
-  uploadMaterial,
   type MaterialDto,
 } from '@/shared/api/materials'
 import { getMySpaces, getSubjects } from '@/shared/api/spaces'
@@ -518,12 +517,6 @@ export function MyMaterialsPage() {
         <UploadModal
           isOpen={isUploadOpen}
           onClose={() => setIsUploadOpen(false)}
-          onUpload={async (data) => {
-            await uploadMaterial(data)
-            notifyDataChanged()
-            setIsUploadOpen(false)
-            toast.success('Материал «' + data.title + '» успешно загружен')
-          }}
         />
         {preview && (
           <MaterialPreview

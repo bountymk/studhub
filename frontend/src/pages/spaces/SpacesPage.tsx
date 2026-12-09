@@ -8,15 +8,15 @@ import type { Subject } from '@/data/dashboard'
 import {
   createSpace,
   deleteSpace,
-  subscribe,
   unsubscribe,
   updateSpace,
   type SpaceCreateDto,
-  type SpaceDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
+import { confirmAction } from '@/shared/ui/actionDialogs'
+import { toast } from '@/shared/ui/toasts'
 import { notifyDataChanged } from '@/shared/api/materials'
 import { CreateSpace } from './CreateSpace'
 import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
@@ -34,8 +34,6 @@ export function SpacesPage() {
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
   const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
-
-  const [actionError, setActionError] = useState('')
 
   const subjectNames = useMemo(
     () => new Map(subjects.map((subject) => [subject.id, subject.name])),
@@ -71,9 +69,7 @@ export function SpacesPage() {
 
   const statusText = loading
     ? 'Загрузка…'
-    : loadError ||
-      actionError ||
-      (cards.length === 0 ? 'Пространства не найдены.' : '')
+    : loadError || (cards.length === 0 ? 'Пространства не найдены.' : '')
 
   // Не делаем дополнительный GET /spaces/:id перед переходом.
   function handleOpenSubject(subject: Subject) {
@@ -85,23 +81,9 @@ export function SpacesPage() {
   }
 
   async function handleCreateSpace(data: SpaceCreateDto) {
-    try {
-      await createSpace(data)
-      notifyDataChanged()
-    } catch (error) {
-      setActionError(errorText(error))
-      throw error
-    }
-  }
-
-  async function handleAddPublicSpace(space: SpaceDto) {
-    try {
-      await subscribe(space.id)
-      notifyDataChanged()
-    } catch (error) {
-      setActionError(errorText(error))
-      throw error
-    }
+    await createSpace(data)
+    notifyDataChanged()
+    toast.success('Пространство создано', { description: data.title })
   }
 
   async function handleDeleteSpace(id: string) {
@@ -109,20 +91,24 @@ export function SpacesPage() {
 
     if (!space) return
 
-    const confirmText = space.isOwn
-      ? 'Вы уверены, что хотите удалить это пространство?'
-      : 'Вы уверены, что хотите отписаться от этого пространства?'
-
-    if (!window.confirm(confirmText)) return
-
-    setActionError('')
+    const action = space.isOwn ? 'Удалить пространство' : 'Отписаться'
+    if (!(await confirmAction(`${action}?`, space.title, action))) return
 
     try {
       await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
 
       notifyDataChanged()
+      toast.success(
+        space.isOwn ? 'Пространство удалено' : 'Вы отписались от пространства',
+        { description: space.title }
+      )
     } catch (error) {
-      setActionError(errorText(error))
+      toast.error(
+        space.isOwn
+          ? 'Не удалось удалить пространство'
+          : 'Не удалось отписаться',
+        { description: errorText(error) }
+      )
     }
   }
 
@@ -131,10 +117,8 @@ export function SpacesPage() {
 
     if (!space) return
 
-    setActionError('')
-
     if (!space.isOwn) {
-      setActionError('Переименовать можно только своё пространство')
+      toast.warning('Переименовать можно только своё пространство')
       return
     }
 
@@ -144,8 +128,11 @@ export function SpacesPage() {
       })
 
       notifyDataChanged()
+      toast.success('Название пространства изменено', { description: newTitle })
     } catch (error) {
-      setActionError(errorText(error))
+      toast.error('Не удалось переименовать пространство', {
+        description: errorText(error),
+      })
     }
   }
 
@@ -201,9 +188,7 @@ export function SpacesPage() {
 
           {statusText && (
             <p className={styles.empty}>
-              {search.trim() && !loading && !loadError && !actionError && (
-                <SearchEmptyIcon />
-              )}
+              {search.trim() && !loading && !loadError && <SearchEmptyIcon />}
               {statusText}
             </p>
           )}
@@ -224,7 +209,6 @@ export function SpacesPage() {
         subjects={subjects}
         hiddenIds={spaces.map((space) => space.id)}
         onClose={() => setIsAddPublicModalOpen(false)}
-        onAdd={handleAddPublicSpace}
       />
     </div>
   )

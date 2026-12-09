@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import type { AuthError } from '@supabase/supabase-js'
 import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
@@ -14,12 +15,38 @@ import {
 } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { supabase } from '@/shared/api/supabase'
-import { playErrorSound } from '@/shared/lib/audio' // <-- Добавлен импорт
+import { playErrorSound } from '@/shared/lib/audio'
 
 type Tab = 'login' | 'register'
 
+function authErrorMessage(error: AuthError, tab: Tab) {
+  switch (error.code) {
+    case 'email_not_confirmed':
+      return 'Подтвердите почту по ссылке из письма и попробуйте войти снова.'
+    case 'invalid_credentials':
+      return 'Неверная почта или пароль'
+    case 'email_exists':
+    case 'user_already_exists':
+      return 'Пользователь с такой почтой уже есть'
+    case 'signup_disabled':
+      return 'Регистрация сейчас отключена'
+    case 'weak_password':
+      return 'Пароль не соответствует требованиям. Придумайте более надёжный пароль.'
+    case 'email_address_invalid':
+      return 'Проверьте адрес электронной почты'
+  }
+  if (error.status === 429) return 'Слишком много запросов. Попробуйте позже.'
+  if (error.name === 'AuthRetryableFetchError' || (error.status ?? 0) >= 500) {
+    return 'Сервис авторизации недоступен. Попробуйте позже.'
+  }
+  return tab === 'login'
+    ? 'Не удалось войти. Проверьте почту и пароль.'
+    : 'Не удалось зарегистрироваться. Попробуйте ещё раз.'
+}
+
 export function AuthPage() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
 
   const [tab, setTab] = useState<Tab>('login')
   const [showPassword, setShowPassword] = useState(false)
@@ -48,14 +75,8 @@ export function AuthPage() {
       password,
     })
     if (error) {
-      playErrorSound() // <-- Звук при ошибке входа
-
-      loginForm.setError('password', {
-        message:
-          error.code === 'email_not_confirmed'
-            ? 'Почта не подтверждена, проверьте письмо'
-            : 'Неверная почта или пароль',
-      })
+      playErrorSound()
+      loginForm.setError('root', { message: authErrorMessage(error, 'login') })
       return
     }
     navigate('/')
@@ -65,13 +86,9 @@ export function AuthPage() {
     setRegisterSuccess(null)
     const { data, error } = await supabase.auth.signUp({ email, password })
     if (error) {
-      playErrorSound() // <-- Звук при ошибке регистрации
-
-      registerForm.setError('email', {
-        message:
-          error.code === 'user_already_exists'
-            ? 'Пользователь с такой почтой уже есть'
-            : 'Не удалось зарегистрироваться',
+      playErrorSound()
+      registerForm.setError('root', {
+        message: authErrorMessage(error, 'register'),
       })
       return
     }
@@ -147,11 +164,26 @@ export function AuthPage() {
               {...loginForm.register('password')}
             />
 
-            <a href="#" className={styles.forgot}>
+            <Link to="/auth/forgot-password" className={styles.forgot}>
               Забыли пароль?
-            </a>
+            </Link>
 
-            <Button type="submit" size="lg" fullWidth>
+            {params.get('password') === 'changed' && (
+              <p className={styles.success} role="status">
+                Пароль изменён. Войдите с новым паролем.
+              </p>
+            )}
+            {loginForm.formState.errors.root && (
+              <p className={styles.formError} role="alert">
+                {loginForm.formState.errors.root.message}
+              </p>
+            )}
+            <Button
+              type="submit"
+              size="lg"
+              fullWidth
+              disabled={loginForm.formState.isSubmitting}
+            >
               Войти
             </Button>
           </form>
@@ -202,7 +234,17 @@ export function AuthPage() {
               </p>
             )}
 
-            <Button type="submit" size="lg" fullWidth>
+            {registerForm.formState.errors.root && (
+              <p className={styles.formError} role="alert">
+                {registerForm.formState.errors.root.message}
+              </p>
+            )}
+            <Button
+              type="submit"
+              size="lg"
+              fullWidth
+              disabled={registerForm.formState.isSubmitting}
+            >
               Зарегистрироваться
             </Button>
           </form>

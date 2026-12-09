@@ -86,6 +86,19 @@
   font-size: 13px;
 }
 
+.recoveryTitle {
+  font-size: 24px;
+}
+
+.recoveryLink {
+  text-decoration: underline;
+}
+
+.formError {
+  color: $danger;
+  font-size: 13px;
+}
+
 .eyeButton {
   background: none;
   border: none;

@@ -1,0 +1,68 @@
+@use '@/shared/styles/variables' as *;
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid $input-border;
+  border-radius: 16px;
+  background: $surface;
+  color: $text-primary;
+
+  &::backdrop {
+    background: $modal-backdrop;
+  }
+}
+
+.form {
+  display: grid;
+  gap: $sp-4;
+  padding: $sp-5;
+
+  p {
+    color: $text-secondary;
+  }
+}
+
+.header,
+.footer {
+  display: flex;
+  align-items: center;
+  gap: $sp-3;
+}
+
+.header {
+  justify-content: space-between;
+
+  h2 {
+    font-size: 18px;
+  }
+}
+
+.footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: $text-secondary;
+}
+
+.field {
+  display: grid;
+  gap: $sp-2;
+
+  input {
+    padding: $sp-2 $sp-3;
+    border: 1px solid $input-border;
+    border-radius: $radius-sm;
+    background: $input-bg;
+    color: $text-primary;
+  }
+}

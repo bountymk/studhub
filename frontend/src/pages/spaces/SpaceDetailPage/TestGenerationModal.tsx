@@ -190,7 +190,6 @@ export function TestGenerationModal({
       title="Генерация теста"
       onClose={handleClose}
       className={styles.modalWidth}
-      overlayClassName={styles.overlay}
     >
       <div className={styles.content}>
         <div className={styles.heading}>

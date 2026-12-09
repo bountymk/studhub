@@ -283,6 +283,16 @@
         border-color: #ef4444;
         background: #1b171a;
     }
+
+    &[data-format='docx'] {
+        border-color: $subject-physics-icon;
+        background: rgb(30 58 95 / 18%);
+    }
+
+    &[data-format='txt'] {
+        border-color: $text-muted;
+        background: $surface;
+    }
 }
 
 /* Содержимое карточки */
@@ -361,14 +371,12 @@
     user-select: none;
 }
 
-/* DOCX — голубой оттенок */
-.materialCard:has(.fileFormat.docx) .fileFormat {
-    color: rgb(101 185 232 / 22%);
+.materialCard[data-format='docx'] .fileFormat {
+    color: rgb(96 165 250 / 24%);
 }
 
-/* PDF — красноватый оттенок */
-.materialCard:has(.fileFormat.pdf) .fileFormat {
-    color: rgb(239 68 68 / 22%);
+.materialCard[data-format='txt'] .fileFormat {
+    color: rgb(156 163 175 / 22%);
 }
 
 .cardAuthor {
@@ -695,7 +703,7 @@
     align-items: center;
     justify-content: center;
     padding: 20px;
-    background: rgb(0 0 0 / 65%);
+    background: $modal-backdrop;
 }
 
 .catalogModal {

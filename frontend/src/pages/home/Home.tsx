@@ -1,5 +1,7 @@
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { showError } from '@/shared/ui/errorNoticeEvents'
+import { confirmAction } from '@/shared/ui/actionDialogs'
+import { toast } from '@/shared/ui/toasts'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -32,7 +34,6 @@ export function Home() {
 
   const [search, setSearch] = useState('')
   const [preview, setPreview] = useState<MaterialDto | null>(null)
-  const [actionError, setActionError] = useState('')
 
   const normalizedSearch = search.trim().toLocaleLowerCase('ru')
 
@@ -101,21 +102,23 @@ export function Home() {
 
     if (!space) return
 
-    const confirmText = space.isOwn
-      ? 'Вы уверены, что хотите удалить это пространство?'
-      : 'Вы уверены, что хотите отписаться от этого пространства?'
-
-    if (!window.confirm(confirmText)) return
-
-    setActionError('')
+    const action = space.isOwn ? 'Удалить пространство' : 'Отписаться'
+    if (!(await confirmAction(`${action}?`, space.title, action))) return
 
     try {
       await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
 
       notifyDataChanged()
+      toast.success(
+        space.isOwn ? 'Пространство удалено' : 'Вы отписались от пространства',
+        { description: space.title }
+      )
     } catch (reason) {
-      setActionError(
-        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+      showError(
+        reason instanceof Error ? reason.message : 'Попробуйте ещё раз',
+        space.isOwn
+          ? 'Не удалось удалить пространство'
+          : 'Не удалось отписаться'
       )
     }
   }
@@ -125,10 +128,8 @@ export function Home() {
 
     if (!space) return
 
-    setActionError('')
-
     if (!space.isOwn) {
-      setActionError('Переименовать можно только своё пространство')
+      toast.warning('Переименовать можно только своё пространство')
       return
     }
 
@@ -138,9 +139,11 @@ export function Home() {
       })
 
       notifyDataChanged()
+      toast.success('Название пространства изменено', { description: newTitle })
     } catch (reason) {
-      setActionError(
-        reason instanceof Error ? reason.message : 'Что-то пошло не так'
+      showError(
+        reason instanceof Error ? reason.message : 'Попробуйте ещё раз',
+        'Не удалось переименовать пространство'
       )
     }
   }
@@ -160,7 +163,7 @@ export function Home() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} />
+        <Header search={search} onSearchChange={setSearch} showGreeting />
 
         <div className={styles.content}>
           <section className={styles.subjectSection}>
@@ -180,19 +183,12 @@ export function Home() {
               ))}
             </div>
 
-            {(loading ||
-              error ||
-              actionError ||
-              filteredSubjects.length === 0) && (
+            {(loading || error || filteredSubjects.length === 0) && (
               <p className={styles.empty}>
-                {normalizedSearch && !loading && !error && !actionError && (
-                  <SearchEmptyIcon />
-                )}
+                {normalizedSearch && !loading && !error && <SearchEmptyIcon />}
                 {loading
                   ? 'Загрузка…'
-                  : error ||
-                    actionError ||
-                    'Предметные пространства не найдены.'}
+                  : error || 'Предметные пространства не найдены.'}
               </p>
             )}
           </section>

@@ -130,6 +130,16 @@ export function checkDuplicate(file: File, signal?: AbortSignal) {
   })
 }
 
+export const MAX_BATCH_FILES = 5
+
+export function uploadMaterials(spaceId: string, files: File[]) {
+  const body = new FormData()
+  body.append('space_id', spaceId)
+  for (const file of files) body.append('files', file)
+
+  return api<MaterialDto[]>('/api/v1/materials/upload', { method: 'POST', body })
+}
+
 export function uploadMaterial(data: {
   file: File
   title: string
@@ -263,6 +273,7 @@ export async function shareMaterial(id: string) {
   } catch {
     toast.info('Скопируйте ссылку. Она действует 5 минут.', {
       description: link.url,
+      selectableDescription: true,
     })
   }
 }

@@ -1,203 +1,60 @@
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/tag-colors' as *;
 
-.dialog {
+.spaceDialog {
+  display: flex;
   max-width: 960px;
+  height: min(780px, calc(100dvh - #{2 * $sp-5}));
+  padding: 18px 24px 46px 35px;
+  border-radius: 16px;
   color: $text-primary;
   background: #18181e;
+  box-shadow: none;
 
-  button,
+  > h2 {
+    display: none;
+  }
+
+  :where(button),
   .link {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 9px 12px;
+    padding: 7px 12px;
     border: 1px solid $input-border;
     border-radius: 8px;
     color: $text-primary;
     background: $surface;
   }
 
-  button:hover,
+  button:disabled,
+  button[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  :where(button:enabled:not([aria-disabled='true']):hover),
   .link:hover {
     background: $surface-hover;
   }
 }
 
-.format {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px;
-  color: #fca5a5;
-  background: rgb(239 68 68 / 15%);
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.spaceFooter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.spaceFooter {
-  justify-content: flex-end;
-}
-
 .spaceContent {
-  display: grid;
-  gap: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  min-width: 0;
+  width: 100%;
 
   h3 {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     font-size: 15px;
   }
+
   ul {
     list-style: none;
   }
-}
-
-.spaceDialog {
-  min-height: min(780px, calc(100dvh - 48px));
-  padding: 20px 26px 24px;
-  display: flex;
-
-  > h2 {
-    display: none;
-  }
-
-  .spaceContent {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .spaceFooter {
-    margin-top: auto;
-    padding-top: 12px;
-  }
-}
-
-.spaceOverlay.addSpaceOverlay {
-  background: rgb(86 86 86 / 70%);
-  backdrop-filter: none;
-
-  .spaceDialog {
-    padding: 18px 24px 46px 35px;
-    border-radius: 16px;
-    box-shadow: none;
-    max-height: calc(100dvh - 48px);
-  }
-
-  .spaceContent {
-    gap: 17px;
-  }
-  .spaceHeader {
-    gap: 20px;
-    margin-bottom: 5px;
-  }
-  .spaceHeader > button:first-child {
-    min-width: 91px;
-    padding: 7px 12px;
-  }
-  .spaceHeader > button:last-child {
-    border: 0;
-    background: transparent;
-    color: $text-secondary;
-    padding: 3px;
-  }
-  .spaceIdentity {
-    padding: 0 0 9px 4px;
-    min-height: 62px;
-  }
-  .subscribe {
-    min-height: 42px;
-    padding-inline: 14px;
-    font-weight: 700;
-  }
-  .spaceContent h3 {
-    margin-bottom: 10px;
-  }
-  .spaceContent > section:first-of-type h3 {
-    margin-bottom: 15px;
-  }
-  .fileCarousel {
-    margin-inline: -5px 10px;
-    gap: 11px;
-  }
-  .fileCarousel > button {
-    padding: 3px;
-    border: 0;
-    color: $text-secondary;
-  }
-  .files button {
-    padding: 11px 8px 7px 13px;
-    grid-template-rows: 1fr auto;
-    align-items: start;
-  }
-  .files strong {
-    font-size: 13px;
-    font-weight: 400;
-    line-height: 1.4;
-  }
-  .files .format {
-    min-width: 30px;
-    justify-content: center;
-    font-size: 10px;
-    padding: 5px 3px;
-  }
-  .testList {
-    max-height: 154px;
-    overflow: auto;
-  }
-  .testList li {
-    min-height: 46px;
-    padding: 3px 12px;
-  }
-  .testList li > button {
-    border-color: transparent;
-    background: transparent;
-    color: $text-secondary;
-    font-size: 13px;
-  }
-  .testList li > .link,
-  .testList li > button {
-    padding-block: 7px;
-  }
-  .summaryGrid button {
-    padding: 6px 14px;
-    color: $text-secondary;
-    font-size: 12px;
-  }
-  .spaceFooter > button {
-    min-width: 100px;
-    min-height: 39px;
-    color: $text-secondary;
-  }
-}
-
-@media (min-width: 1100px) and (min-height: 860px) {
-  .addSpaceOverlay .spaceDialog {
-    translate: 20px min(50px, max(0px, calc((100dvh - 780px) / 2 - 22px)));
-  }
-}
-
-@media (max-width: 640px) {
-  .spaceOverlay.addSpaceOverlay .spaceDialog {
-    padding: 16px;
-  }
-  .spaceOverlay.addSpaceOverlay .spaceHeader {
-    gap: 8px;
-  }
-  .addSpaceOverlay .spaceHeader h2 {
-    font-size: 17px;
-  }
-}
-
-.spaceOverlay {
-  background: rgb(0 0 0 / 35%);
-  backdrop-filter: blur(2px);
 }
 
 .spaceHeader,
@@ -208,14 +65,31 @@
   gap: 12px;
 }
 
-.spaceHeader h2 {
-  flex: 1;
-  font-size: 20px;
-  overflow-wrap: anywhere;
+.spaceHeader {
+  gap: 20px;
+  margin-bottom: 5px;
+
+  h2 {
+    flex: 1;
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+
+  > button:first-child {
+    min-width: 91px;
+  }
+
+  > button:last-child {
+    border-color: transparent;
+    background: transparent;
+    color: $text-secondary;
+    padding: 3px;
+  }
 }
 
 .spaceIdentity {
-  padding: 4px 0 8px;
+  min-height: 62px;
+  padding: 0 0 9px 4px;
 }
 
 .spaceAvatar {
@@ -224,18 +98,20 @@
   height: 44px;
   place-items: center;
   border-radius: 50%;
-  color: #93c5fd;
-  background: #202c41;
+
+  @include subject-tag-colors;
 }
 
 .identityMetadata {
   flex: 1;
   min-width: 120px;
   overflow-wrap: anywhere;
+
+  > strong {
+    font-size: 18px;
+  }
 }
-.identityMetadata > strong {
-  font-size: 18px;
-}
+
 .identityDetails {
   display: flex;
   align-items: center;
@@ -245,20 +121,25 @@
   font-size: 13px;
 }
 
-.identityDetails .subjectPill {
-  width: fit-content;
-  padding: 2px 10px;
+.subjectPill {
+  padding: 1px 10px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: #233762;
-  color: #bfdbfe;
   font-size: 11px;
+  line-height: 1.2;
+
+  @include subject-tag-colors;
 }
 
-.dialog button.subscribe {
+.spaceDialog button.subscribe {
+  min-height: 42px;
+  padding-inline: 14px;
+  font-size: 14px;
+  font-weight: 700;
   background: #2563eb;
   border-color: #2563eb;
 
-  &:hover {
+  &:enabled:hover {
     background: #1d4ed8;
   }
 }
@@ -267,66 +148,93 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-}
+  gap: 11px;
+  margin: 15px 10px 0 -5px;
 
-.dialog .fileCarousel > button {
-  padding: 5px;
+  > button {
+    padding: 3px;
+    border: 0;
+    color: $text-secondary;
+  }
 }
 
 .files {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-
-  li {
-    flex: 0 0 max(186px, calc((100% - 20px) / 3));
-  }
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
 
   button {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    align-content: start;
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    gap: 7px 10px;
     width: 100%;
     height: 100%;
+    min-height: 96px;
+    padding: 11px 8px 7px 13px;
     text-align: left;
     overflow-wrap: anywhere;
-    min-height: 96px;
     background: $bg-base;
   }
 
-  svg {
-    flex-shrink: 0;
+  strong {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
   }
+}
+
+.format {
+  min-width: 30px;
+  padding: 5px 3px;
+  border-radius: 5px;
+  color: $text-secondary;
+  background: $surface;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+
+  @include format-tag-colors;
 }
 
 .fileAction {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  grid-column: 2;
+  grid-column: 1 / -1;
   justify-self: end;
-  padding: 2px 7px;
+  padding: 4px 8px;
   color: $text-secondary;
   background: $surface;
   border-radius: 5px;
   font-size: 12px;
 }
 
-.format[data-format='docx'] {
-  color: #93c5fd;
-  background: rgb(37 99 235 / 16%);
+.sectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.sectionStatus {
+  margin-bottom: 10px;
+  color: $text-secondary;
+  font-size: 13px;
 }
 
 .summaryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 19px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 19px;
 
   li {
     display: flex;
     align-items: start;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
     padding: 8px 14px 8px 19px;
     min-height: 53px;
     border: 1px solid $input-border;
@@ -335,54 +243,123 @@
   }
 
   details {
-    flex: 1;
+    flex: 1 1 135px;
     min-width: 0;
     padding-block: 7px;
   }
+
   summary {
     cursor: pointer;
     overflow-wrap: anywhere;
     list-style: none;
   }
+
+  .copyPicker > button {
+    color: $text-secondary;
+    font-size: 12px;
+  }
+}
+
+.summary {
+  max-height: 150px;
+  padding-block: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .testList {
   display: grid;
   gap: 8px;
+  max-height: 154px;
+  overflow: auto;
 
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 4px 8px;
+    min-height: 46px;
+    padding: 3px 12px;
     border: 1px solid $input-border;
     border-radius: 8px;
     background: $bg-base;
   }
 
   .link {
-    flex: 1;
-    justify-content: flex-start;
+    display: block;
+    flex: 1 1 130px;
+    overflow-wrap: anywhere;
+  }
+
+  .link,
+  .copyPicker > button {
     border-color: transparent;
     background: transparent;
-    overflow-wrap: anywhere;
+  }
+
+  .copyPicker > button {
+    color: $text-secondary;
+    font-size: 13px;
   }
 }
 
-.copyDestinations {
+.previewError {
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.summary {
-  max-height: 150px;
-  padding: 12px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: $bg-base;
-  border-radius: 8px;
+.copyPicker {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.copyMenu {
+  position: fixed;
+  z-index: 1;
+  inset: auto;
+  margin: 0;
+}
+
+.spaceFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 12px;
+
+  > button {
+    min-width: 100px;
+    min-height: 39px;
+    color: $text-secondary;
+  }
+}
+
+@media (max-width: 700px) {
+  .spaceDialog {
+    padding: 16px;
+  }
+
+  .spaceHeader {
+    gap: 8px;
+
+    h2 {
+      font-size: 17px;
+    }
+  }
+
+  .fileCarousel {
+    margin-inline: 0;
+    gap: 6px;
+  }
+
+  .files,
+  .summaryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .files button {
+    min-height: 70px;
+  }
 }

@@ -18,6 +18,7 @@ import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { showError } from '@/shared/ui/errorNoticeEvents'
+import { confirmAction, promptSpaceName } from '@/shared/ui/actionDialogs'
 import {
   exportSpaceSummary,
   generateSpaceSummary,
@@ -203,7 +204,10 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      showError(error.message || 'Не удалось сформировать выжимку')
+      showError(
+        error.message || 'Попробуйте ещё раз',
+        'Не удалось сформировать выжимку'
+      )
     },
   })
 
@@ -227,7 +231,10 @@ export function SpaceDetailPage() {
     },
 
     onError: (error: Error) => {
-      showError(error.message || 'Не удалось сгенерировать тест')
+      showError(
+        error.message || 'Попробуйте ещё раз',
+        'Не удалось сгенерировать тест'
+      )
     },
   })
 
@@ -319,10 +326,10 @@ export function SpaceDetailPage() {
     },
   })
 
-  function handleRename() {
+  async function handleRename() {
     if (!space) return
 
-    const title = window.prompt('Название пространства', space.title)
+    const title = await promptSpaceName(space.title)
 
     if (title?.trim() && title.trim() !== space.title) {
       updateMutation.mutate({
@@ -475,10 +482,12 @@ export function SpaceDetailPage() {
                 className={styles.iconButton}
                 title="Удалить пространство"
                 aria-label="Удалить пространство"
-                onClick={() => {
+                onClick={async () => {
                   if (
-                    window.confirm(
-                      'Удалить пространство? Его исходные материалы и тесты будут удалены. Материалы из других пространств останутся у авторов.'
+                    await confirmAction(
+                      'Удалить пространство?',
+                      'Его исходные материалы и тесты будут удалены. Материалы из других пространств останутся у авторов.',
+                      'Удалить пространство'
                     )
                   ) {
                     deleteMutation.mutate()
@@ -537,8 +546,6 @@ export function SpaceDetailPage() {
                     {visibleMaterials.map(({ material, position }) => {
                       const format = materialFormat(material.file_type)
 
-                      const isDocx = format.toLowerCase() === 'docx'
-
                       return (
                         <article
                           key={position}
@@ -552,14 +559,7 @@ export function SpaceDetailPage() {
                                                                 : ''
                                                             }
                                                         `}
-                          style={
-                            isDocx && position === 'center'
-                              ? {
-                                  borderColor: '#60a5fa',
-                                  background: 'rgb(30 58 95 / 18%)',
-                                }
-                              : undefined
-                          }
+                          data-format={format.toLowerCase()}
                           onClick={() => {
                             setOpenMenuId(null)
                             setPreview(material)
@@ -567,12 +567,6 @@ export function SpaceDetailPage() {
                         >
                           <span
                             className={styles.fileFormat}
-                            data-format={format.toLowerCase()}
-                            style={
-                              isDocx
-                                ? { color: 'rgb(96 165 250 / 24%)' }
-                                : undefined
-                            }
                             aria-hidden="true"
                           >
                             {format}
@@ -620,16 +614,18 @@ export function SpaceDetailPage() {
                                       type="button"
                                       className={styles.removeButton}
                                       disabled={removeMutation.isPending}
-                                      onClick={(event) => {
+                                      onClick={async (event) => {
                                         event.stopPropagation()
-
-                                        const confirmed = window.confirm(
-                                          'Убрать материал из пространства? Сам файл останется в каталоге.'
-                                        )
 
                                         setOpenMenuId(null)
 
-                                        if (confirmed) {
+                                        if (
+                                          await confirmAction(
+                                            'Убрать материал из пространства?',
+                                            'Сам файл останется в каталоге.',
+                                            'Убрать материал'
+                                          )
+                                        ) {
                                           removeMutation.mutate(material.id)
                                         }
                                       }}

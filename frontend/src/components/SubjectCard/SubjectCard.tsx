@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { MoreHorizontal, Trash2, Pencil } from 'lucide-react'
 import type { Subject } from '../../data/dashboard'
+import { promptSpaceName } from '@/shared/ui/actionDialogs'
 import styles from './SubjectCard.module.scss'
 
 interface SubjectCardProps {
@@ -36,18 +37,15 @@ export function SubjectCard({
     setIsMenuOpen(false)
   }
 
-  function handleRename(e: React.MouseEvent) {
+  async function handleRename(e: React.MouseEvent) {
     e.stopPropagation()
+    setIsMenuOpen(false)
     if (onRename) {
-      const newTitle = window.prompt(
-        'Введите новое название пространства:',
-        subject.title
-      )
-      if (newTitle && newTitle.trim() !== '' && newTitle !== subject.title) {
-        onRename(subject.id, newTitle.trim())
+      const newTitle = await promptSpaceName(subject.title)
+      if (newTitle && newTitle !== subject.title) {
+        onRename(subject.id, newTitle)
       }
     }
-    setIsMenuOpen(false)
   }
 
   return (

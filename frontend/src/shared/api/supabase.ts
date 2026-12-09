@@ -9,7 +9,9 @@ export const supabase = createClient(
   { auth: { storageKey } }
 )
 
-export async function signOutToAuth() {
+export async function signOutToAuth(
+  destination: '/auth' | '/auth?password=changed' = '/auth'
+) {
   try {
     await supabase.auth.signOut({ scope: 'local' })
   } finally {
@@ -23,7 +25,7 @@ export async function signOutToAuth() {
         window.localStorage.removeItem(key)
       }
     } finally {
-      window.location.replace('/auth')
+      window.location.replace(destination)
     }
   }
 }

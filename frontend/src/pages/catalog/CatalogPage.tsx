@@ -16,7 +16,7 @@ import { SpacePreview } from '@/shared/ui/SpacePreview'
 import { ApiError } from '@/shared/api/http'
 import { useSession } from '@/shared/auth/useSession'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { toast } from '@/shared/ui/toasts'
+import { notifyMaterialAdded, toast } from '@/shared/ui/toasts'
 import {
   DATA_CHANGED_EVENT,
   getCatalog,
@@ -95,6 +95,7 @@ export function CatalogPage() {
   const [linkMenuId, setLinkMenuId] = useState<string | null>(null)
 
   const [externalSpaces, setExternalSpaces] = useState<SpaceDto[]>([])
+  const [subscribedIds, setSubscribedIds] = useState<Set<string>>(new Set())
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const allSpaces = useMemo(
     () => [
@@ -156,6 +157,7 @@ export function CatalogPage() {
         if (signal.aborted) return
 
         setExternalSpaces([...publicSpaces, ...subscribedSpaces])
+        setSubscribedIds(new Set(subscribedSpaces.map((space) => space.id)))
         setSubjects(subjectList)
       })
       .catch((reason) => {
@@ -307,7 +309,9 @@ export function CatalogPage() {
       )
 
       if (alreadyLinked) {
-        toast.info('Материал уже добавлен', { description: space.title })
+        toast.warning('Материал уже есть в пространстве', {
+          description: space.title,
+        })
       } else {
         setMaterials((items) =>
           items.map((item) =>
@@ -316,9 +320,7 @@ export function CatalogPage() {
               : item
           )
         )
-        toast.success('Материал добавлен в пространство', {
-          description: `Файл привязан к пространству «${space.title}».`,
-        })
+        notifyMaterialAdded(space.title)
       }
 
       notifyDataChanged()
@@ -508,9 +510,8 @@ export function CatalogPage() {
                     <button
                       type="button"
                       id={`catalog-preview-icon-${item.id}`}
-                      className={`${styles.format} ${
-                        styles[item.format.toLowerCase()]
-                      }`}
+                      className={styles.format}
+                      data-format={item.format.toLowerCase()}
                       aria-label={`Предпросмотр материала: ${item.title}`}
                       onClick={() => setPreview(item)}
                     >
@@ -547,9 +548,8 @@ export function CatalogPage() {
                       }}
                     >
                       <span
-                        className={`${styles.subjectTag} ${
-                          styles[subjectLook(item.subject).theme]
-                        }`}
+                        className={styles.subjectTag}
+                        data-subject={subjectLook(item.subject).theme}
                       >
                         {item.subject}
                       </span>
@@ -660,12 +660,19 @@ export function CatalogPage() {
         )}
         {spacePreview && (
           <SpacePreview
+            key={spacePreview.id}
             space={spacePreview}
             subject={
               subjects.find((subject) => subject.id === spacePreview.subject_id)
                 ?.name
             }
             onClose={() => setSpacePreview(null)}
+            canSubscribe={
+              Boolean(session) &&
+              spacePreview.is_public &&
+              spacePreview.user_id !== session?.user.id &&
+              !subscribedIds.has(spacePreview.id)
+            }
           />
         )}
       </main>

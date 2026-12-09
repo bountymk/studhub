@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { LockKeyhole, LockKeyholeOpen, X, ChevronDown } from 'lucide-react'
 import type { SpaceCreateDto, SubjectDto } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
+import { toast } from '@/shared/ui/toasts'
 import styles from './CreateSpace.module.scss'
 
 export type SpaceVisibility = 'private' | 'public'
@@ -70,8 +71,9 @@ export function CreateSpace({
       })
       onClose()
     } catch (err) {
-      // ошибку сервера показываем в той же подписи под полем названия
-      setError(err instanceof Error ? err.message : 'Не удалось создать')
+      const message = err instanceof Error ? err.message : 'Попробуйте ещё раз'
+      setError(message)
+      toast.error('Не удалось создать пространство', { description: message })
       setSubmitting(false)
     }
   }

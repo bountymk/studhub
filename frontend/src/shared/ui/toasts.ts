@@ -9,6 +9,7 @@ type ToastTone = keyof typeof toastDurations
 
 interface ToastOptions {
   description?: string
+  selectableDescription?: boolean
   action?: { label: string; onClick: () => void }
 }
 
@@ -29,7 +30,6 @@ function update(nextItems: ToastItem[]) {
 
 function enqueue(tone: ToastTone, title: string, options?: ToastOptions) {
   if (
-    tone === 'error' &&
     !options?.action &&
     items.some(
       (item) =>
@@ -53,6 +53,15 @@ export const toast = {
     enqueue('warning', title, options),
   info: (title: string, options?: ToastOptions) =>
     enqueue('info', title, options),
+}
+
+export function notifyMaterialAdded(
+  spaceTitle: string,
+  materialTitle?: string
+) {
+  toast.success(`Материал успешно добавлен в пространство «${spaceTitle}»`, {
+    description: materialTitle,
+  })
 }
 
 export function dismissToast(id: number) {

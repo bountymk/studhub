@@ -33,17 +33,20 @@
   border-radius: 12px;
   background: $bg-header;
   box-shadow: 0 6px 24px rgb(0 0 0 / 28%);
-  pointer-events: auto;
+  pointer-events: none;
   animation: enter 200ms ease-out both;
 
   &[data-tone='success'] {
-    --toast-accent: #{$success};
+    --toast-accent: #10b981;
   }
   &[data-tone='error'] {
-    --toast-accent: #{$subject-english-icon};
+    --toast-accent: #ef4444;
   }
   &[data-tone='warning'] {
     --toast-accent: #f59e0b;
+  }
+  &[data-tone='info'] {
+    --toast-accent: #3b82f6;
   }
 
   &::before {
@@ -78,12 +81,17 @@
   p {
     margin: 3px 0 0;
     color: $text-secondary;
-    user-select: text;
+
+    &[data-selectable='true'] {
+      pointer-events: auto;
+      user-select: text;
+    }
   }
 }
 
 .close,
 .action {
+  pointer-events: auto;
   border: 1px solid transparent;
   border-radius: 6px;
   color: $text-secondary;
@@ -149,7 +157,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .card,
+  .progress {
     animation: none;
   }
 }

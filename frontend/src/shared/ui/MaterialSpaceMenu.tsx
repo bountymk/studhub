@@ -13,8 +13,9 @@ import {
   materialSpaceQueryKey,
   useMaterialSpaceMembership,
 } from '@/shared/useMaterialSpaceMembership'
-import { toast } from './toasts'
+import { notifyMaterialAdded, toast } from './toasts'
 import styles from './MaterialPreview.module.scss'
+import menuStyles from './SpaceMenu.module.scss'
 
 export function MaterialSpaceMenu({
   id,
@@ -54,11 +55,12 @@ export function MaterialSpaceMenu({
 
       try {
         await linkCatalogMaterial(space.id, material.id)
-        toast.success('Материал добавлен в пространство', {
-          description: space.title,
-        })
+        notifyMaterialAdded(space.title)
       } catch (reason) {
         if (!(reason instanceof ApiError) || reason.status !== 409) throw reason
+        toast.warning('Материал уже есть в пространстве', {
+          description: space.title,
+        })
       }
 
       const key = materialSpaceQueryKey(space.id)
@@ -68,11 +70,10 @@ export function MaterialSpaceMenu({
       )
       notifyDataChanged()
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось добавить материал'
-      )
+      const message =
+        reason instanceof Error ? reason.message : 'Попробуйте ещё раз'
+      setError(message)
+      toast.error('Не удалось добавить материал', { description: message })
     } finally {
       setAddingId(undefined)
     }
@@ -82,7 +83,7 @@ export function MaterialSpaceMenu({
     <div
       id={id}
       hidden={!open}
-      className={styles.spaceMenu}
+      className={`${styles.spaceMenu} ${menuStyles.panel}`}
       aria-label="Личные пространства"
       role="group"
     >
@@ -107,7 +108,7 @@ export function MaterialSpaceMenu({
           <button
             type="button"
             key={space.id}
-            className={styles.spaceOption}
+            className={menuStyles.option}
             data-added={added}
             aria-disabled={unavailable || (checking && !membership.isError)}
             onClick={() => {
@@ -118,7 +119,7 @@ export function MaterialSpaceMenu({
           >
             <span>{space.title}</span>
             {added ? (
-              <span className={styles.added} aria-label="Добавлено">
+              <span className={menuStyles.added} aria-label="Добавлено">
                 <Check size={17} aria-hidden="true" />
               </span>
             ) : membership.isError && checking ? (
@@ -126,7 +127,7 @@ export function MaterialSpaceMenu({
             ) : checking || addingId === space.id ? (
               <small>{checking ? 'Проверяем…' : 'Добавляем…'}</small>
             ) : (
-              <Plus className={styles.plus} size={16} aria-hidden="true" />
+              <Plus className={menuStyles.plus} size={16} aria-hidden="true" />
             )}
           </button>
         )

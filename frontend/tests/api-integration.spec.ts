@@ -74,6 +74,9 @@ test('public preview shows saved content, copies tests and opens subscriptions r
   await expect(
     preview.getByRole('button', { name: /Открытый конспект/ })
   ).toBeVisible()
+  await expect(
+    preview.getByText('Общая выжимка готова', { exact: true })
+  ).toHaveCount(0)
   await preview.getByText('Общая выжимка пространства', { exact: true }).click()
   await expect(preview.getByText(/Важный тезис/)).toBeVisible()
   await preview
@@ -88,7 +91,9 @@ test('public preview shows saved content, copies tests and opens subscriptions r
     .getByRole('button', { name: destination.title, exact: true })
     .click()
   expect((await copied).status()).toBe(201)
-  await expect(page.getByText('Тест скопирован', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('Тест скопирован в ваше пространство', { exact: true })
+  ).toBeVisible()
   await preview.getByRole('link', { name: /Generated test/ }).click()
   await expect(page).toHaveURL(new RegExp(`/tests/${originalTest.id}$`))
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
@@ -97,13 +102,15 @@ test('public preview shows saved content, copies tests and opens subscriptions r
   await page.getByRole('link', { name: '← Выйти из теста' }).click()
   await expect(preview).toBeVisible()
 
-  const subscribed = await request.post(
-    `${backend}/spaces/${source.id}/subscription`,
-    {
-      headers: { Authorization: `Bearer ${auth.access_token}` },
-    }
+  const subscribed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/spaces/${source.id}/subscription`) &&
+      response.request().method() === 'POST'
   )
-  expect(subscribed.status()).toBe(201)
+  await preview
+    .getByRole('button', { name: 'Добавить к себе в пространство' })
+    .click()
+  expect((await subscribed).status()).toBe(201)
   for (const path of ['/', '/spaces']) {
     await page.goto(path)
     await page
@@ -200,7 +207,7 @@ async function openUpload(
   await page
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -261,11 +268,6 @@ test('space create rename subscription and delete', async ({
   request,
 }) => {
   await login(page, request)
-  page.on('dialog', async (dialog) => {
-    if (dialog.type() === 'prompt')
-      await dialog.accept('Переименованное пространство')
-    else await dialog.accept()
-  })
   await page.getByRole('button', { name: 'Пространства', exact: true }).click()
   await expect(
     page.getByText('Личные материалы', { exact: true })
@@ -287,6 +289,13 @@ test('space create rename subscription and delete', async ({
     })
     .click()
   await page.getByRole('button', { name: 'Переименовать', exact: true }).click()
+  const rename = page.getByRole('dialog', {
+    name: 'Переименовать пространство',
+  })
+  await rename
+    .getByLabel('Название пространства')
+    .fill('Переименованное пространство')
+  await rename.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(
     page.getByText('Переименованное пространство', { exact: true })
   ).toBeVisible()
@@ -308,6 +317,9 @@ test('space create rename subscription and delete', async ({
   await expect(
     spacePreview.getByRole('heading', { name: 'Прикреплённые файлы (12)' })
   ).toBeVisible()
+  await expect(
+    spacePreview.getByText('Общая выжимка ещё не создана')
+  ).toBeVisible()
   await spacePreview
     .getByRole('button', { name: 'Добавить к себе в пространство' })
     .click()
@@ -318,6 +330,10 @@ test('space create rename subscription and delete', async ({
     .getByRole('button', { name: 'Действия для Публичные лекции', exact: true })
     .click()
   await page.getByRole('button', { name: 'Отписаться', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Отписаться?' })
+    .getByRole('button', { name: 'Отписаться', exact: true })
+    .click()
   await expect(page.getByText('Публичные лекции', { exact: true })).toHaveCount(
     0
   )
@@ -328,6 +344,10 @@ test('space create rename subscription and delete', async ({
     })
     .click()
   await page
+    .getByRole('button', { name: 'Удалить пространство', exact: true })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Удалить пространство?' })
     .getByRole('button', { name: 'Удалить пространство', exact: true })
     .click()
   await expect(
@@ -423,7 +443,7 @@ test('private duplicate hides metadata and blocks upload', async ({
   await page
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -510,7 +530,10 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
   await linkForm.getByRole('button', { name: 'Добавить', exact: true }).click()
   await expect(linkForm.getByText('Добавлено', { exact: true })).toBeVisible()
   await expect(
-    page.getByText('Материал добавлен в пространство', { exact: true })
+    page.getByText(
+      `Материал успешно добавлен в пространство «${target.title}»`,
+      { exact: true }
+    )
   ).toBeVisible()
   const headers = { Authorization: `Bearer ${auth.access_token}` }
   await expect
@@ -610,7 +633,7 @@ test('upload validates server limits and accepts drag and drop', async ({
   await page
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -679,12 +702,15 @@ test('blocked deletion keeps the space card and shows API explanation', async ({
       },
     })
   })
-  page.on('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Пространства', exact: true }).click()
   await page
     .getByRole('button', { name: `Действия для ${space.title}`, exact: true })
     .click()
   await page
+    .getByRole('button', { name: 'Удалить пространство', exact: true })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Удалить пространство?' })
     .getByRole('button', { name: 'Удалить пространство', exact: true })
     .click()
   await expect(
@@ -987,7 +1013,6 @@ test('space details detach only a borrowed material through versioned DELETE', a
     { headers }
   )
   expect(linked.status()).toBe(201)
-  page.on('dialog', (dialog) => dialog.accept())
   await page.goto(`/spaces/${space.id}`)
   const active = page.locator('article[class*="activeCard"]')
   await expect(
@@ -1001,6 +1026,10 @@ test('space details detach only a borrowed material through versioned DELETE', a
     .getByRole('button', { name: `Меню материала ${own.title}` })
     .click()
   await active.getByRole('button', { name: 'Убрать', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Убрать материал из пространства?' })
+    .getByRole('button', { name: 'Убрать материал', exact: true })
+    .click()
   await expect(
     page.getByText(/Исходный материал нельзя отвязать/)
   ).toBeVisible()
@@ -1025,6 +1054,10 @@ test('space details detach only a borrowed material through versioned DELETE', a
         .endsWith(`/api/v1/spaces/${space.id}/materials/${borrowed.id}`)
   )
   await active.getByRole('button', { name: 'Убрать', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Убрать материал из пространства?' })
+    .getByRole('button', { name: 'Убрать материал', exact: true })
+    .click()
   expect((await detached).status()).toBe(204)
   await page.reload()
   await expect(
