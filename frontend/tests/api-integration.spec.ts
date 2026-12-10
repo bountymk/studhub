@@ -465,17 +465,137 @@ test('dashboard refreshes real uploads, renames, catalog links and privacy chang
 test('profile sign out returns to auth and clears access to protected pages', async ({
   page,
   request,
-}) => {
+}, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await login(page, request)
-  await page.route(`${backend}/auth/v1/logout?**`, (route) =>
-    route.fulfill({
+  let logoutRequests = 0
+  let releaseLogout = () => {}
+  const pendingLogout = new Promise<void>((resolve) => {
+    releaseLogout = resolve
+  })
+  await page.route(`${backend}/auth/v1/logout?**`, async (route) => {
+    if (route.request().method() === 'POST') {
+      logoutRequests++
+      await pendingLogout
+    }
+    await route.fulfill({
       status: 204,
-      headers: { 'access-control-allow-origin': '*' },
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers':
+          'authorization, apikey, x-client-info, content-type',
+        'access-control-allow-methods': 'POST, OPTIONS',
+      },
     })
-  )
+  })
   await page.getByRole('button', { name: /Профиль пользователя/ }).click()
-  await page.getByRole('button', { name: 'Выйти из аккаунта' }).click()
+  const menuAction = page.getByRole('button', {
+    name: 'Выйти из аккаунта',
+    exact: true,
+  })
+  const dialog = page.getByRole('dialog', {
+    name: 'Выйти из аккаунта?',
+    exact: true,
+  })
+  const cancel = dialog.getByRole('button', { name: 'Отмена', exact: true })
+  const close = dialog.getByRole('button', {
+    name: 'Закрыть подтверждение выхода',
+  })
+  const confirm = dialog.getByRole('button', { name: 'Выйти', exact: true })
+  await menuAction.click()
+  await expect(dialog).toBeVisible()
+  await expect(cancel).toBeFocused()
+  expect(logoutRequests).toBe(0)
+  await expect(
+    dialog.getByText('Вы уверены, что хотите завершить текущую сессию?', {
+      exact: true,
+    })
+  ).toBeVisible()
+  await expect(
+    dialog.getByText(
+      'Для повторного входа потребуется ввести email и пароль.',
+      { exact: true }
+    )
+  ).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('logout-confirmation-page.png'),
+  })
+  await dialog.screenshot({
+    path: testInfo.outputPath('logout-confirmation.png'),
+  })
+  const bounds = await dialog.boundingBox()
+  expect(bounds).not.toBeNull()
+  for (const [key, value] of Object.entries({
+    x: 719,
+    y: 387,
+    width: 482,
+    height: 246,
+  })) {
+    expect(
+      Math.abs(bounds![key as keyof typeof bounds] - value)
+    ).toBeLessThanOrEqual(1)
+  }
+  await expect(dialog).toHaveCSS('background-color', 'rgb(22, 22, 28)')
+  await expect(dialog).toHaveCSS('border-top-color', 'rgb(40, 40, 49)')
+  await expect(dialog.getByRole('heading')).toHaveCSS('font-size', '20px')
+  await expect(confirm).toHaveCSS('background-color', 'rgb(239, 68, 68)')
+  await expect(cancel).toHaveCSS('background-color', 'rgb(30, 30, 36)')
+  await page.keyboard.press('Tab')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(close).toBeFocused()
+  await cancel.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(menuAction).toBeFocused()
+  for (const action of ['close', 'escape', 'backdrop']) {
+    await menuAction.click()
+    await expect(dialog).toBeVisible()
+    if (action === 'close') await close.click()
+    else if (action === 'escape') await page.keyboard.press('Escape')
+    else await page.mouse.click(10, 10)
+    await expect(dialog).toHaveCount(0)
+    await expect(menuAction).toBeVisible()
+    expect(logoutRequests).toBe(0)
+    expect(
+      await page.evaluate(() =>
+        Boolean(localStorage.getItem('studyhub-auth-session'))
+      )
+    ).toBe(true)
+  }
+  await page.setViewportSize({ width: 375, height: 812 })
+  await menuAction.click()
+  await expect(dialog).toBeVisible()
+  const mobile = await dialog.boundingBox()
+  expect(mobile!.x).toBeGreaterThanOrEqual(16)
+  expect(mobile!.x + mobile!.width).toBeLessThanOrEqual(359)
+  await expect(confirm).toBeVisible()
+  await cancel.click()
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await menuAction.click()
+  const logoutSent = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' && request.url().includes('/auth/v1/logout')
+  )
+  await confirm.click()
+  try {
+    await logoutSent
+    await expect(
+      dialog.getByRole('button', { name: 'Выходим…', exact: true })
+    ).toBeDisabled()
+    await expect(cancel).toBeDisabled()
+    await expect(close).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    expect(logoutRequests).toBe(1)
+  } finally {
+    releaseLogout()
+  }
   await expect(page).toHaveURL(/\/auth$/)
+  expect(
+    await page.evaluate(() =>
+      Boolean(localStorage.getItem('studyhub-auth-session'))
+    )
+  ).toBe(false)
   await page.goto('/my-materials')
   await expect(page).toHaveURL(/\/auth$/)
 })
