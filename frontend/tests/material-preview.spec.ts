@@ -99,8 +99,8 @@ test('material preview opens from the catalog, renders pages and handles access 
               ? [material]
               : [],
         })
-      case '/api/v1/spaces/target/materials/link':
-        expect(request.postDataJSON()).toEqual({ material_id: material.id })
+      case '/spaces/target/materials/preview-fixture':
+        expect(request.postData()).toBe(null)
         linked = true
         return route.fulfill({ status: 201, headers, json: {} })
       case '/api/v1/catalog/materials/preview-fixture/preview':
