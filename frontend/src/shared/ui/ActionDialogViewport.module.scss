@@ -13,6 +13,126 @@
   &::backdrop {
     background: $modal-backdrop;
   }
+
+  &[data-dashboard-dialog] {
+    border: 2px solid #282831;
+    background: $bg-sidebar;
+
+    .form {
+      padding: 0;
+      gap: 0;
+    }
+
+    .header {
+      padding: 21px 31px;
+      border-bottom: 1px solid #202028;
+
+      h2 {
+        color: #fff;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 28px;
+      }
+    }
+
+    .close {
+      padding: 0;
+    }
+
+    .body {
+      padding: 21px 31px;
+    }
+
+    .footer {
+      gap: 13px;
+      padding: 18px 31px;
+      border-top: 1px solid #202028;
+
+      button {
+        min-width: 114px;
+        height: 41px;
+        border-radius: 11px;
+      }
+
+      .save {
+        min-width: 126px;
+      }
+
+      .danger {
+        min-width: 172px;
+        padding-inline: 5px;
+        background: #ef4444;
+
+        &:hover:not(:disabled) {
+          background: $danger;
+        }
+      }
+
+      .save,
+      .danger {
+        color: #fff;
+        font-weight: 700;
+      }
+    }
+
+    .cancel {
+      border: 2px solid #26262e;
+      background: $surface;
+      color: #d1d5db;
+      font-weight: 400;
+    }
+
+    .field {
+      color: $text-secondary;
+
+      input {
+        height: 45px;
+        padding-inline: 15px;
+        background: $surface;
+        font-size: 14px;
+
+        &:focus {
+          outline: 2px solid #2f6fed;
+        }
+      }
+
+      small {
+        color: $text-muted;
+        font-size: 12px;
+      }
+    }
+  }
+
+  &[data-dashboard-dialog][data-space-action='rename'] {
+    width: min(522px, calc(100vw - 32px));
+  }
+
+  &[data-dashboard-dialog][data-space-action='delete'] {
+    width: min(570px, calc(100vw - 32px));
+
+    .header {
+      min-height: 76px;
+      border: 0;
+    }
+
+    .body {
+      padding: 0 30px 24px;
+    }
+
+    .footer {
+      padding-inline: 30px;
+    }
+  }
+}
+
+@media (min-width: 1001px) and (min-height: 750px) {
+  .dialog[data-dashboard-dialog][data-space-action='rename'] {
+    translate: 0 -52px;
+  }
+
+  .dialog[data-dashboard-dialog][data-space-action='delete'] {
+    translate: 0 -31px;
+  }
 }
 
 .form {
@@ -23,6 +143,11 @@
   p {
     color: $text-secondary;
   }
+}
+
+.body {
+  display: grid;
+  gap: $sp-4;
 }
 
 .header,
@@ -65,4 +190,24 @@
     background: $input-bg;
     color: $text-primary;
   }
+}
+
+.danger {
+  background: $danger;
+
+  &:hover:not(:disabled) {
+    background: #b91c1c;
+  }
+}
+
+.save {
+  background: #2f6fed;
+
+  &:hover:not(:disabled) {
+    background: $subject-physics;
+  }
+}
+
+.cancel {
+  background: $surface-hover;
 }

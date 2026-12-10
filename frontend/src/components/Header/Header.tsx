@@ -119,10 +119,13 @@ export function Header({
   return (
     <header
       className={styles.header}
-      data-catalog-search={searchPlaceholder !== 'Поиск...' || undefined}
+      data-greeting={showGreeting || undefined}
+      data-catalog-search={
+        (!showGreeting && searchPlaceholder !== 'Поиск...') || undefined
+      }
     >
       <label className={styles.search}>
-        <Search size={21} aria-hidden="true" />
+        <Search size={showGreeting ? 18 : 21} aria-hidden="true" />
         <input
           type="search"
           placeholder={searchPlaceholder}
@@ -196,7 +199,10 @@ export function ProfileButton({
         onClick={() => setIsOpen((value) => !value)}
       >
         {showGreeting && (
-          <span className={styles.greeting}>Привет, {userName}</span>
+          <span className={styles.greeting}>
+            Привет, {userName.split(/\s+/)[0]}{' '}
+            <span aria-hidden="true">👋</span>
+          </span>
         )}
 
         <span className={styles.avatar}>{initials}</span>

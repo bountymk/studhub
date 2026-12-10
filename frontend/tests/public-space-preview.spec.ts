@@ -6,8 +6,8 @@ const createdAt = '2026-12-01T10:00:00Z'
 const space = {
   id: 'public-space',
   user_id: 'author',
-  subject_id: 'physics',
-  title: 'Квантовая физика',
+  subject_id: 'math',
+  title: 'Высшая математика',
   is_public: true,
   created_at: createdAt,
 }
@@ -81,10 +81,13 @@ test('public space preview paginates API materials and supports file preview, co
       case '/subjects':
         return route.fulfill({
           headers,
-          json: [{ id: 'physics', name: 'Физика' }],
+          json: [{ id: 'math', name: 'Математика' }],
         })
       case '/spaces':
-        return route.fulfill({ headers, json: [destination, summaryDestination] })
+        return route.fulfill({
+          headers,
+          json: [destination, summaryDestination],
+        })
       case '/spaces/public':
         return route.fulfill({ headers, json: [space] })
       case '/spaces/subscribed':
@@ -210,10 +213,17 @@ test('public space preview paginates API materials and supports file preview, co
     'rgba(0, 0, 0, 0.6)'
   )
   expect(await dialog.boundingBox()).toEqual(desktopBounds)
-  const subject = '[data-subject="physics"]'
+  const subject = '[data-subject="math"]'
   await expect(page.locator(`main span${subject}`).first()).toBeVisible()
-  const subjectTag = dialog.locator(subject).filter({ hasText: 'Физика' })
+  const subjectTag = dialog.locator(subject).filter({ hasText: 'Математика' })
   const spaceIcon = dialog.locator(subject).filter({ has: page.locator('svg') })
+  await expect(spaceIcon.locator('svg.lucide-percent')).toBeVisible()
+  await expect(
+    page
+      .getByRole('button', { name: space.title })
+      .first()
+      .locator('svg.lucide-percent')
+  ).toBeVisible()
   const subjectColors = await subjectTag.evaluate(tagColors)
   expect(subjectColors).toEqual(
     await page.locator(`main span${subject}`).first().evaluate(tagColors)
@@ -333,6 +343,16 @@ test('public space preview paginates API materials and supports file preview, co
 
   subscribed = false
   await page.setViewportSize({ width: 1920, height: 1080 })
+  await page
+    .getByRole('button', { name: 'Добавить материал в пространство' })
+    .first()
+    .click()
+  await expect(
+    page
+      .getByRole('form', { name: 'Добавить в пространство' })
+      .locator('label', { hasText: destination.title })
+      .locator('svg.lucide-percent')
+  ).toBeVisible()
   await page.goto('/spaces')
   await page
     .getByRole('button', { name: 'Добавить публичное пространство' })

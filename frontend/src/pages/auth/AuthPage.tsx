@@ -112,8 +112,8 @@ export function AuthPage() {
     <div className={styles.page}>
       <div className={styles.card}>
         <div className={styles.logo}>
-          <span className={styles.logoStud}>STUD</span>
-          <span className={styles.logoHub}>HUB</span>
+          <span>STUD</span>
+          <span>HUB</span>
         </div>
 
         <div className={styles.tabs}>

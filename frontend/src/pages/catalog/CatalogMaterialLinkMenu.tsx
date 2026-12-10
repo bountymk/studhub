@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Folder, Plus } from 'lucide-react'
 import type { MaterialDto } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
+import { subjectLook } from '@/shared/subjects'
 import { showError } from '@/shared/ui/errorNoticeEvents'
 import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import styles from './CatalogPage.module.scss'
@@ -9,6 +10,7 @@ import styles from './CatalogPage.module.scss'
 interface CatalogMaterialLinkMenuProps {
   material: Pick<MaterialDto, 'id' | 'space_id'>
   spaces: SpaceDto[]
+  subjectNames: ReadonlyMap<string, string>
   loadingSpaces: boolean
   spacesError?: string
   retrySpaces: () => void
@@ -19,6 +21,7 @@ interface CatalogMaterialLinkMenuProps {
 export function CatalogMaterialLinkMenu({
   material,
   spaces,
+  subjectNames,
   loadingSpaces,
   spacesError,
   retrySpaces,
@@ -90,10 +93,15 @@ export function CatalogMaterialLinkMenu({
       {spaces.length > 0 && (
         <>
           <fieldset className={styles.linkSpaces} aria-labelledby={titleId}>
-            {options.map(({ space, membership, added }) =>
-              added || !membership.data ? (
+            {options.map(({ space, membership, added }) => {
+              const { icon, theme } = subjectLook(
+                subjectNames.get(space.subject_id)
+              )
+              const SpaceIcon = theme === 'math' ? icon : Folder
+
+              return added || !membership.data ? (
                 <div className={styles.linkSpaceItem} key={space.id}>
-                  <Folder size={17} aria-hidden="true" />
+                  <SpaceIcon size={17} aria-hidden="true" />
                   <span className={styles.linkSpaceName}>{space.title}</span>
                   {added ? (
                     <span className={styles.linkAdded}>
@@ -124,7 +132,7 @@ export function CatalogMaterialLinkMenu({
                     disabled={linking}
                     onChange={() => setSelectedId(space.id)}
                   />
-                  <Folder size={17} aria-hidden="true" />
+                  <SpaceIcon size={17} aria-hidden="true" />
                   <span className={styles.linkSpaceName}>{space.title}</span>
                   <Plus
                     className={styles.linkSelectIcon}
@@ -133,7 +141,7 @@ export function CatalogMaterialLinkMenu({
                   />
                 </label>
               )
-            )}
+            })}
           </fieldset>
           <div className={styles.linkFooter}>
             <button

@@ -1,6 +1,7 @@
 @use '@/shared/styles/variables' as *;
 
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -8,7 +9,6 @@
   min-width: 0;
   min-height: 190px;
   padding: 16px;
-  overflow: hidden;
   border-radius: 16px;
   transition:
     transform 180ms ease,
@@ -51,6 +51,10 @@
   overflow-wrap: anywhere;
 }
 
+.titleBox {
+  width: 100%;
+}
+
 .footer {
   display: flex;
   align-items: center;
@@ -89,6 +93,9 @@
 }
 
 .math {
+  --subject-top: #7838e2;
+  --subject-base: #1e1d2d;
+  --subject-tint: #a78bfa;
   border: 1px solid rgb(124 58 237 / 35%);
   background:
     radial-gradient(ellipse at 40% 0%, rgb(124 58 237 / 32%), transparent 72%),
@@ -119,6 +126,9 @@
 }
 
 .computer {
+  --subject-top: #0d8d82;
+  --subject-base: #152229;
+  --subject-tint: #22d3ee;
   border: 1px solid rgb(13 148 136 / 35%);
   background:
     radial-gradient(ellipse at 40% 0%, rgb(13 148 136 / 35%), transparent 72%),
@@ -149,6 +159,9 @@
 }
 
 .biology {
+  --subject-top: #058f64;
+  --subject-base: #152520;
+  --subject-tint: #34d399;
   border: 1px solid rgb(5 150 105 / 35%);
   background:
     radial-gradient(ellipse at 40% 0%, rgb(5 150 105 / 35%), transparent 72%),
@@ -179,6 +192,9 @@
 }
 
 .physics {
+  --subject-top: #235edf;
+  --subject-base: #151e32;
+  --subject-tint: #60a5fa;
   border: 1px solid rgb(37 99 235 / 35%);
   background:
     radial-gradient(ellipse at 40% 0%, rgb(37 99 235 / 35%), transparent 72%),
@@ -209,6 +225,9 @@
 }
 
 .english {
+  --subject-top: #d22525;
+  --subject-base: #27151a;
+  --subject-tint: #f87171;
   border: 1px solid rgb(220 38 38 / 35%);
   background:
     radial-gradient(ellipse at 40% 0%, rgb(220 38 38 / 30%), transparent 72%),
@@ -240,6 +259,146 @@
 
 .menuWrapper {
   position: relative;
+}
+
+.dashboardCard {
+  min-height: 175px;
+  justify-content: flex-start;
+  padding: 18px;
+  border: 0;
+  border-radius: 15px;
+  background: linear-gradient(145deg, var(--subject-top), var(--subject-base));
+
+  .cardMain {
+    flex: none;
+    gap: 11px;
+  }
+
+  .cardMain::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: '';
+  }
+
+  .iconBox {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 11px;
+    background: rgb(18 18 22 / 68%);
+    color: var(--subject-tint);
+  }
+
+  &.biology .iconBox svg {
+    transform: rotate(-45deg);
+  }
+
+  .titleBox {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .title {
+    display: -webkit-box;
+    max-width: 145px;
+    overflow: hidden;
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 20px;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .footer {
+    margin-top: 5px;
+    margin-bottom: 0;
+    color: #d1d5db;
+  }
+
+  .actions {
+    position: absolute;
+    right: 13px;
+    bottom: 9px;
+  }
+
+  .more {
+    width: 44px;
+    height: 20px;
+    grid-template-rows: minmax(0, 1fr);
+    border-radius: 12px;
+    background: rgb(18 18 22 / 26%);
+    color: var(--subject-tint);
+  }
+
+  .dropdown {
+    top: 100%;
+    right: -56px;
+    bottom: auto;
+    width: 192px;
+    min-width: 0;
+    padding: 0;
+    border: 2px solid #25252f;
+    border-radius: 10px;
+    background: #181820;
+    box-shadow: none;
+  }
+
+  .dropdownItem {
+    min-height: 43px;
+    gap: 10px;
+    padding: 0 14px;
+    border-radius: 0;
+    font-size: 14px;
+    font-weight: 400;
+
+    & + .dropdownItem {
+      border-top: 2px solid #21212a;
+    }
+
+    &:not(.dropdownItemDanger) {
+      color: #d1d5db;
+
+      svg {
+        color: $text-secondary;
+      }
+    }
+  }
+}
+
+.letters {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.computerIcon {
+  position: relative;
+  width: 20px;
+  height: 13px;
+  margin-bottom: 4px;
+  background: currentColor;
+
+  &::after {
+    position: absolute;
+    inset: auto -3px -4px;
+    height: 2px;
+    background: currentColor;
+    content: '';
+  }
+}
+
+@media (max-width: 1400px) {
+  .dashboardCard .dropdown {
+    right: 0;
+  }
+}
+
+.card:has(.more[aria-expanded='true']) {
+  z-index: 4;
 }
 
 .dropdown {
@@ -277,7 +436,7 @@
 }
 
 .dropdownItemDanger {
-  color: $danger;
+  color: #ef4444;
 
   &:hover {
     background: rgb(220 38 38 / 15%);

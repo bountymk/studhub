@@ -178,7 +178,7 @@ async function login(page: Page, request: APIRequestContext) {
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(
-    page.getByText('Личные материалы', { exact: true })
+    page.getByRole('heading', { name: 'Ваши предметные пространства' })
   ).toBeVisible()
   return data
 }
@@ -205,6 +205,7 @@ async function openUpload(
   content: string
 ) {
   await page
+    .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
@@ -223,11 +224,24 @@ async function openUpload(
 test('auth guard and real dashboard data', async ({ page, request }) => {
   await page.goto('/catalog')
   await expect(page).toHaveURL(/\/auth$/)
-  await login(page, request)
-  await expect(page.getByRole('table').getByRole('row')).toHaveCount(6)
+  const { access_token: token } = await login(page, request)
+  const space = await createSpace(request, token, 'Пространство дашборда E2E')
+  const material = await uploadForDetails(
+    request,
+    token,
+    space.id,
+    'Конспект дашборда E2E'
+  )
+  const loaded = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/dashboard'
+  )
+  await page.reload()
+  expect((await loaded).status()).toBe(200)
+  const row = page.getByRole('row').filter({ hasText: material.title })
+  await expect(row).toBeVisible()
   await expect(
     page.getByText('Публичный материал 11', { exact: true })
-  ).toBeVisible()
+  ).toHaveCount(0)
   await expect(
     page.getByText('Секретный материал', { exact: true })
   ).toHaveCount(0)
@@ -238,10 +252,7 @@ test('auth guard and real dashboard data', async ({ page, request }) => {
   const shared = page.waitForResponse((response) =>
     response.url().endsWith('/download-link')
   )
-  await page
-    .getByRole('button', { name: /^Поделиться / })
-    .first()
-    .click()
+  await row.getByRole('button', { name: /^Поделиться / }).click()
   expect((await shared).status()).toBe(200)
 })
 
@@ -441,6 +452,7 @@ test('private duplicate hides metadata and blocks upload', async ({
 }) => {
   await login(page, request)
   await page
+    .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
@@ -631,6 +643,7 @@ test('upload validates server limits and accepts drag and drop', async ({
 }) => {
   await login(page, request)
   await page
+    .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
   const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
@@ -1170,9 +1183,9 @@ for (const spacePublic of [false, true]) {
         exact: true,
       }),
     })
-    await expect(card.getByText('2 файлов', { exact: true })).toBeVisible()
+    await expect(card.getByText('2 файла', { exact: true })).toBeVisible()
     await page.reload()
-    await expect(card.getByText('2 файлов', { exact: true })).toBeVisible()
+    await expect(card.getByText('2 файла', { exact: true })).toBeVisible()
   })
 }
 

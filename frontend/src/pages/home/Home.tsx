@@ -1,145 +1,176 @@
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
-import { showError } from '@/shared/ui/errorNoticeEvents'
-import { confirmAction } from '@/shared/ui/actionDialogs'
-import { toast } from '@/shared/ui/toasts'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { AlertTriangle, File, LoaderCircle, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
-import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
 import { RecentSummaries } from '@/components/RecentSummaries/RecentSummaries'
-import { deleteSpace, unsubscribe, updateSpace } from '@/shared/api/spaces'
-import { useWorkspaceData } from '@/shared/useWorkspaceData'
-import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
-import { subjectLook } from '@/shared/subjects'
+import { Sidebar } from '@/components/Sidebar/Sidebar'
+import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
+import type { Subject } from '@/data/dashboard'
 import {
-  type MaterialDto,
-  materialFormat,
+  dashboardSpacesLimit,
+  getDashboard,
+  getDashboardMaterialAdditions,
+  type DashboardMaterialDto,
+  type DashboardSpaceDto,
+} from '@/shared/api/dashboard'
+import {
+  getMaterials,
   notifyDataChanged,
   shareMaterial,
 } from '@/shared/api/materials'
-import type { Subject, Summary } from '@/data/dashboard'
+import {
+  createSpace,
+  deleteSpace,
+  getSpace,
+  getSubjects,
+  unsubscribe,
+  updateSpace,
+  type SpaceCreateDto,
+} from '@/shared/api/spaces'
+import { useSession } from '@/shared/auth/useSession'
+import { getVisitedSpaceIds } from '@/shared/spaceVisits'
+import { subjectLook } from '@/shared/subjects'
+import { confirmAction } from '@/shared/ui/actionDialogs'
+import { Button } from '@/shared/ui/Button'
+import { showError } from '@/shared/ui/errorNoticeEvents'
+import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { toast } from '@/shared/ui/toasts'
+import { UploadModal } from '@/shared/ui/UploadModal'
+import { AddPublicSpace } from '@/pages/spaces/AddPublicSpace/AddPublicSpace'
+import { CreateSpace } from '@/pages/spaces/CreateSpace'
 import styles from './Home.module.scss'
 
 export function Home() {
   const navigate = useNavigate()
-
-  const {
-    spaces,
-    subjects: subjectList,
-    materials,
-    loading,
-    error,
-  } = useWorkspaceData()
-
+  const { session } = useSession()
+  const userId = session?.user.id
   const [search, setSearch] = useState('')
-  const [preview, setPreview] = useState<MaterialDto | null>(null)
-
-  const normalizedSearch = search.trim().toLocaleLowerCase('ru')
-
-  const subjectNames = useMemo(
-    () => new Map(subjectList.map((item) => [item.id, item.name])),
-    [subjectList]
+  const [preview, setPreview] = useState<DashboardMaterialDto | null>(null)
+  const [dialog, setDialog] = useState<'create' | 'public' | 'upload' | null>(
+    null
   )
 
-  const filteredSubjects = useMemo(
-    () =>
-      spaces
-        .filter((space) =>
-          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
-        )
-        .map((space): Subject => ({
-          id: space.id,
-          title: space.title,
-          filesCount: space.filesCount,
-          isOwn: space.isOwn,
-          ...subjectLook(subjectNames.get(space.subject_id)),
-        })),
-    [spaces, subjectNames, normalizedSearch]
-  )
+  const dashboard = useQuery({
+    queryKey: ['dashboard', userId],
+    queryFn: ({ signal }) => getDashboard(signal),
+    enabled: Boolean(userId),
+    staleTime: 0,
+    retry: false,
+  })
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: ({ signal }) => getSubjects(signal),
+    enabled: dialog === 'create' || dialog === 'public',
+  })
 
-  const filteredSummaries = useMemo(
-    () =>
-      materials
-        .filter((item) =>
-          [
-            item.title,
-            item.authors ?? '',
-            item.description ?? '',
-            subjectNames.get(item.subject_id) ?? '',
-          ].some((value) =>
-            value.toLocaleLowerCase('ru').includes(normalizedSearch)
-          )
-        )
-        .slice(0, 5)
-        .map((item): Summary => ({
-          id: item.id,
-          title: item.title,
-          subtitle: item.description ?? '',
-          format: materialFormat(item.file_type),
-          subject: subjectNames.get(item.subject_id) ?? '—',
-          addedAt: new Date(item.created_at).toLocaleDateString('ru-RU'),
-          pages: item.page_count ?? '—',
-        })),
-    [materials, subjectNames, normalizedSearch]
+  const spaces = dashboard.data?.spaces ?? []
+  const materials = dashboard.data?.recent_materials ?? []
+  const publicMaterials = materials.filter((material) => material.is_public)
+  const catalogQueries = useQueries({
+    queries: publicMaterials.map((material) => ({
+      queryKey: ['dashboard-additions', userId, material.id],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        getDashboardMaterialAdditions(material, signal),
+      retry: false,
+    })),
+  })
+  const additionsById = new Map<string, number>()
+  publicMaterials.forEach((material, index) => {
+    const count = catalogQueries[index].data
+    if (count != null) additionsById.set(material.id, count)
+  })
+  const query = search.trim().toLocaleLowerCase('ru')
+  const matchesSearch = (...values: (string | null)[]) =>
+    values.some((value) => value?.toLocaleLowerCase('ru').includes(query))
+  const spaceTitles = new Map(spaces.map((space) => [space.id, space.title]))
+  const visits = new Map(
+    getVisitedSpaceIds(userId).map((id, rank) => [id, rank])
   )
-
-  // Открываем страницу конкретного пространства.
-  function handleOpenSubject(subject: Subject) {
-    navigate(
-      subject.isOwn
-        ? `/spaces/${encodeURIComponent(subject.id)}`
-        : `/catalog?space_id=${encodeURIComponent(subject.id)}&preview=space`
+  const visibleSpaces = spaces
+    .filter((space) => matchesSearch(space.title, space.subject_name))
+    .sort(
+      (a, b) =>
+        (visits.get(a.id) ?? visits.size) - (visits.get(b.id) ?? visits.size)
     )
+    .slice(0, dashboardSpacesLimit)
+  const visibleMaterials = materials.filter((material) =>
+    matchesSearch(
+      material.title,
+      material.authors,
+      material.description,
+      material.subject_name,
+      spaceTitles.get(material.space_id) ?? null
+    )
+  )
+  const loading =
+    dashboard.isPending || (dashboard.isError && dashboard.isFetching)
+  const error = loading ? null : dashboard.error
+  const closeDialog = () => setDialog(null)
+
+  function handleOpenSubject(subject: Subject) {
+    const path = `/spaces/${encodeURIComponent(subject.id)}`
+    navigate(subject.isOwn ? path : `${path}?view=public`)
   }
 
-  function handlePreview(item: Summary) {
-    setPreview(materials.find((row) => row.id === item.id) ?? null)
+  async function handleCreateSpace(data: SpaceCreateDto) {
+    await createSpace(data)
+    notifyDataChanged()
+    toast.success('Пространство создано', { description: data.title })
   }
 
   async function handleDeleteSpace(id: string) {
     const space = spaces.find((item) => item.id === id)
-
     if (!space) return
 
-    const action = space.isOwn ? 'Удалить пространство' : 'Отписаться'
-    if (!(await confirmAction(`${action}?`, space.title, action))) return
-
+    const action = space.is_own ? 'Удалить пространство' : 'Отписаться'
     try {
-      await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
+      const blocked = space.is_own && (await hasOriginalMaterials(id))
+      const confirmed = await confirmAction(
+        `${action}?`,
+        space.is_own ? undefined : space.title,
+        action,
+        space.is_own
+          ? {
+              danger: true,
+              dashboard: true,
+              confirmDisabled: blocked,
+              details: <SpaceDeletionDetails space={space} blocked={blocked} />,
+            }
+          : undefined
+      )
+      if (!confirmed) return
 
+      if (space.is_own && (await hasOriginalMaterials(id))) {
+        showError(
+          'В пространстве появились загруженные файлы. Удаление недоступно, чтобы сохранить их.',
+          'Не удалось удалить пространство'
+        )
+        return
+      }
+
+      await (space.is_own ? deleteSpace(id) : unsubscribe(id))
       notifyDataChanged()
       toast.success(
-        space.isOwn ? 'Пространство удалено' : 'Вы отписались от пространства',
+        space.is_own ? 'Пространство удалено' : 'Вы отписались от пространства',
         { description: space.title }
       )
     } catch (reason) {
       showError(
         reason instanceof Error ? reason.message : 'Попробуйте ещё раз',
-        space.isOwn
+        space.is_own
           ? 'Не удалось удалить пространство'
           : 'Не удалось отписаться'
       )
     }
   }
 
-  async function handleRenameSpace(id: string, newTitle: string) {
-    const space = spaces.find((item) => item.id === id)
-
-    if (!space) return
-
-    if (!space.isOwn) {
-      toast.warning('Переименовать можно только своё пространство')
-      return
-    }
-
+  async function handleRenameSpace(id: string, title: string) {
     try {
-      await updateSpace(id, {
-        title: newTitle,
-      })
-
+      await updateSpace(id, { title })
       notifyDataChanged()
-      toast.success('Название пространства изменено', { description: newTitle })
+      toast.success('Название пространства изменено', { description: title })
     } catch (reason) {
       showError(
         reason instanceof Error ? reason.message : 'Попробуйте ещё раз',
@@ -148,9 +179,9 @@ export function Home() {
     }
   }
 
-  async function handleShare(item: Summary) {
+  async function handleShare(material: DashboardMaterialDto) {
     try {
-      await shareMaterial(item.id)
+      await shareMaterial(material.id)
     } catch (reason) {
       showError(
         reason instanceof Error ? reason.message : 'Не удалось получить ссылку'
@@ -160,55 +191,236 @@ export function Home() {
 
   return (
     <div className={styles.dashboard}>
-      <Sidebar />
+      <Sidebar onUpload={() => setDialog('upload')} />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} showGreeting />
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+          showGreeting
+          searchPlaceholder="Поиск"
+        />
 
         <div className={styles.content}>
-          <section className={styles.subjectSection}>
-            <h1 className={styles.sectionTitle}>
+          <section aria-labelledby="dashboard-spaces" aria-busy={loading}>
+            <h1 id="dashboard-spaces" className={styles.sectionTitle}>
               Ваши предметные пространства
             </h1>
 
-            <div className={styles.subjectGrid}>
-              {filteredSubjects.map((subject) => (
-                <SubjectCard
-                  key={subject.id}
-                  subject={subject}
-                  onOpen={handleOpenSubject}
-                  onDelete={handleDeleteSpace}
-                  onRename={handleRenameSpace}
-                />
-              ))}
-            </div>
-
-            {(loading || error || filteredSubjects.length === 0) && (
-              <p className={styles.empty}>
-                {normalizedSearch && !loading && !error && <SearchEmptyIcon />}
-                {loading
-                  ? 'Загрузка…'
-                  : error || 'Предметные пространства не найдены.'}
-              </p>
+            {loading ? (
+              <div className={styles.subjectGrid} aria-hidden="true">
+                {Array.from({ length: dashboardSpacesLimit }, (_, index) => (
+                  <div className={styles.cardSkeleton} key={index} />
+                ))}
+              </div>
+            ) : error ? (
+              <div className={styles.spaceEmpty}>
+                <p role="alert">{error.message}</p>
+                <Button type="button" onClick={() => void dashboard.refetch()}>
+                  Повторить
+                </Button>
+              </div>
+            ) : spaces.length === 0 ? (
+              <div className={styles.spaceEmpty}>
+                <strong>У вас пока нет пространств</strong>
+                <p>
+                  Создайте своё первое пространство для подготовки или добавьте
+                  готовое из публичных
+                </p>
+                <div className={styles.emptyActions}>
+                  <Button
+                    type="button"
+                    className={styles.primaryAction}
+                    onClick={() => setDialog('create')}
+                  >
+                    <Plus size={12} strokeWidth={3} aria-hidden="true" />{' '}
+                    Создать пространство
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className={styles.secondaryAction}
+                    onClick={() => setDialog('public')}
+                  >
+                    Добавить публичное
+                  </Button>
+                </div>
+              </div>
+            ) : visibleSpaces.length === 0 ? (
+              <SearchEmptyState description="Попробуйте изменить поисковый запрос" />
+            ) : (
+              <div className={styles.subjectGrid}>
+                {visibleSpaces.map((space) => (
+                  <SubjectCard
+                    key={space.id}
+                    variant="dashboard"
+                    subject={{
+                      id: space.id,
+                      title: space.title,
+                      filesCount: space.materials_count,
+                      isOwn: space.is_own,
+                      ...subjectLook(space.subject_name),
+                    }}
+                    onOpen={handleOpenSubject}
+                    onDelete={handleDeleteSpace}
+                    onRename={space.is_own ? handleRenameSpace : undefined}
+                  />
+                ))}
+              </div>
             )}
           </section>
 
-          <RecentSummaries
-            items={filteredSummaries}
-            showSearchEmptyIcon={Boolean(
-              normalizedSearch && !loading && !error
+          <section aria-labelledby="dashboard-materials" aria-busy={loading}>
+            <h2 id="dashboard-materials" className={styles.sectionTitle}>
+              Последние учебные материалы
+            </h2>
+            {loading ? (
+              <div className={styles.materialEmpty} role="status">
+                <LoaderCircle
+                  className={styles.spinner}
+                  size={24}
+                  aria-hidden="true"
+                />
+                Загрузка дашборда…
+              </div>
+            ) : error ? (
+              <div className={styles.materialEmpty}>
+                Не удалось загрузить материалы
+              </div>
+            ) : materials.length === 0 ? (
+              <div className={styles.materialEmpty}>
+                <span className={styles.emptyIcon}>
+                  <File size={36} strokeWidth={1.4} aria-hidden="true" />
+                </span>
+                <strong>Здесь появятся ваши недавние материалы</strong>
+                <p>
+                  Загрузите свой первый конспект или добавьте учебный материал
+                  из Общего каталога
+                </p>
+                <div className={styles.emptyActions}>
+                  <Button
+                    type="button"
+                    className={styles.primaryAction}
+                    onClick={() => setDialog('upload')}
+                  >
+                    <Plus size={12} strokeWidth={3} aria-hidden="true" />{' '}
+                    Загрузить материал
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className={styles.secondaryAction}
+                    onClick={() => navigate('/catalog')}
+                  >
+                    Перейти в каталог
+                  </Button>
+                </div>
+              </div>
+            ) : visibleMaterials.length === 0 ? (
+              <SearchEmptyState description="Попробуйте изменить поисковый запрос" />
+            ) : (
+              <RecentSummaries
+                items={visibleMaterials}
+                spaceTitles={spaceTitles}
+                additionsById={additionsById}
+                onPreview={setPreview}
+                onShare={handleShare}
+              />
             )}
-            onPreview={handlePreview}
-            onShare={handleShare}
-          />
+          </section>
         </div>
-        {preview && (
-          <MaterialPreview
-            material={preview}
-            onClose={() => setPreview(null)}
-          />
-        )}
       </main>
+
+      {preview && (
+        <MaterialPreview material={preview} onClose={() => setPreview(null)} />
+      )}
+      {dialog === 'upload' && <UploadModal isOpen onClose={closeDialog} />}
+      {dialog === 'create' && (
+        <CreateSpace
+          isOpen
+          subjects={subjects.data ?? []}
+          onClose={closeDialog}
+          onCreate={handleCreateSpace}
+        />
+      )}
+      {dialog === 'public' && (
+        <AddPublicSpace
+          isOpen
+          subjects={subjects.data ?? []}
+          hiddenIds={spaces.map((space) => space.id)}
+          onClose={closeDialog}
+        />
+      )}
     </div>
+  )
+}
+
+const russianPlural = new Intl.PluralRules('ru')
+
+async function hasOriginalMaterials(spaceId: string) {
+  const files = await getMaterials(spaceId)
+  return files.some((file) => file.space_id === spaceId)
+}
+
+function quantity(count: number, one: string, few: string, many: string) {
+  const plural = russianPlural.select(count)
+  return `${count} ${plural === 'one' ? one : plural === 'few' ? few : many}`
+}
+
+function SpaceDeletionDetails({
+  space,
+  blocked,
+}: {
+  space: DashboardSpaceDto
+  blocked: boolean
+}) {
+  const { icon: Icon, theme } = subjectLook(space.subject_name)
+  const details = useQuery({
+    queryKey: ['space', space.id],
+    queryFn: ({ signal }) => getSpace(space.id, signal),
+    retry: false,
+  })
+  const materialsCount = details.data?.materials.total ?? space.materials_count
+  const testCount = details.data?.tests.length
+
+  return (
+    <>
+      <div className={styles.deleteSpace}>
+        <span
+          className={styles.deleteIcon}
+          data-subject={theme}
+          aria-hidden="true"
+        >
+          {theme === 'math' ? (
+            <Icon size={18} strokeWidth={1.9} />
+          ) : (
+            space.title.slice(0, 1).toLocaleUpperCase('ru')
+          )}
+        </span>
+        <div>
+          <strong>{space.title}</strong>
+          <small>
+            {quantity(materialsCount, 'материал', 'материала', 'материалов')}
+            {testCount != null &&
+              ` • ${quantity(testCount, 'тест', 'теста', 'тестов')}`}
+          </small>
+        </div>
+      </div>
+      <div className={styles.deleteWarning}>
+        <strong>
+          <AlertTriangle size={20} aria-hidden="true" />
+          Последствия удаления:
+        </strong>
+        <ul>
+          <li>Пространство и все созданные в нём тесты будут удалены</li>
+          <li>Привязки материалов внутри пространства будут разорваны</li>
+          <li>
+            {blocked
+              ? 'Удаление недоступно: в пространстве есть исходные файлы, которые сервер удалит вместе с ним.'
+              : 'Загруженные вами файлы сохранятся в разделе «Мои материалы»'}
+          </li>
+        </ul>
+      </div>
+    </>
   )
 }

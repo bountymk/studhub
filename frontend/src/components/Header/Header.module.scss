@@ -58,15 +58,39 @@
   }
 }
 
+.header[data-greeting] {
+  margin-inline-end: -14px;
+
+  .search {
+    width: min(520px, 100%);
+    min-height: 44px;
+    padding: 0 16px;
+    gap: 12px;
+    border-radius: 25px;
+    background: $surface;
+
+    input {
+      font-size: 14px;
+    }
+  }
+
+  .profile .avatar {
+    width: 36px;
+    height: 36px;
+    background: #2a2d3a;
+    font-size: 12px;
+  }
+}
+
 .profile[aria-expanded] {
   cursor: pointer;
 }
 
 .greeting {
-  body:has([aria-modal='true'], dialog:modal) & {
+  body:has([aria-modal='true'], dialog:modal:not([data-dashboard-dialog])) & {
     visibility: hidden;
   }
-  color: $text-secondary;
+  color: $text-primary;
   white-space: nowrap;
 }
 
@@ -184,6 +208,10 @@
 @media (max-width: 600px) {
   .header {
     gap: 12px;
+  }
+
+  .header[data-greeting] {
+    margin-inline-end: 0;
   }
 
   .search {
