@@ -60,12 +60,16 @@ def main() -> int:
                 connection.exec_driver_sql(sql)
 
         import uvicorn
+        import jwt
         from fastapi import Request
+        from fastapi.responses import JSONResponse, Response
+        from pypdf import PdfReader, PdfWriter
         from reportlab.pdfgen import canvas
         from app.core import database, security
         from app.main import app
         from app.models import Material, Space
-        from tests.conftest import PROJECT_KEY, TEST_SUPABASE_URL, make_token
+        from tests import conftest
+        from tests.conftest import PROJECT_KEY, make_token
         from tests.test_summaries import _result as summary_result
         from tests.test_tests_api import document as test_document
         from tests.test_tests_api import review as test_review
@@ -80,7 +84,12 @@ def main() -> int:
         for middleware in app.user_middleware:
             if "allow_origins" in middleware.kwargs:
                 middleware.kwargs["allow_origins"] = [origin]
-        settings.SUPABASE_URL = TEST_SUPABASE_URL
+        # Реальные API восстановления/шлюза обращаются только к локальному провайдеру.
+        provider_url = f"http://127.0.0.1:{backend_port}/__auth_stub__"
+        settings.SUPABASE_URL = provider_url
+        conftest.TEST_SUPABASE_URL = provider_url
+        settings.SUPABASE_PUBLISHABLE_KEY = "frontend-e2e-public-key"
+        settings.PASSWORD_RESET_REDIRECT_URL = f"{origin}/auth/reset-password"
         settings.MAX_UPLOAD_SIZE_MB = 1
         settings.MATERIAL_LINK_SECRET = type(settings.MATERIAL_LINK_SECRET)(secrets.token_urlsafe(32))
         security.get_signing_key = lambda token: PROJECT_KEY.public_key()
@@ -91,6 +100,11 @@ def main() -> int:
                 pdf.drawString(50, 750, f"StudyHub source page {page}")
                 pdf.showPage()
             pdf.save()
+            range_pdf_fixture = Path(directory) / "e2e-range-source.pdf"
+            writer = PdfWriter()
+            writer.clone_document_from_reader(PdfReader(pdf_fixture))
+            writer.add_attachment("unused-padding.txt", b"range-test-padding\n" * 24000)
+            writer.write(range_pdf_fixture)
             settings.UPLOAD_DIR = Path(directory)
             with database.SessionLocal.begin() as session:
                 subject = session.scalar(text("SELECT id FROM public.subject WHERE name = 'Математика'"))
@@ -119,16 +133,55 @@ def main() -> int:
                 ))
                 (settings.UPLOAD_DIR / f"{material_id}.txt").write_bytes(b"private-content")
 
+            provider_state = {"requests": 0, "updates": 0, "password": "E2eOriginal!166"}
+
             @app.get("/__test__/session", include_in_schema=False)
             def test_session(other_user: bool = False):
                 user_id = other if other_user else owner
                 email = "other@example.test" if other_user else "owner@example.test"
                 return {
-                    "access_token": make_token(user_id, email=email), "refresh_token": "e2e-refresh-token",
+                    "access_token": make_token(user_id, email=email, session_id=str(user_id)), "refresh_token": "e2e-refresh-token",
                     "token_type": "bearer", "expires_in": 3600, "expires_at": int(time.time()) + 3600,
                     "user": {"id": str(user_id), "aud": "authenticated", "role": "authenticated",
                              "email": email, "created_at": "2026-01-01T00:00:00Z"},
                 }
+
+            @app.get("/__test__/recovery-state", include_in_schema=False)
+            def recovery_state():
+                return {name: provider_state[name] for name in ("requests", "updates")}
+
+            @app.api_route("/__auth_stub__/auth/v1/{action}", methods=["GET", "POST", "PUT"], include_in_schema=False)
+            async def auth_provider(action: str, request: Request):
+                # Только синтетический аккаунт и пароль в памяти этого тестового процесса.
+                if request.headers.get("apikey") != settings.SUPABASE_PUBLISHABLE_KEY:
+                    return JSONResponse({"error_code": "invalid_api_key"}, status_code=401)
+                if action == "recover" and request.method == "POST":
+                    assert request.query_params["redirect_to"] == settings.PASSWORD_RESET_REDIRECT_URL
+                    assert "email" in await request.json()
+                    provider_state["requests"] += 1
+                    return {}
+                if action == "token" and request.method == "POST":
+                    body = await request.json()
+                    if body.get("email") != "owner@example.test" or body.get("password") != provider_state["password"]:
+                        return JSONResponse({"error_code": "invalid_credentials", "msg": "Invalid login credentials"}, status_code=400)
+                    return test_session()
+                try:
+                    token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+                    claims = jwt.decode(token, PROJECT_KEY.public_key(), algorithms=["ES256"],
+                                        audience="authenticated", issuer=f"{provider_url}/auth/v1")
+                    if claims["sub"] != str(owner):
+                        raise jwt.InvalidTokenError()
+                except jwt.InvalidTokenError:
+                    return JSONResponse({"error_code": "bad_jwt"}, status_code=401)
+                if action == "user" and request.method == "GET":
+                    return test_session()["user"]
+                if action == "user" and request.method == "PUT":
+                    provider_state["password"] = (await request.json())["password"]
+                    provider_state["updates"] += 1
+                    return test_session()["user"]
+                if action == "logout" and request.method == "POST":
+                    return Response(status_code=204)
+                return JSONResponse({"error_code": "not_found"}, status_code=404)
 
             # Only the provider boundary is replaced; browser requests use real API/DB/auth.
             @app.post("/__ml_stub__/v1/spaces/{space_id}/summary", include_in_schema=False)
@@ -181,6 +234,7 @@ def main() -> int:
                 **os.environ, "E2E_BACKEND_URL": f"http://127.0.0.1:{backend_port}",
                 "E2E_FRONTEND_URL": origin,
                 "E2E_PDF_FIXTURE": str(pdf_fixture),
+                "E2E_RANGE_PDF_FIXTURE": str(range_pdf_fixture),
             }
             try:
                 return subprocess.run(

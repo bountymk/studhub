@@ -12,6 +12,7 @@ import {
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { ApiError } from '@/shared/api/http'
+import { createPdfPreview } from '@/shared/api/pdfPreview'
 import {
   downloadMaterial,
   getDocumentPreview,
@@ -154,31 +155,54 @@ function MaterialPreviewDialog({
     const controller = new AbortController()
     const { signal } = controller
     let pdfTask: PDFDocumentLoadingTask | undefined
+    let rangeFailure: unknown
+    let documentLoaded = false
+
+    function reportError(reason: unknown) {
+      if (signal.aborted) return
+      const error = previewError(reason)
+      setPreview(error)
+      showError(
+        error.message,
+        error.status === 403 || error.status === 404
+          ? `Нет доступа к материалу (${error.status})`
+          : 'Не удалось открыть материал'
+      )
+    }
 
     async function load() {
       try {
-        const file = await getMaterialPreviewFile(
-          material.id,
-          signal,
-          format === 'DOCX' ? 'bytes=0-0' : undefined
-        )
-        if (signal.aborted) return
-
-        if (format === 'PDF' && file.type === 'application/pdf') {
-          const [{ GlobalWorkerOptions, getDocument }, data] =
-            await Promise.all([import('pdfjs-dist'), file.arrayBuffer()])
+        if (format === 'PDF') {
+          const { GlobalWorkerOptions } = await import('pdfjs-dist')
           if (signal.aborted) return
           GlobalWorkerOptions.workerSrc = pdfWorkerUrl
-          pdfTask = getDocument({
-            data,
-            cMapUrl: `${pdfResources}cmaps/`,
-            standardFontDataUrl: `${pdfResources}standard_fonts/`,
-            wasmUrl: `${pdfResources}wasm/`,
-            useWasm: false,
-          })
+          pdfTask = await createPdfPreview(
+            material.id,
+            signal,
+            {
+              cMapUrl: `${pdfResources}cmaps/`,
+              standardFontDataUrl: `${pdfResources}standard_fonts/`,
+              wasmUrl: `${pdfResources}wasm/`,
+              useWasm: false,
+            },
+            (reason) => {
+              rangeFailure = reason
+              if (documentLoaded) reportError(reason)
+            }
+          )
+          if (signal.aborted) {
+            await pdfTask.destroy()
+            return
+          }
           const pdf = await pdfTask.promise
+          documentLoaded = true
           if (!signal.aborted) setPreview({ kind: 'pdf', pdf })
         } else if (format === 'TXT' || format === 'DOCX') {
+          const file = await getMaterialPreviewFile(
+            material.id,
+            signal,
+            format === 'DOCX' ? 'bytes=0-0' : undefined
+          )
           const text =
             format === 'DOCX'
               ? (await getDocumentPreview(material.id, signal)).text
@@ -192,16 +216,7 @@ function MaterialPreviewDialog({
           })
         }
       } catch (reason) {
-        if (!signal.aborted) {
-          const error = previewError(reason)
-          setPreview(error)
-          showError(
-            error.message,
-            error.status === 403 || error.status === 404
-              ? `Нет доступа к материалу (${error.status})`
-              : 'Не удалось открыть материал'
-          )
-        }
+        reportError(rangeFailure ?? reason)
       }
     }
 
