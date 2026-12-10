@@ -27,7 +27,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
         user: { id, email: 'batch@example.test', user_metadata: {} },
       })
     )
-    localStorage.setItem('userName', 'Иван')
+    localStorage.setItem(`studyhub:user-name:${id}`, 'Иван')
   }, userId)
 
   await page.route(`${backend}/**`, async (route) => {

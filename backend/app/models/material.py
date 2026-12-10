@@ -28,7 +28,9 @@ class Material(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
-    space_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("space.id"))
+    space_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("space.id", name="material_space_id_fkey", ondelete="SET NULL")
+    )
     subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("subject.id"))
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))  # загрузивший пользователь из Supabase Auth
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))

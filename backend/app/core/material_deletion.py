@@ -1,9 +1,39 @@
-"""Compensate an ordinary database failure after removing a local material file."""
+"""Retain saved originals; compensate file removal on ordinary database failures."""
 
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryFile
+
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.models import SpaceMaterial
+
+
+@contextmanager
+def remove_unused_materials(db, materials):
+    """Caller holds material row locks; all link writers use the same lock.
+
+    A detached original is physically removed only after its last saved link.
+    Keep backups until the caller commits, restoring all files on failure.
+    """
+    paths = []
+    for material in materials:
+        if material.space_id is not None:
+            continue
+        if db.scalar(select(SpaceMaterial.id).where(SpaceMaterial.material_id == material.id).limit(1)) is not None:
+            continue
+        path = None
+        if material.file_type in {"pdf", "docx", "txt"} and material.file_url == f"/materials/{material.id}/file":
+            path = settings.upload_dir_path / f"{material.id}.{material.file_type}"
+        paths.append(path)
+        db.delete(material)
+    db.flush()
+    with ExitStack() as stack:
+        for path in paths:
+            stack.enter_context(removed_material_file(path))
+        yield
 
 
 @contextmanager

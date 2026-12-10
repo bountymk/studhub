@@ -99,7 +99,7 @@ test.beforeEach(async ({ page }) => {
         user: { id, email: 'ivan@example.test', user_metadata: {} },
       })
     )
-    localStorage.setItem('userName', 'Иван Иванов')
+    localStorage.setItem(`studyhub:user-name:${id}`, 'Иван Иванов')
   }, userId)
 })
 

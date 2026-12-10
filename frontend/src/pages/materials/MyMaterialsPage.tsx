@@ -102,7 +102,9 @@ export function MyMaterialsPage() {
   ).length
   const needle = search.trim().toLocaleLowerCase('ru')
   const visible = ownMaterials.filter((material) => {
-    const space = spacesById.get(material.space_id)
+    const space = material.space_id
+      ? spacesById.get(material.space_id)
+      : undefined
     return (
       (!subjectId || material.subject_id === subjectId) &&
       (visibility === 'all' ||
@@ -127,6 +129,7 @@ export function MyMaterialsPage() {
       visibleBatch
         .filter((material) => material.is_public)
         .map((material) => material.space_id)
+        .filter((spaceId): spaceId is string => spaceId !== null)
     ),
   ]
   const additionsQueries = useQueries({
@@ -344,7 +347,9 @@ export function MyMaterialsPage() {
               {!loading &&
                 !error &&
                 visibleBatch.map((material) => {
-                  const space = spacesById.get(material.space_id)
+                  const space = material.space_id
+                    ? spacesById.get(material.space_id)
+                    : undefined
                   const subject = subjectsById.get(material.subject_id)
                   const format = materialFormat(material.file_type)
                   const isPublic = material.is_public
@@ -528,7 +533,9 @@ export function MyMaterialsPage() {
           <EditMaterialDialog
             material={editing}
             subjects={subjects}
-            originalSpace={spacesById.get(editing.space_id)}
+            originalSpace={
+              editing.space_id ? spacesById.get(editing.space_id) : undefined
+            }
             date={dateLabel.format(new Date(editing.created_at))}
             size={
               editing.file_size_bytes == null

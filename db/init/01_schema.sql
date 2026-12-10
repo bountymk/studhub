@@ -30,7 +30,7 @@ SET default_table_access_method = heap;
 
 CREATE TABLE public.material (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    space_id uuid NOT NULL,
+    space_id uuid,
     subject_id uuid NOT NULL,
     user_id uuid NOT NULL,
     is_public boolean DEFAULT false NOT NULL,
@@ -206,7 +206,7 @@ ALTER TABLE ONLY public.test
 --
 
 ALTER TABLE ONLY public.material
-    ADD CONSTRAINT material_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE CASCADE;
+    ADD CONSTRAINT material_space_id_fkey FOREIGN KEY (space_id) REFERENCES public.space(id) ON DELETE SET NULL;
 
 
 --

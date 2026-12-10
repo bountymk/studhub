@@ -207,14 +207,9 @@ def test_stranger_cannot_change_is_public(db_client, subject_id):
 
 
 
-def test_delete_space_cascades_materials_and_keeps_other_spaces(db_client, db_session, subject_id):
+def test_delete_space_preserves_materials_saved_elsewhere(db_client, db_session, subject_id):
     from app.models import Material, Space, SpaceMaterial, SpaceSubscription, Summary
     from app.models import Test as Quiz, TestAttempt as Attempt
-    from sqlalchemy import text
-
-    rule = db_session.scalar(text("SELECT confdeltype FROM pg_constraint WHERE conrelid='public.material'::regclass AND conname='material_space_id_fkey'"))
-    if rule != 'c':
-        pytest.skip('В этой БД действуют ограничивающие правила удаления')
     owner_id = uuid.uuid4()
     token = make_token(owner_id)
     source_id = uuid.UUID(_create_space(db_client, subject_id, token))
@@ -231,14 +226,17 @@ def test_delete_space_cascades_materials_and_keeps_other_spaces(db_client, db_se
     attempt = Attempt(test_id=quiz.id, user_id=owner_id)
     db_session.add(attempt)
     db_session.flush()
-    records = [(Material, material.id), (Quiz, quiz.id), (Summary, summary.id),
-               (SpaceMaterial, link.id), (SpaceSubscription, subscription.id), (Attempt, attempt.id)]
+    records = [(Quiz, quiz.id), (SpaceSubscription, subscription.id), (Attempt, attempt.id)]
+    kept = [(Material, material.id), (Summary, summary.id), (SpaceMaterial, link.id)]
     target_id = target.id
     response = db_client.delete(f'/spaces/{source_id}', headers=auth_header(token))
     assert response.status_code == 204
     db_session.expire_all()
     for model, identifier in records:
         assert db_session.get(model, identifier) is None
+    for model, identifier in kept:
+        assert db_session.get(model, identifier) is not None
+    assert db_session.get(Material, material.id).space_id is None
     assert db_session.get(Space, target_id) is not None
 
 
@@ -265,7 +263,6 @@ def test_delete_space_reports_foreign_key_conflict(db_client, db_session, subjec
 
 
 def test_delete_space_with_materials_obeys_database_rules(db_client, db_session, subject_id):
-    from sqlalchemy import text
     from app.models import Material, Space
 
     owner_id = uuid.uuid4()
@@ -276,13 +273,8 @@ def test_delete_space_with_materials_obeys_database_rules(db_client, db_session,
     db_session.flush()
     material_id = material.id
     db_session.commit()
-    rule = db_session.scalar(text("SELECT confdeltype FROM pg_constraint WHERE conrelid='public.material'::regclass AND conname='material_space_id_fkey'"))
     response = db_client.delete(f'/spaces/{space_id}', headers=auth_header(token))
     db_session.expire_all()
-    if rule == 'c':
-        assert response.status_code == 204
-        assert db_session.get(Material, material_id) is None
-    else:
-        assert response.status_code == 409
-        assert db_session.get(Material, material_id) is not None
-        assert db_session.get(Space, space_id) is not None
+    assert response.status_code == 204
+    assert db_session.get(Material, material_id) is None
+    assert db_session.get(Space, space_id) is None

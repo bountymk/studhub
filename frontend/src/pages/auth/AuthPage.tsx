@@ -15,6 +15,7 @@ import {
 } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { supabase } from '@/shared/api/supabase'
+import { saveUserName } from '@/shared/auth/userName'
 import { playErrorSound } from '@/shared/lib/audio'
 
 type Tab = 'login' | 'register'
@@ -57,6 +58,7 @@ export function AuthPage() {
   // Состояния для модалки
   const [isNameModalOpen, setIsNameModalOpen] = useState(false)
   const [newName, setNewName] = useState('')
+  const [registeredUserId, setRegisteredUserId] = useState<string | null>(null)
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -98,12 +100,13 @@ export function AuthPage() {
       return
     }
     // вход выполнен сразу: спрашиваем имя, потом на главную
+    setRegisteredUserId(data.session.user.id)
     setIsNameModalOpen(true)
   }
 
   const handleSaveName = () => {
-    if (!newName.trim()) return
-    localStorage.setItem('userName', newName.trim())
+    if (!newName.trim() || !registeredUserId) return
+    saveUserName(registeredUserId, newName)
     setIsNameModalOpen(false)
     navigate('/')
   }

@@ -70,7 +70,7 @@ def preview_material(
             raise HTTPException(
                 status_code=404, detail="Материал не найден", headers=PREVIEW_HEADERS
             )
-        if not can_read_material(material, user):
+        if not can_read_material(material, user, db):
             raise HTTPException(
                 status_code=403,
                 detail="Нет доступа к материалу",

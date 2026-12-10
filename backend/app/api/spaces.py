@@ -3,15 +3,16 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import ValidationError
-from sqlalchemy import and_, func, or_, select, true
+from sqlalchemy import and_, delete, func, or_, select, true
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, aliased
 
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query
+from app.core.material_deletion import remove_unused_materials
 from app.core.security import CurrentUser, get_current_user
 from app.core.test_access import readable_test_sources
-from app.models import Material, Space, SpaceSummary, Subject, Summary, Test
+from app.models import Material, Space, SpaceMaterial, SpaceSummary, Subject, Summary, Test
 from app.schemas.material import MaterialRead
 from app.schemas.space import (
     PublicSpacePreviewRead, SpaceCreate, SpaceDetailsRead, SpaceMaterialsPage, SpaceRead,
@@ -37,13 +38,11 @@ def _test_metadata(row):
     return SpaceTestRead.model_validate(values)
 
 
-def _get_own_space(space_id: uuid.UUID, user: CurrentUser, db: Session) -> Space:
+def _get_own_space(space_id: uuid.UUID, user: CurrentUser, db: Session, *, lock: bool = False) -> Space:
     # чужое и несуществующее пространство неотличимы: 404, чтобы не раскрывать, что оно есть
     # Оба условия входят в параметризованный SQL: чужая запись не загружается в сессию.
-    space = db.scalar(
-        select(Space).where(Space.id == space_id, Space.user_id == user.id)
-        .execution_options(autoflush=False)
-    )
+    query = select(Space).where(Space.id == space_id, Space.user_id == user.id).execution_options(autoflush=False)
+    space = db.scalar(query.with_for_update() if lock else query)
     if space is None:
         raise HTTPException(status_code=404, detail="Пространство не найдено")
     return space
@@ -247,9 +246,21 @@ def update_space(
 )
 def delete_space(space_id: uuid.UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
-        db.delete(_get_own_space(space_id, user, db))
-        db.commit()
-    except SQLAlchemyError as exc:
+        space = _get_own_space(space_id, user, db, lock=True)
+        linked_ids = select(SpaceMaterial.material_id).where(SpaceMaterial.space_id == space_id)
+        materials = db.scalars(
+            select(Material).where(or_(Material.space_id == space_id, Material.id.in_(linked_ids)))
+            .order_by(Material.id).with_for_update()
+        ).all()
+        db.execute(delete(SpaceMaterial).where(SpaceMaterial.space_id == space_id))
+        for material in materials:
+            if material.space_id == space_id:
+                material.space_id = None
+                material.is_public = False
+        db.delete(space)
+        with remove_unused_materials(db, materials):
+            db.commit()
+    except (OSError, SQLAlchemyError) as exc:
         db.rollback()
         if (
             isinstance(exc, IntegrityError)

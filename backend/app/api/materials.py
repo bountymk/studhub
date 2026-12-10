@@ -26,7 +26,7 @@ from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query, can_read_material
-from app.core.material_deletion import removed_material_file
+from app.core.material_deletion import remove_unused_materials
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial, Subject
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
@@ -169,7 +169,7 @@ def upload_material(
     description: str | None = Form(default=None, max_length=5000),
     db: Session = Depends(get_db),
 ):
-    space = _get_own_space(space_id, user, db)
+    space = _get_own_space(space_id, user, db, lock=True)
     material = _upload_metadata(space, user, file, title, authors, description)
     created_paths = []
     try:
@@ -229,7 +229,7 @@ def upload_materials(
 ):
     created_paths = []
     try:
-        space = _get_own_space(space_id, user, db)
+        space = _get_own_space(space_id, user, db, lock=True)
         materials = [_upload_metadata(space, user, file) for file in files]
         db.add_all(materials)
         db.flush()
@@ -294,7 +294,7 @@ def check_material_duplicate(
         duplicate = find_duplicate_material(digest.hexdigest(), db)
         accessible = None
         if duplicate is not None:
-            if can_read_material(duplicate, user):
+            if can_read_material(duplicate, user, db):
                 accessible = MaterialRead.model_validate(duplicate)
         return MaterialDuplicateRead(is_duplicate=duplicate is not None, material=accessible)
     except (OSError, SQLAlchemyError) as exc:
@@ -321,11 +321,11 @@ def add_existing_material(
     db: Session = Depends(get_db),
 ):
     try:
-        _get_own_space(space_id, user, db)
-        material = db.get(Material, material_id)
+        _get_own_space(space_id, user, db, lock=True)
+        material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
         if material is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
-        if not can_read_material(material, user):
+        if not can_read_material(material, user, db):
             raise HTTPException(status_code=404, detail="Материал не найден")
         if material.space_id == space_id:
             raise HTTPException(status_code=409, detail="Материал уже есть в пространстве")
@@ -366,7 +366,8 @@ def remove_material_from_space(
     db: Session = Depends(get_db),
 ):
     try:
-        _get_own_space(space_id, user, db)
+        _get_own_space(space_id, user, db, lock=True)
+        material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
         removed_link_id = db.scalar(
             delete(SpaceMaterial)
             .where(SpaceMaterial.space_id == space_id, SpaceMaterial.material_id == material_id)
@@ -374,8 +375,9 @@ def remove_material_from_space(
         )
         if removed_link_id is None:
             raise HTTPException(status_code=404, detail="Связь материала с пространством не найдена")
-        db.commit()
-    except SQLAlchemyError as exc:
+        with remove_unused_materials(db, [material] if material is not None else []):
+            db.commit()
+    except (OSError, SQLAlchemyError) as exc:
         db.rollback()
         logger.error("Не удалось отвязать материал от пространства: %s", type(exc).__name__)
         raise HTTPException(status_code=503, detail="Не удалось отвязать материал от пространства") from exc
@@ -463,7 +465,7 @@ def update_material_privacy(
     response.headers["Cache-Control"] = "no-store"
     try:
         material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
-        if material is None:
+        if material is None or material.space_id is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
         if material.user_id != user.id:
             raise HTTPException(status_code=403, detail="Нет прав на изменение приватности материала")
@@ -485,12 +487,12 @@ def update_material_privacy(
     "/materials/{material_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
-    summary="Удалить свой оригинальный материал и все его привязки",
+    summary="Удалить материал у себя и скрыть из каталога",
     description=(
-        "Только автор в своём исходном пространстве. Удаляются запись material, локальный файл, "
-        "все связи space_material и выжимки отдельных материалов. Пространства не удаляются. "
-        "Тесты и прохождения сохраняются, но потерявшие источник тесты становятся недоступны. "
-        "Отсутствующий на диске файл не мешает удалить метаданные."
+        "Только автор в своём исходном пространстве. Материал исчезает у автора и из каталога. "
+        "Если он добавлен в другие пространства, оригинал и файл сохраняются: space_id=null, "
+        "is_public=false, читать его могут владельцы пространств с сохранёнными привязками. "
+        "Без привязок запись и локальный файл удаляются физически."
     ),
     responses={
         401: {"description": "Требуется авторизация"},
@@ -511,13 +513,9 @@ def delete_material(
         )
         if material is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
-        file_path = None
-        if material.file_type in FILE_TYPES and material.file_url == f"/materials/{material.id}/file":
-            file_path = settings.upload_dir_path / f"{material.id}.{material.file_type}"
-        db.delete(material)
-        # Let the existing FK rules remove links and mark missing test sources.
-        db.flush()
-        with removed_material_file(file_path):
+        material.space_id = None
+        material.is_public = False
+        with remove_unused_materials(db, [material]):
             db.commit()
     except (OSError, SQLAlchemyError) as exc:
         db.rollback()
@@ -568,7 +566,7 @@ def _accessible_file_material(db, material_id, user):
     material = db.get(Material, material_id)
     if material is None:
         raise HTTPException(status_code=404, detail="Материал не найден")
-    if not can_read_material(material, user):
+    if not can_read_material(material, user, db):
         raise HTTPException(status_code=404, detail="Материал не найден")
 
     return material

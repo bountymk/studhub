@@ -101,7 +101,7 @@ export function Home() {
       material.authors,
       material.description,
       material.subject_name,
-      spaceTitles.get(material.space_id) ?? null
+      (material.space_id ? spaceTitles.get(material.space_id) : null) ?? null
     )
   )
   const loading =

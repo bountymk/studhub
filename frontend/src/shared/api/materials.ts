@@ -4,7 +4,7 @@ import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
   id: string
-  space_id: string
+  space_id: string | null
   subject_id: string
   user_id: string
   is_public: boolean
