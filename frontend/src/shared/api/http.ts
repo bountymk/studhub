@@ -10,11 +10,21 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, init: RequestInit): Promise<Response> {
-  const { data } = await supabase.auth.getSession()
+interface ApiOptions {
+  redirectOnUnauthorized?: boolean
+}
+
+async function request(
+  path: string,
+  init: RequestInit,
+  { redirectOnUnauthorized = true }: ApiOptions = {}
+): Promise<Response> {
   const headers = new Headers(init.headers)
-  if (data.session?.access_token)
-    headers.set('Authorization', `Bearer ${data.session.access_token}`)
+  if (!headers.has('Authorization')) {
+    const { data } = await supabase.auth.getSession()
+    if (data.session?.access_token)
+      headers.set('Authorization', `Bearer ${data.session.access_token}`)
+  }
   if (
     init.body &&
     !(init.body instanceof FormData) &&
@@ -29,7 +39,7 @@ async function request(path: string, init: RequestInit): Promise<Response> {
     if (init.signal?.aborted) throw error
     throw new ApiError(0, 'Сервер недоступен, попробуйте позже')
   }
-  if (response.status === 401) {
+  if (response.status === 401 && redirectOnUnauthorized) {
     await supabase.auth.signOut()
     window.location.assign('/auth')
   }
@@ -46,14 +56,21 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   return response
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await request(path, init)
+export async function api<T>(
+  path: string,
+  init: RequestInit = {},
+  options?: ApiOptions
+): Promise<T> {
+  const response = await request(path, init, options)
   return response.status === 204
     ? (undefined as T)
     : (response.json() as Promise<T>)
 }
 
-export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+export async function apiBlob(
+  path: string,
+  init: RequestInit = {}
+): Promise<Blob> {
   return (await request(path, init)).blob()
 }
 

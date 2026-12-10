@@ -63,6 +63,9 @@
 }
 
 .greeting {
+  body:has([aria-modal='true'], dialog:modal) & {
+    visibility: hidden;
+  }
   color: $text-secondary;
   white-space: nowrap;
 }

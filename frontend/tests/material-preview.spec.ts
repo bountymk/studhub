@@ -144,9 +144,9 @@ test('material preview opens from the catalog, renders pages and handles access 
   await icon.click()
   await expect(dialog).toBeVisible()
   expect(await dialog.boundingBox()).toEqual({
-    x: 489,
+    x: 300.5,
     y: 79,
-    width: 942,
+    width: 1319,
     height: 922,
   })
   await expect(dialog.getByText('PDF', { exact: true })).toHaveCSS(
@@ -206,6 +206,11 @@ test('material preview opens from the catalog, renders pages and handles access 
   await expect(space).not.toHaveAttribute('aria-disabled', 'true')
   await space.click()
   await expect(space.getByLabel('Добавлено')).toBeVisible()
+  await expect(
+    page.getByText('Материал успешно добавлен в пространство «Математика»', {
+      exact: true,
+    })
+  ).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(add).toHaveAttribute('aria-expanded', 'false')
   await expect(dialog).toBeVisible()
@@ -225,6 +230,11 @@ test('material preview opens from the catalog, renders pages and handles access 
     await expect(dialog.getByRole('alert')).toHaveText(
       `Нет доступа к материалу (${status})`
     )
+    await expect(
+      page
+        .locator('[data-tone="error"]')
+        .getByText(`Нет доступа к материалу (${status})`, { exact: true })
+    ).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Скачать' })).toHaveCount(0)
     if (status === 403)
       await page.screenshot({
@@ -285,7 +295,7 @@ test('material preview opens from the catalog, renders pages and handles access 
   await expect(dialog.getByLabel('Текст материала')).toBeVisible()
   const compact = await dialog.boundingBox()
   expect(compact).not.toBeNull()
-  expect(compact!.width).toBeCloseTo((1704 * 942) / 1920, 0)
+  expect(compact!.width).toBeCloseTo(1704 * 0.687, 0)
   expect(compact!.height).toBeCloseTo((824 * 922) / 1080, 0)
   expect(compact!.x).toBeCloseTo((1704 - compact!.width) / 2, 0)
   expect(compact!.y).toBeCloseTo((824 - compact!.height) / 2, 0)

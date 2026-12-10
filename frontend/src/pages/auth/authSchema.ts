@@ -7,22 +7,49 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Введите пароль'),
 })
 
-export const registerSchema = z
+const password = z
+  .string()
+  .min(1, 'Введите пароль')
+  .regex(
+    /^(?=.*[A-ZА-Я])(?=.*[!@#$%^&*(),.?":{}|<>]).{8,}$/,
+    'Минимум 8 символов, 1 заглавная буква и 1 спецсимвол (!@#$%^&*...)'
+  )
+const confirmPassword = z.string().min(1, 'Повторите пароль')
+const passwordsMatch = (data: { password: string; confirmPassword: string }) =>
+  data.password === data.confirmPassword
+const mismatchError = {
+  message: 'Пароли не совпадают',
+  path: ['confirmPassword'],
+}
+
+export const registerSchema = loginSchema
+  .extend({ password, confirmPassword })
+  .refine(passwordsMatch, mismatchError)
+
+export const resetRequestSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .max(254, 'Слишком длинный адрес')
+    .pipe(loginSchema.shape.email),
+})
+
+export const resetPasswordSchema = z
   .object({
-    email: z.string().min(1, 'Введите почту').email('Некорректная почта'),
-    password: z
-      .string()
-      .min(1, 'Введите пароль')
-      .regex(
-        /^(?=.*[A-ZА-Я])(?=.*[!@#$%^&*(),.?":{}|<>]).{8,}$/,
-        'Минимум 8 символов, 1 заглавная буква и 1 спецсимвол (!@#$%^&*...)'
+    password: password
+      .max(128, 'Максимум 128 символов')
+      .refine(
+        (value) =>
+          !Array.from(value).some(
+            (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127
+          ),
+        'Пароль содержит недопустимые символы'
       ),
-    confirmPassword: z.string().min(1, 'Повторите пароль'),
+    confirmPassword,
   })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: 'Пароли не совпадают',
-    path: ['confirmPassword'],
-  })
+  .refine(passwordsMatch, mismatchError)
 
 export type LoginForm = z.infer<typeof loginSchema>
 export type RegisterForm = z.infer<typeof registerSchema>
+export type ResetRequestForm = z.infer<typeof resetRequestSchema>
+export type ResetPasswordForm = z.infer<typeof resetPasswordSchema>

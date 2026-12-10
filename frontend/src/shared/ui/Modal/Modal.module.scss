@@ -11,8 +11,7 @@
   padding: $sp-5;
   box-sizing: border-box;
 
-  background: rgb(0 0 0 / 65%);
-  backdrop-filter: blur(5px);
+  background: $modal-backdrop;
 
   z-index: 10000;
 }

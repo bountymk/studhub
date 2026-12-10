@@ -7,9 +7,12 @@
   align-items: center;
   justify-content: center;
   padding: $sp-4;
-  background: rgb(0 0 0 / 60%);
-  backdrop-filter: blur(4px);
+  background: $modal-backdrop;
   z-index: 100;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 .modal {
@@ -38,11 +41,6 @@
   .footer {
     border: 0;
   }
-}
-
-.overlay:has(.emptyModal) {
-  background: rgb(255 255 255 / 20%);
-  backdrop-filter: none;
 }
 
 @media (min-height: 820px) {

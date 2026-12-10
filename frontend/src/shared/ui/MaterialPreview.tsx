@@ -93,7 +93,7 @@ function formatPreviewText(text: string, page: number) {
   })
 }
 
-function previewError(reason: unknown): Preview {
+function previewError(reason: unknown): Extract<Preview, { kind: 'error' }> {
   return {
     kind: 'error',
     message:
@@ -192,7 +192,16 @@ function MaterialPreviewDialog({
           })
         }
       } catch (reason) {
-        if (!signal.aborted) setPreview(previewError(reason))
+        if (!signal.aborted) {
+          const error = previewError(reason)
+          setPreview(error)
+          showError(
+            error.message,
+            error.status === 403 || error.status === 404
+              ? `Нет доступа к материалу (${error.status})`
+              : 'Не удалось открыть материал'
+          )
+        }
       }
     }
 

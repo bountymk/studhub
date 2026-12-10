@@ -79,11 +79,38 @@ export function ToastViewport() {
 
 function ToastCard({ item }: { item: ReturnType<typeof getToasts>[number] }) {
   const duration = toastDurations[item.tone]
+  const card = useRef<HTMLDivElement>(null)
   const remaining = useRef<number>(duration)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const paused = hovered || focused
   const Icon = icons[item.tone]
+
+  useEffect(() => {
+    function trackHover(event: PointerEvent) {
+      if (event.pointerType === 'touch') return
+      const bounds = card.current?.getBoundingClientRect()
+      setHovered(
+        Boolean(
+          bounds &&
+          event.clientX >= bounds.left &&
+          event.clientX <= bounds.right &&
+          event.clientY >= bounds.top &&
+          event.clientY <= bounds.bottom
+        )
+      )
+    }
+    const resetHover = () => setHovered(false)
+    // Keep the toast body click-through while pausing its timer under the pointer.
+    document.addEventListener('pointermove', trackHover, { passive: true })
+    document.addEventListener('pointerleave', resetHover)
+    window.addEventListener('blur', resetHover)
+    return () => {
+      document.removeEventListener('pointermove', trackHover)
+      document.removeEventListener('pointerleave', resetHover)
+      window.removeEventListener('blur', resetHover)
+    }
+  }, [])
 
   useEffect(() => {
     if (paused) return
@@ -103,12 +130,11 @@ function ToastCard({ item }: { item: ReturnType<typeof getToasts>[number] }) {
 
   return (
     <div
+      ref={card}
       className={styles.card}
       data-tone={item.tone}
       data-paused={paused}
       style={{ '--toast-duration': `${duration}ms` } as CSSProperties}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget))
@@ -119,9 +145,16 @@ function ToastCard({ item }: { item: ReturnType<typeof getToasts>[number] }) {
         <Icon size={16} aria-hidden="true" />
       </span>
       <div className={styles.body}>
-        <div role={item.tone === 'error' ? 'alert' : 'status'}>
+        <div
+          role={item.tone === 'error' ? 'alert' : 'status'}
+          aria-atomic="true"
+        >
           <strong>{item.title}</strong>
-          {item.description && <p>{item.description}</p>}
+          {item.description && (
+            <p data-selectable={item.selectableDescription || undefined}>
+              {item.description}
+            </p>
+          )}
         </div>
         {item.action && (
           <button

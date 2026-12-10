@@ -187,7 +187,7 @@
   color: $text-primary;
 
   &::backdrop {
-    background: rgb(0 0 0 / 60%);
+    background: $modal-backdrop;
   }
 
   p {

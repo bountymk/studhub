@@ -9,12 +9,16 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { showError } from '../errorNoticeEvents'
-import { toast } from '../toasts'
+import { notifyMaterialAdded, toast } from '../toasts'
 import {
   addExistingMaterial,
   checkDuplicate,
   getUploadOptions,
+  MAX_BATCH_FILES,
+  materialFormat,
   notifyDataChanged,
+  uploadMaterial,
+  uploadMaterials,
   type DuplicateResult,
 } from '@/shared/api/materials'
 import styles from './UploadModal.module.scss'
@@ -23,24 +27,65 @@ interface UploadModalProps {
   isOpen: boolean
   onClose: () => void
   defaultSpaceId?: string
-  onUpload: (data: {
-    file: File
-    title: string
-    author: string
-    description: string
-    spaceId: string
-  }) => Promise<void>
+}
+
+const fileTitle = (file: File) => file.name.replace(/\.[^/.]+$/, '').trim()
+const fileExtension = (file: File) =>
+  file.name.split('.').pop()?.toLowerCase() ?? ''
+
+async function findConflictingFiles(files: File[]) {
+  const sameSize = files.filter((file, index) =>
+    files.some(
+      (other, otherIndex) => otherIndex !== index && other.size === file.size
+    )
+  )
+  const hashes = await Promise.allSettled(
+    sameSize.map(async (file) => ({
+      name: file.name,
+      hash: new Uint8Array(
+        await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+      ).join(','),
+    }))
+  )
+  const namesByHash = new Map<string, string[]>()
+  for (const result of hashes) {
+    if (result.status !== 'fulfilled') continue
+    const { hash, name } = result.value
+    const names = namesByHash.get(hash) ?? []
+    names.push(name)
+    namesByHash.set(hash, names)
+  }
+  const repeatedNames = Array.from(namesByHash.values())
+    .filter((names) => names.length > 1)
+    .flat()
+  if (repeatedNames.length) return [...new Set(repeatedNames)]
+
+  const checked = await Promise.allSettled(
+    files.map(async (file) => ({
+      name: file.name,
+      duplicate: (await checkDuplicate(file)).is_duplicate,
+    }))
+  )
+  return [
+    ...new Set(
+      checked.flatMap((result) =>
+        result.status === 'fulfilled' && result.value.duplicate
+          ? [result.value.name]
+          : []
+      )
+    ),
+  ]
 }
 
 export function UploadModal({
   isOpen,
   onClose,
-  onUpload,
   defaultSpaceId = '',
 }: UploadModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const replaceOnPick = useRef(false)
   const submittingRef = useRef(false)
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>([])
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
@@ -52,9 +97,6 @@ export function UploadModal({
   } | null>(null)
   const [duplicate, setDuplicate] = useState<DuplicateResult | null>(null)
   const [checkedFile, setCheckedFile] = useState<File | null>(null)
-  const [duplicateAction, setDuplicateAction] = useState<'catalog' | 'upload'>(
-    'catalog'
-  )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
@@ -67,16 +109,17 @@ export function UploadModal({
   if (isOpen !== previousIsOpen) {
     setPreviousIsOpen(isOpen)
     if (isOpen) {
-      setFile(null)
+      setFiles([])
       setTitle('')
       setAuthor('')
       setSelectedSpaceId(defaultSpaceId)
       setDuplicate(null)
       setCheckedFile(null)
-      setDuplicateAction('catalog')
       setError('')
     }
   }
+  const file = files.length === 1 ? files[0] : null
+  const isBatch = files.length > 1
   const checking = file !== null && file !== checkedFile
   const isDuplicate = duplicate?.is_duplicate === true
 
@@ -116,12 +159,13 @@ export function UploadModal({
         if (result.material) {
           setTitle(result.material.title)
           setAuthor(result.material.authors ?? '')
-          if (result.is_duplicate) {
-            toast.warning('Найден дубликат в Общем каталоге', {
-              description:
-                'Этот файл уже загружен. Можно использовать готовую версию.',
-            })
-          }
+        }
+        if (result.is_duplicate) {
+          toast.warning('Найден дубликат в Общем каталоге', {
+            description: result.material
+              ? `Файл «${file.name}» уже загружен. Можно использовать готовую версию.`
+              : `Файл «${file.name}» уже загружен. Выберите другой файл.`,
+          })
         }
       })
       .catch((reason) => {
@@ -136,71 +180,118 @@ export function UploadModal({
     return () => controller.abort()
   }, [file, reportError])
 
-  function selectFile(selected: File | undefined) {
-    if (!selected || busy) return
-    const extension = selected.name.split('.').pop()?.toLowerCase() ?? ''
-    if (!options?.allowed_extensions.includes(extension)) {
-      reportError('Выберите файл PDF, DOCX или TXT')
-      return
-    }
-    if (!selected.size) {
-      reportError('Выберите непустой файл.')
-      return
-    }
-    if (selected.size > options.max_size_bytes) {
-      reportError(
-        `Выберите файл размером до ${options.max_size_bytes / 1024 / 1024} МБ.`
-      )
-      return
-    }
+  function updateFiles(next: File[]) {
     setError('')
     setDuplicate(null)
     setCheckedFile(null)
-    setFile(selected)
-    setTitle(selected.name.replace(/\.[^/.]+$/, ''))
+    setFiles(next)
+    setTitle(next.length === 1 ? fileTitle(next[0]) : '')
+    setAuthor('')
   }
 
-  async function handleSubmit() {
-    if (
-      !file ||
-      !title.trim() ||
-      !selectedSpaceId ||
-      checking ||
-      !duplicate ||
-      submittingRef.current
-    )
+  function openFilePicker(replace = false) {
+    const input = fileInputRef.current
+    if (!input || input.disabled) return
+    replaceOnPick.current = replace
+    input.multiple = !replace
+    input.click()
+  }
+
+  function selectFiles(selected: FileList | null, replace = false) {
+    if (!selected?.length || busy || !options) return
+    const next = replace
+      ? Array.from(selected)
+      : [...files, ...Array.from(selected)]
+    if (next.length > MAX_BATCH_FILES) {
+      toast.warning(`За раз можно загрузить до ${MAX_BATCH_FILES} файлов`)
       return
+    }
+    for (const item of next) {
+      if (!options.allowed_extensions.includes(fileExtension(item))) {
+        toast.warning('Поддерживаются только PDF, DOCX и TXT', {
+          description: item.name,
+        })
+        return
+      }
+      if (!item.size || item.size > options.max_size_bytes) {
+        toast.warning(
+          `Размер файла должен быть больше 0 и не превышать ${options.max_size_bytes / 1024 / 1024} МБ`,
+          { description: item.name }
+        )
+        return
+      }
+      if (
+        next.length > 1 &&
+        (!fileTitle(item) || Array.from(fileTitle(item)).length > 200)
+      ) {
+        toast.warning('Название файла должно содержать от 1 до 200 символов', {
+          description: item.name,
+        })
+        return
+      }
+    }
+    updateFiles(next)
+  }
+
+  const destination = spaces.find((space) => space.id === selectedSpaceId)
+  const subject = subjects.find((item) => item.id === destination?.subject_id)
+  const canSubmit = Boolean(
+    destination &&
+    !busy &&
+    (isBatch ||
+      (file &&
+        title.trim() &&
+        duplicate &&
+        !checking &&
+        (!isDuplicate || duplicate.material)))
+  )
+
+  async function handleSubmit() {
+    if (!destination || !canSubmit || submittingRef.current) return
     submittingRef.current = true
     setBusy(true)
     setError('')
     try {
-      if (duplicate.is_duplicate) {
-        if (!duplicate.material || duplicateAction !== 'catalog') {
-          reportError(
-            'Файл с таким содержимым уже есть в каталоге. Выберите другой файл.'
-          )
-          return
-        }
+      if (isBatch) {
+        const uploaded = await uploadMaterials(selectedSpaceId, files)
+        toast.success('Файлы загружены', {
+          description: `В пространство «${destination.title}» добавлено файлов: ${uploaded.length}`,
+        })
+      } else if (duplicate?.is_duplicate && duplicate.material) {
         await addExistingMaterial(selectedSpaceId, duplicate.material.id)
-        notifyDataChanged()
-        toast.success('Материал добавлен в пространство')
-        onClose()
-      } else {
-        await onUpload({
+        notifyMaterialAdded(destination.title)
+      } else if (file) {
+        await uploadMaterial({
           file,
           title: title.trim(),
           author: author.trim(),
           description: '',
           spaceId: selectedSpaceId,
         })
+        notifyMaterialAdded(destination.title, title.trim())
       }
+      notifyDataChanged()
+      onClose()
     } catch (reason) {
-      reportError(
-        reason instanceof Error
-          ? reason.message
-          : 'Не удалось загрузить материал'
-      )
       if (reason instanceof ApiError && reason.status === 409) {
+        const names = file ? [file.name] : await findConflictingFiles(files)
+        const quotedNames = names.map((name) => `«${name}»`).join(', ')
+        const message =
+          names.length > 0
+            ? `${names.length === 1 ? 'Дубликат файла' : 'Дубликаты файлов'} ${quotedNames}. ${reason.message}`
+            : 'Сервер сообщил о дубликате. Не удалось определить имя совпадающего файла.'
+        setError(message)
+        toast.warning(file ? 'Файл не добавлен' : 'Файлы не загружены', {
+          description: message,
+        })
+      } else {
+        reportError(
+          reason instanceof Error
+            ? reason.message
+            : 'Не удалось загрузить материал'
+        )
+      }
+      if (file && reason instanceof ApiError && reason.status === 409) {
         try {
           setDuplicate(await checkDuplicate(file))
         } catch {
@@ -213,107 +304,116 @@ export function UploadModal({
     }
   }
 
-  const destination = spaces.find((space) => space.id === selectedSpaceId)
-  const subject = subjects.find((item) => item.id === destination?.subject_id)
-
   if (!isOpen) return null
 
   return (
     <Modal
       isOpen={isOpen}
-      title="Загрузка материала"
+      title="Загрузка материалов"
       onClose={busy ? undefined : onClose}
       className={styles.uploadModal}
     >
       <div className={styles.container}>
         {/* Зона Drag & Drop */}
-        {!file && (
-          <div
-            className={styles.dropzone}
-            role="button"
-            tabIndex={0}
-            aria-label="Выбрать файл PDF, DOCX или TXT"
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                fileInputRef.current?.click()
-              }
-            }}
-            onClick={() => fileInputRef.current?.click()}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
+        <div
+          className={styles.dropzone}
+          role="button"
+          tabIndex={0}
+          aria-label="Выбрать файлы PDF, DOCX или TXT"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              selectFile(event.dataTransfer.files[0])
-            }}
-          >
-            <UploadCloud size={48} className={styles.dropzoneIcon} />
-            <p className={styles.dropzoneText}>
-              Перетащите файл сюда или выберите на компьютере
-            </p>
-            <p className={styles.dropzoneHint}>
-              Поддерживаются PDF, DOCX, TXT (до{' '}
-              {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МБ)
-            </p>
-            <input
-              type="file"
-              ref={fileInputRef}
-              hidden
-              accept=".pdf,.docx,.txt"
-              disabled={!options || busy}
-              onChange={(event) => selectFile(event.target.files?.[0])}
-            />
-          </div>
-        )}
+              openFilePicker()
+            }
+          }}
+          onClick={() => openFilePicker()}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault()
+            selectFiles(event.dataTransfer.files)
+          }}
+        >
+          <UploadCloud size={48} className={styles.dropzoneIcon} />
+          <p className={styles.dropzoneText}>
+            Перетащите файлы сюда или выберите на компьютере
+          </p>
+          <p className={styles.dropzoneHint}>
+            До {MAX_BATCH_FILES} файлов PDF, DOCX или TXT. До{' '}
+            {(options?.max_size_bytes ?? 20 * 1024 * 1024) / 1024 / 1024} МБ на
+            файл.
+          </p>
+        </div>
+        <input
+          type="file"
+          multiple
+          ref={fileInputRef}
+          hidden
+          accept=".pdf,.docx,.txt"
+          disabled={!options || busy}
+          onChange={(event) => {
+            selectFiles(event.currentTarget.files, replaceOnPick.current)
+            event.currentTarget.value = ''
+            event.currentTarget.multiple = true
+            replaceOnPick.current = false
+          }}
+        />
 
-        {/* Выбранный файл */}
-        {file && (
-          <div className={styles.fileCard}>
-            <div
-              className={styles.fileIcon}
-              style={
-                file.name.split('.').pop()?.toLowerCase() === 'docx'
-                  ? { background: 'rgb(37 99 235 / 16%)', color: '#60a5fa' }
-                  : undefined
-              }
-            >
-              <span>{file.name.split('.').pop()?.toUpperCase()}</span>
-            </div>
-            <div className={styles.fileInfo}>
-              <span className={styles.fileName}>{file.name}</span>
-              <span className={styles.fileSize}>
-                {(file.size / (1024 * 1024)).toFixed(2)} МБ
-              </span>
-            </div>
-            <div className={styles.fileActions}>
-              <div className={styles.statusOk}>✓</div>
-              <button
-                className={styles.deleteFile}
-                onClick={() => {
-                  setFile(null)
-                  setDuplicate(null)
-                  setError('')
-                }}
-                disabled={busy}
+        {files.length > 0 && (
+          <ul className={styles.fileList} aria-label="Выбранные файлы">
+            {files.map((item, index) => (
+              <li
+                className={styles.fileCard}
+                key={`${item.name}-${item.lastModified}-${index}`}
               >
-                <Trash2 size={18} />
-              </button>
-            </div>
-          </div>
+                <div
+                  className={styles.fileIcon}
+                  data-format={fileExtension(item)}
+                >
+                  {materialFormat(fileExtension(item))}
+                </div>
+                <div className={styles.fileInfo}>
+                  <span className={styles.fileName} title={item.name}>
+                    {item.name}
+                  </span>
+                  <span className={styles.fileSize}>
+                    {(item.size / (1024 * 1024)).toFixed(2)} МБ
+                  </span>
+                </div>
+                <div className={styles.fileActions}>
+                  <button
+                    type="button"
+                    className={styles.deleteFile}
+                    aria-label={`Убрать файл ${item.name}`}
+                    onClick={() =>
+                      updateFiles(
+                        files.filter((_, fileIndex) => fileIndex !== index)
+                      )
+                    }
+                    disabled={busy}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
 
         {/* Форма */}
         <div className={styles.formGrid}>
-          <div className={styles.inputGroup}>
-            <label htmlFor="upload-title">Название материала</label>
-            <input
-              type="text"
-              id="upload-title"
-              value={title}
-              maxLength={200}
-              readOnly={isDuplicate || busy}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
+          {!isBatch && (
+            <div className={styles.inputGroup}>
+              <label htmlFor="upload-title">Название материала</label>
+              <input
+                type="text"
+                id="upload-title"
+                value={title}
+                maxLength={200}
+                readOnly={isDuplicate || busy}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className={styles.inputGroup}>
             <label htmlFor="upload-space">Целевое пространство</label>
@@ -342,17 +442,19 @@ export function UploadModal({
             </div>
           </div>
 
-          <div className={styles.inputGroup}>
-            <label htmlFor="upload-authors">Автор(ы)</label>
-            <input
-              type="text"
-              id="upload-authors"
-              value={author}
-              maxLength={500}
-              readOnly={isDuplicate || busy}
-              onChange={(e) => setAuthor(e.target.value)}
-            />
-          </div>
+          {!isBatch && (
+            <div className={styles.inputGroup}>
+              <label htmlFor="upload-authors">Автор(ы)</label>
+              <input
+                type="text"
+                id="upload-authors"
+                value={author}
+                maxLength={500}
+                readOnly={isDuplicate || busy}
+                onChange={(e) => setAuthor(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className={styles.inputGroup}>
             <label htmlFor="upload-subject">Предмет</label>
@@ -373,6 +475,12 @@ export function UploadModal({
               <AlertCircle size={20} className={styles.alertIcon} />
               <p>
                 Такой материал уже есть в каталоге.
+                {file && (
+                  <>
+                    <br />
+                    Файл «{file.name}».
+                  </>
+                )}
                 {duplicate.material && (
                   <>
                     <br />«{duplicate.material.title}»<br />
@@ -387,22 +495,20 @@ export function UploadModal({
                   type="radio"
                   name="dup"
                   disabled={!duplicate.material || busy}
-                  checked={duplicateAction === 'catalog'}
-                  onChange={() => setDuplicateAction('catalog')}
+                  checked
+                  readOnly
                 />
                 Использовать из каталога
               </label>
-              <label className={styles.radioLabel}>
-                <input
-                  type="radio"
-                  name="dup"
-                  disabled
-                  title="Для новой версии измените содержимое файла"
-                  checked={duplicateAction === 'upload'}
-                  onChange={() => setDuplicateAction('upload')}
-                />
-                Всё равно загрузить мою версию
-              </label>
+              <button
+                type="button"
+                className={styles.replaceButton}
+                disabled={busy}
+                onClick={() => openFilePicker(true)}
+              >
+                Загрузить мою версию
+              </button>
+              <small>Выберите файл с изменённым содержимым.</small>
             </div>
           </div>
         )}
@@ -427,22 +533,16 @@ export function UploadModal({
           </button>
           <button
             className={styles.submitButton}
-            disabled={
-              !file ||
-              !title.trim() ||
-              !selectedSpaceId ||
-              busy ||
-              checking ||
-              !duplicate ||
-              (isDuplicate && !duplicate.material)
-            }
+            disabled={!canSubmit}
             onClick={handleSubmit}
           >
             {busy
               ? 'Сохранение…'
-              : isDuplicate
-                ? 'Добавить в пространство'
-                : 'Загрузить материал'}
+              : isBatch
+                ? `Загрузить файлы (${files.length})`
+                : isDuplicate
+                  ? 'Добавить в пространство'
+                  : 'Загрузить материал'}
           </button>
         </div>
       </div>

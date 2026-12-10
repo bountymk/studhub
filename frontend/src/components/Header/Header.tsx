@@ -112,7 +112,7 @@ function getInitials(name: string): string {
 export function Header({
   search,
   onSearchChange,
-  showGreeting = true,
+  showGreeting = false,
   searchPlaceholder = 'Поиск...',
   materialsCount,
 }: HeaderProps) {

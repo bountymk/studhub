@@ -59,17 +59,24 @@ export const getSubscribedSpaces = (signal?: AbortSignal) =>
 export const getSpace = (id: string, signal?: AbortSignal) =>
   api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}`, { signal })
 
-export const getSpacePreview = (id: string, signal?: AbortSignal) =>
-  api<SpaceDetailsDto>(`/spaces/${encodeURIComponent(id)}/preview`, { signal })
+export const getSpacePreview = (id: string, signal?: AbortSignal, offset = 0) =>
+  api<SpaceDetailsDto>(
+    `/spaces/${encodeURIComponent(id)}/preview${offset ? `?offset=${offset}` : ''}`,
+    { signal }
+  )
 
 export interface PublicSpacePreviewDto extends SpaceDetailsDto {
   is_public: true
   summary_status: 'not_generated' | 'ready' | 'outdated'
 }
 
-export const getPublicSpacePreview = (id: string, signal?: AbortSignal) =>
+export const getPublicSpacePreview = (
+  id: string,
+  signal?: AbortSignal,
+  offset = 0
+) =>
   api<PublicSpacePreviewDto>(
-    `/api/v1/spaces/public/${encodeURIComponent(id)}/preview`,
+    `/api/v1/spaces/public/${encodeURIComponent(id)}/preview${offset ? `?offset=${offset}` : ''}`,
     { signal }
   )
 

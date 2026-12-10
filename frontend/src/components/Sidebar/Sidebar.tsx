@@ -2,14 +2,11 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
-import { toast } from '@/shared/ui/toasts'
 
 import { UploadModal } from '@/shared/ui/UploadModal'
 
 import {
   DATA_CHANGED_EVENT,
-  notifyDataChanged,
-  uploadMaterial,
 } from '@/shared/api/materials'
 
 import styles from './Sidebar.module.scss'
@@ -65,19 +62,6 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
       window.removeEventListener(DATA_CHANGED_EVENT, handleDataChanged)
     }
   }, [queryClient])
-
-  // Загрузка нового материала.
-  const handleUpload = async (data: Parameters<typeof uploadMaterial>[0]) => {
-    await uploadMaterial(data)
-
-    // Сообщаем остальным страницам об изменении данных.
-    // Sidebar и другие компоненты обновят свои списки.
-    notifyDataChanged()
-
-    setIsUploadModalOpen(false)
-
-    toast.success(`Материал «${data.title}» успешно загружен`)
-  }
 
   // Определяем активный пункт навигации.
   function isActive(path: string) {
@@ -148,7 +132,6 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
       <UploadModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
-        onUpload={handleUpload}
         defaultSpaceId={
           currentSpaceId ??
           new URLSearchParams(location.search).get('space_id') ??

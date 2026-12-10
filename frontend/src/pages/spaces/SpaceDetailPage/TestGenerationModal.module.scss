@@ -1,11 +1,6 @@
 
 @use '@/shared/styles/variables' as *;
 
-.overlay {
-    background: rgb(0 0 0 / 30%);
-    backdrop-filter: blur(3px);
-}
-
 .modalWidth {
     display: flex;
     flex-direction: column;

@@ -1,6 +1,12 @@
+import { Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import { AuthPage } from '@/pages/auth/AuthPage'
+import {
+  PasswordResetConfirmPage,
+  PasswordResetRequestPage,
+} from '@/pages/auth/PasswordRecoveryPage'
+import { resetPasswordPath } from '@/shared/api/passwordRecovery'
 import { Home } from '@/pages/home/Home'
 import { CatalogPage } from '@/pages/catalog/CatalogPage'
 import { SpacesPage } from '@/pages/spaces/SpacesPage'
@@ -15,6 +21,18 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
+        <Route
+          path="/auth/forgot-password"
+          element={<PasswordResetRequestPage />}
+        />
+        <Route
+          path={resetPasswordPath}
+          element={
+            <Suspense fallback={<p role="status">Проверяем ссылку…</p>}>
+              <PasswordResetConfirmPage />
+            </Suspense>
+          }
+        />
 
         <Route
           path="/"

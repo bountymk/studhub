@@ -6,6 +6,7 @@ import '@/shared/styles/global.scss'
 import { App } from './App'
 import { supabase } from '@/shared/api/supabase'
 import { ToastViewport } from '@/shared/ui/ToastViewport'
+import { ActionDialogViewport } from '@/shared/ui/ActionDialogViewport'
 
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -43,6 +44,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
+      <ActionDialogViewport />
       <ToastViewport />
     </QueryClientProvider>
   </StrictMode>
