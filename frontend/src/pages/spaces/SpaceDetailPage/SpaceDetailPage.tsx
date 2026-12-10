@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -26,6 +26,7 @@ import {
 import { generateSpaceTest } from '@/shared/api/tests'
 import {
   deleteSpace,
+  getPublicSpacePreview,
   getSpace,
   getSubjects,
   updateSpace,
@@ -40,6 +41,8 @@ import {
   type MaterialDto,
 } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
+import { useSession } from '@/shared/auth/useSession'
+import { recordSpaceVisit } from '@/shared/spaceVisits'
 import { SpaceSkeleton } from './SpaceSkeleton'
 import {
   TestGenerationModal,
@@ -62,8 +65,12 @@ interface VisibleMaterial {
 
 export function SpaceDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const [params] = useSearchParams()
+  const isPublicView = params.get('view') === 'public'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { session } = useSession()
+  const userId = session?.user.id
 
   const [search, setSearch] = useState('')
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null)
@@ -77,8 +84,9 @@ export function SpaceDetailPage() {
   const [slideKey, setSlideKey] = useState(0)
 
   const spaceQuery = useQuery({
-    queryKey: ['space', id],
-    queryFn: ({ signal }) => getSpace(id!, signal),
+    queryKey: isPublicView ? ['space', id, 'public'] : ['space', id],
+    queryFn: ({ signal }) =>
+      isPublicView ? getPublicSpacePreview(id!, signal) : getSpace(id!, signal),
     enabled: Boolean(id),
   })
 
@@ -96,6 +104,13 @@ export function SpaceDetailPage() {
   const testsQuery = spaceQuery
 
   const space = spaceQuery.data
+  const viewedSpaceId = space?.id
+  useEffect(() => {
+    if (userId && viewedSpaceId && !spaceQuery.isError) {
+      recordSpaceVisit(userId, viewedSpaceId)
+    }
+  }, [userId, viewedSpaceId, spaceQuery.isError])
+
   const subjects = subjectsQuery.data ?? []
   const allMaterials = useMemo(
     () => materialsQuery.data ?? [],
@@ -447,65 +462,67 @@ export function SpaceDetailPage() {
               <h1>{space.title}</h1>
             </div>
 
-            <div className={styles.settings}>
-              <button
-                type="button"
-                className={styles.iconButton}
-                title={
-                  space.is_public ? 'Сделать приватным' : 'Сделать публичным'
-                }
-                aria-label={
-                  space.is_public ? 'Сделать приватным' : 'Сделать публичным'
-                }
-                onClick={() =>
-                  updateMutation.mutate({
-                    is_public: !space.is_public,
-                  })
-                }
-                disabled={updateMutation.isPending}
-              >
-                {space.is_public ? <Globe size={19} /> : <Lock size={19} />}
-              </button>
-
-              <button
-                type="button"
-                className={styles.iconButton}
-                title="Изменить название"
-                aria-label="Изменить название"
-                onClick={handleRename}
-              >
-                <Pencil size={19} />
-              </button>
-
-              <button
-                type="button"
-                className={styles.iconButton}
-                title="Удалить пространство"
-                aria-label="Удалить пространство"
-                onClick={async () => {
-                  if (
-                    await confirmAction(
-                      'Удалить пространство?',
-                      'Его исходные материалы и тесты будут удалены. Материалы из других пространств останутся у авторов.',
-                      'Удалить пространство'
-                    )
-                  ) {
-                    deleteMutation.mutate()
+            {!isPublicView && (
+              <div className={styles.settings}>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  title={
+                    space.is_public ? 'Сделать приватным' : 'Сделать публичным'
                   }
-                }}
-                disabled={deleteMutation.isPending}
-              >
-                <Trash2 size={19} />
-              </button>
+                  aria-label={
+                    space.is_public ? 'Сделать приватным' : 'Сделать публичным'
+                  }
+                  onClick={() =>
+                    updateMutation.mutate({
+                      is_public: !space.is_public,
+                    })
+                  }
+                  disabled={updateMutation.isPending}
+                >
+                  {space.is_public ? <Globe size={19} /> : <Lock size={19} />}
+                </button>
 
-              <button
-                className={styles.attachButton}
-                type="button"
-                onClick={() => navigate('/catalog')}
-              >
-                В каталог
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  title="Изменить название"
+                  aria-label="Изменить название"
+                  onClick={handleRename}
+                >
+                  <Pencil size={19} />
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  title="Удалить пространство"
+                  aria-label="Удалить пространство"
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        'Удалить пространство?',
+                        'Его исходные материалы и тесты будут удалены. Материалы из других пространств останутся у авторов.',
+                        'Удалить пространство'
+                      )
+                    ) {
+                      deleteMutation.mutate()
+                    }
+                  }}
+                  disabled={deleteMutation.isPending}
+                >
+                  <Trash2 size={19} />
+                </button>
+
+                <button
+                  className={styles.attachButton}
+                  type="button"
+                  onClick={() => navigate('/catalog')}
+                >
+                  В каталог
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Карусель материалов */}
@@ -531,8 +548,9 @@ export function SpaceDetailPage() {
               >
                 {allMaterials.length === 0 ? (
                   <div className={styles.noMaterials}>
-                    В пространстве пока нет материалов. Перейдите в каталог,
-                    чтобы добавить файл.
+                    В пространстве пока нет материалов.
+                    {!isPublicView &&
+                      ' Перейдите в каталог, чтобы добавить файл.'}
                   </div>
                 ) : (
                   <div
@@ -589,53 +607,55 @@ export function SpaceDetailPage() {
                                 </h3>
                               </div>
 
-                              <div className={styles.menuWrapper}>
-                                <button
-                                  type="button"
-                                  className={styles.moreButton}
-                                  aria-label={`Меню материала ${material.title}`}
-                                  aria-expanded={openMenuId === material.id}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
+                              {!isPublicView && (
+                                <div className={styles.menuWrapper}>
+                                  <button
+                                    type="button"
+                                    className={styles.moreButton}
+                                    aria-label={`Меню материала ${material.title}`}
+                                    aria-expanded={openMenuId === material.id}
+                                    onClick={(event) => {
+                                      event.stopPropagation()
 
-                                    setOpenMenuId((current) =>
-                                      current === material.id
-                                        ? null
-                                        : material.id
-                                    )
-                                  }}
-                                >
-                                  <MoreVertical size={19} />
-                                </button>
+                                      setOpenMenuId((current) =>
+                                        current === material.id
+                                          ? null
+                                          : material.id
+                                      )
+                                    }}
+                                  >
+                                    <MoreVertical size={19} />
+                                  </button>
 
-                                {openMenuId === material.id && (
-                                  <div className={styles.contextMenu}>
-                                    <button
-                                      type="button"
-                                      className={styles.removeButton}
-                                      disabled={removeMutation.isPending}
-                                      onClick={async (event) => {
-                                        event.stopPropagation()
+                                  {openMenuId === material.id && (
+                                    <div className={styles.contextMenu}>
+                                      <button
+                                        type="button"
+                                        className={styles.removeButton}
+                                        disabled={removeMutation.isPending}
+                                        onClick={async (event) => {
+                                          event.stopPropagation()
 
-                                        setOpenMenuId(null)
+                                          setOpenMenuId(null)
 
-                                        if (
-                                          await confirmAction(
-                                            'Убрать материал из пространства?',
-                                            'Сам файл останется в каталоге.',
-                                            'Убрать материал'
-                                          )
-                                        ) {
-                                          removeMutation.mutate(material.id)
-                                        }
-                                      }}
-                                    >
-                                      <Trash2 size={16} />
-                                      Убрать
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
+                                          if (
+                                            await confirmAction(
+                                              'Убрать материал из пространства?',
+                                              'Сам файл останется в каталоге.',
+                                              'Убрать материал'
+                                            )
+                                          ) {
+                                            removeMutation.mutate(material.id)
+                                          }
+                                        }}
+                                      >
+                                        <Trash2 size={16} />
+                                        Убрать
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
 
                             <span className={styles.cardAuthor}>
@@ -672,28 +692,30 @@ export function SpaceDetailPage() {
             <div className={styles.sectionHeader}>
               <h2>Выжимка</h2>
 
-              <div className={styles.sectionActions}>
-                <button
-                  className={styles.generateButton}
-                  onClick={() => summaryMutation.mutate()}
-                  disabled={
-                    summaryMutation.isPending || allMaterials.length === 0
-                  }
-                >
-                  {summaryMutation.isPending
-                    ? 'Генерация...'
-                    : 'Сгенерировать выжимку'}
-                </button>
+              {!isPublicView && (
+                <div className={styles.sectionActions}>
+                  <button
+                    className={styles.generateButton}
+                    onClick={() => summaryMutation.mutate()}
+                    disabled={
+                      summaryMutation.isPending || allMaterials.length === 0
+                    }
+                  >
+                    {summaryMutation.isPending
+                      ? 'Генерация...'
+                      : 'Сгенерировать выжимку'}
+                  </button>
 
-                <button
-                  className={styles.downloadButton}
-                  onClick={() => void handleDownloadSummary()}
-                  disabled={!summaryReady}
-                >
-                  <Download size={16} />
-                  Скачать
-                </button>
-              </div>
+                  <button
+                    className={styles.downloadButton}
+                    onClick={() => void handleDownloadSummary()}
+                    disabled={!summaryReady}
+                  >
+                    <Download size={16} />
+                    Скачать
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className={styles.summaryBox}>
@@ -717,13 +739,15 @@ export function SpaceDetailPage() {
             <div className={styles.sectionHeader}>
               <h2>Тестирование</h2>
 
-              <button
-                className={styles.addTestButton}
-                onClick={() => setIsTestModalOpen(true)}
-                disabled={testMutation.isPending || allMaterials.length === 0}
-              >
-                + Сгенерировать тест
-              </button>
+              {!isPublicView && (
+                <button
+                  className={styles.addTestButton}
+                  onClick={() => setIsTestModalOpen(true)}
+                  disabled={testMutation.isPending || allMaterials.length === 0}
+                >
+                  + Сгенерировать тест
+                </button>
+              )}
             </div>
 
             <div className={styles.testsList}>
@@ -734,8 +758,9 @@ export function SpaceDetailPage() {
                 </>
               ) : tests.length === 0 ? (
                 <div className={styles.emptyTests}>
-                  Тесты пока не созданы. Сгенерируйте первый тест по материалам
-                  пространства.
+                  Тесты пока не созданы.
+                  {!isPublicView &&
+                    ' Сгенерируйте первый тест по материалам пространства.'}
                 </div>
               ) : (
                 tests.map((test) => (

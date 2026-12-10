@@ -1,4 +1,5 @@
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/wordmark' as *;
 
 .sidebar {
   position: sticky;
@@ -24,6 +25,8 @@
 }
 
 .logo {
+  @include wordmark;
+
   align-self: center;
   flex-shrink: 0;
 
@@ -33,19 +36,10 @@
   border: 0;
   background: none;
 
-  color: #FFFFFF;
   font-family: inherit;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.7px;
-  line-height: 1;
   text-align: center;
 
   cursor: pointer;
-
-  span:last-child {
-    color: #2f6fed;
-  }
 }
 
 .navigation {
@@ -142,16 +136,86 @@
   }
 }
 
+.sidebar[data-dashboard] {
+  border-color: #202028;
+
+  .navigation {
+    gap: 10px;
+  }
+
+  .navItem {
+    min-height: 46px;
+    padding-inline: 19px;
+    gap: 13px;
+
+    &:first-child svg {
+      visibility: hidden;
+    }
+
+    &:first-child::after {
+      position: absolute;
+      top: 50%;
+      left: 19px;
+      width: 17px;
+      height: 16px;
+      transform: translateY(-50%);
+      background: #00d2ff;
+      clip-path: polygon(
+        50% 0,
+        100% 44%,
+        88% 44%,
+        88% 96%,
+        60% 96%,
+        60% 61%,
+        40% 61%,
+        40% 96%,
+        12% 96%,
+        12% 44%,
+        0 44%
+      );
+      content: '';
+    }
+
+    &:nth-child(2) svg {
+      fill: currentColor;
+      stroke-width: 0;
+    }
+  }
+
+  .active {
+    svg {
+      color: #00d2ff;
+    }
+
+    &::before {
+      background: #00d2ff;
+    }
+  }
+
+  .uploadButton {
+    min-height: 46px;
+    gap: 4px;
+    font-weight: 700;
+  }
+}
+
+@media (min-width: 901px) {
+  .sidebar {
+    padding-top: 40px;
+    padding-right: 15px;
+
+    .logo {
+      margin: 0 12px 52px 0;
+      translate: 0 2px;
+    }
+  }
+}
+
 @media (max-width: 900px) {
   .sidebar {
     width: 220px;
     flex-basis: 220px;
     padding-inline: 14px;
-  }
-
-  .logo {
-    margin-left: 0px;
-    font-size: 26px;
   }
 
   .uploadButton {

@@ -1,5 +1,6 @@
 @use 'sass:color';
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/wordmark' as *;
 
 .page {
   min-height: 100vh;
@@ -19,18 +20,9 @@
 }
 
 .logo {
+  @include wordmark;
+
   text-align: center;
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.logoStud {
-  color: $text-primary;
-}
-
-.logoHub {
-  color: $accent;
 }
 
 .tabs {

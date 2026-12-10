@@ -5,9 +5,7 @@ import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
 
 import { UploadModal } from '@/shared/ui/UploadModal'
 
-import {
-  DATA_CHANGED_EVENT,
-} from '@/shared/api/materials'
+import { DATA_CHANGED_EVENT } from '@/shared/api/materials'
 
 import styles from './Sidebar.module.scss'
 
@@ -29,9 +27,16 @@ const navigation = [
   },
 ]
 
-export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
+export function Sidebar({
+  showUpload = true,
+  onUpload,
+}: {
+  showUpload?: boolean
+  onUpload?: () => void
+}) {
   const navigate = useNavigate()
   const location = useLocation()
+  const isDashboard = location.pathname === '/'
   const queryClient = useQueryClient()
 
   // ID открытого пространства из маршрута /spaces/:id
@@ -44,6 +49,8 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
   useEffect(() => {
     const handleDataChanged = () => {
       void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard-additions'] }),
         queryClient.invalidateQueries({ queryKey: ['space'] }),
         queryClient.invalidateQueries({ queryKey: ['space-preview'] }),
         queryClient.invalidateQueries({
@@ -82,7 +89,7 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
   }
 
   return (
-    <aside className={styles.sidebar}>
+    <aside className={styles.sidebar} data-dashboard={isDashboard || undefined}>
       {/* Логотип */}
       <button
         type="button"
@@ -107,7 +114,11 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
               onClick={() => navigate(path)}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon size={22} strokeWidth={1.7} />
+              <Icon
+                size={isDashboard ? 18 : 22}
+                strokeWidth={isDashboard ? 2 : 1.7}
+                aria-hidden="true"
+              />
 
               <span>{label}</span>
             </button>
@@ -120,24 +131,30 @@ export function Sidebar({ showUpload = true }: { showUpload?: boolean }) {
         <button
           type="button"
           className={styles.uploadButton}
-          onClick={() => setIsUploadModalOpen(true)}
+          onClick={onUpload ?? (() => setIsUploadModalOpen(true))}
         >
-          <Plus size={21} />
+          <Plus
+            size={isDashboard ? 12 : 21}
+            strokeWidth={isDashboard ? 3 : 2}
+            aria-hidden="true"
+          />
 
           <span>Загрузить материал</span>
         </button>
       )}
 
       {/* Модальное окно загрузки */}
-      <UploadModal
-        isOpen={isUploadModalOpen}
-        onClose={() => setIsUploadModalOpen(false)}
-        defaultSpaceId={
-          currentSpaceId ??
-          new URLSearchParams(location.search).get('space_id') ??
-          ''
-        }
-      />
+      {!onUpload && (
+        <UploadModal
+          isOpen={isUploadModalOpen}
+          onClose={() => setIsUploadModalOpen(false)}
+          defaultSpaceId={
+            currentSpaceId ??
+            new URLSearchParams(location.search).get('space_id') ??
+            ''
+          }
+        />
+      )}
     </aside>
   )
 }

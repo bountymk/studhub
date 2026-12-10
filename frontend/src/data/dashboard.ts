@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Calculator, Monitor, Dna, Atom, Languages } from 'lucide-react'
+import { Atom, Dna, Languages, Monitor, Percent } from 'lucide-react'
 
 export interface Subject {
   id: string
@@ -25,7 +25,7 @@ export const subjects: Subject[] = [
     id: 'math',
     title: 'Математика',
     filesCount: 34,
-    icon: Calculator,
+    icon: Percent,
     theme: 'math',
   },
   {

@@ -1,4 +1,5 @@
 import { api, apiBlob, apiResponse } from './http'
+import { API_URL } from './baseUrl'
 import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
@@ -207,11 +208,18 @@ export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
     }
   )
 
-export const getDownloadLink = (id: string) =>
-  api<{ url: string; expires_at: string }>(
-    `/api/v1/materials/${id}/download-link`,
+export async function getDownloadLink(id: string) {
+  const path = `/api/v1/materials/${encodeURIComponent(id)}`
+  const link = await api<{ url: string; expires_at: string }>(
+    `${path}/download-link`,
     { method: 'POST' }
   )
+  // За Docker/nginx адрес ответа может быть внутренним. Подпись сохраняем,
+  // а внешний адрес и префикс берём из настроенного адреса API клиента.
+  const url = new URL(`${API_URL}${path}/file`, window.location.origin)
+  url.search = new URL(link.url, window.location.origin).search
+  return { ...link, url: url.href }
+}
 
 export async function downloadMaterial(
   material: MaterialDto,

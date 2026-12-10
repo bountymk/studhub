@@ -1,0 +1,11 @@
+@mixin wordmark {
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1;
+
+  > span:last-child {
+    color: #2f6fed;
+  }
+}

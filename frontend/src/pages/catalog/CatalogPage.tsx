@@ -330,12 +330,13 @@ export function CatalogPage() {
     }
   }
 
+  const subjectNames = useMemo(
+    () => new Map(subjects.map((subject) => [subject.id, subject.name])),
+    [subjects]
+  )
+
   // Подготавливаем данные для таблицы.
   const catalogItems = useMemo(() => {
-    const subjectNames = new Map(
-      subjects.map((subject) => [subject.id, subject.name])
-    )
-
     const spaceNames = new Map<string, SpaceDto>(
       allSpaces.map((space) => [space.id, space] as const)
     )
@@ -382,7 +383,7 @@ export function CatalogPage() {
         additions: material.additions_count,
       }
     })
-  }, [materials, subjects, allSpaces])
+  }, [materials, subjectNames, allSpaces])
 
   const showEmptyResults = !loading && !error && materials.length === 0
   const statusText = loading ? 'Загрузка…' : error
@@ -404,7 +405,7 @@ export function CatalogPage() {
         <div className={styles.content}>
           <h1 className={styles.sectionTitle}>
             {spaceId
-              ? `Материалы пространства «${selectedSpace?.title ?? '…'}»`
+              ? `Публичные материалы пространства «${selectedSpace?.title ?? '…'}»`
               : 'Общий каталог'}
           </h1>
 
@@ -624,6 +625,7 @@ export function CatalogPage() {
                         <CatalogMaterialLinkMenu
                           material={item}
                           spaces={ownSpaces}
+                          subjectNames={subjectNames}
                           loadingSpaces={ownSpacesQuery.isPending}
                           spacesError={ownSpacesQuery.error?.message}
                           retrySpaces={() => void ownSpacesQuery.refetch()}

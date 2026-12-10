@@ -48,6 +48,30 @@ test('batch uploads report results and share the modal backdrop and page greetin
         })
       case '/spaces':
         return route.fulfill({ headers, json: [space] })
+      case '/api/v1/dashboard':
+        return route.fulfill({
+          headers,
+          json: {
+            spaces: [
+              {
+                ...space,
+                subject_name: 'Математика',
+                is_own: true,
+                materials_count: materials.length,
+                last_activity_at: space.created_at,
+              },
+            ],
+            recent_materials: materials.map((material) => ({
+              ...material,
+              subject_name: 'Математика',
+              added_at: space.created_at,
+              authors: null,
+              description: null,
+              page_count: null,
+              file_size_bytes: null,
+            })),
+          },
+        })
       case '/spaces/my-space':
         return route.fulfill({
           headers,
@@ -157,6 +181,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
   const greeting = page.getByText(/^Привет, /)
   await expect(greeting).toBeVisible()
   await page
+    .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
   const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
@@ -216,7 +241,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
     page.locator('[data-tone="success"]').getByText('Файлы загружены')
   ).toBeVisible()
   await expect(greeting).toBeVisible()
-  await expect(page.getByText('2 файлов', { exact: true })).toBeVisible()
+  await expect(page.getByText('2 файла', { exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('workspace-toasts.png') })
   expect(attempts).toBe(3)
 

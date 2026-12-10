@@ -1,4 +1,5 @@
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/tag-colors' as *;
 
 .overlay.overlay {
   padding: clamp(10px, 3vw, 24px);
@@ -74,6 +75,10 @@
   &[data-format='DOCX'] {
     background: rgb(96 165 250 / 18%);
     color: $subject-physics-icon;
+  }
+
+  &[data-format='TXT'] {
+    @include txt-tag-colors;
   }
 }
 

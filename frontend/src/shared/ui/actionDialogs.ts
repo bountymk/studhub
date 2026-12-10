@@ -1,4 +1,13 @@
-interface DialogOptions {
+import type { ReactNode } from 'react'
+
+interface ConfirmationDetails {
+  danger?: boolean
+  details?: ReactNode
+  confirmDisabled?: boolean
+  dashboard?: boolean
+}
+
+interface DialogOptions extends ConfirmationDetails {
   title: string
   description?: string
   confirmLabel: string
@@ -42,15 +51,24 @@ export function finishActionDialog(id: number, value: string | null) {
 export async function confirmAction(
   title: string,
   description?: string,
-  confirmLabel = 'Подтвердить'
+  confirmLabel = 'Подтвердить',
+  options?: ConfirmationDetails
 ) {
-  return (await showActionDialog({ title, description, confirmLabel })) !== null
+  return (
+    (await showActionDialog({
+      title,
+      description,
+      confirmLabel,
+      ...options,
+    })) !== null
+  )
 }
 
-export function promptSpaceName(initialValue: string) {
+export function promptSpaceName(initialValue: string, dashboard = false) {
   return showActionDialog({
     title: 'Переименовать пространство',
     confirmLabel: 'Сохранить',
     initialValue,
+    dashboard,
   })
 }
