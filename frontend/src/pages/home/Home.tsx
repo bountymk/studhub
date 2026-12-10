@@ -180,6 +180,13 @@ export function Home() {
   }
 
   async function handleShare(material: DashboardMaterialDto) {
+    if (!material.is_public) {
+      toast.info('Материал приватный', {
+        description:
+          'Чтобы поделиться ссылкой, сначала опубликуйте материал в разделе «Мои материалы».',
+      })
+      return
+    }
     try {
       await shareMaterial(material.id)
     } catch (reason) {

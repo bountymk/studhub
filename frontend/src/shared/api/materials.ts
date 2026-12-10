@@ -1,4 +1,5 @@
-import { api, apiBlob, ApiError } from './http'
+import { api, apiBlob, apiResponse } from './http'
+import { API_URL } from './baseUrl'
 import { toast } from '../ui/toasts'
 
 export interface MaterialDto {
@@ -137,7 +138,10 @@ export function uploadMaterials(spaceId: string, files: File[]) {
   body.append('space_id', spaceId)
   for (const file of files) body.append('files', file)
 
-  return api<MaterialDto[]>('/api/v1/materials/upload', { method: 'POST', body })
+  return api<MaterialDto[]>('/api/v1/materials/upload', {
+    method: 'POST',
+    body,
+  })
 }
 
 export function uploadMaterial(data: {
@@ -160,29 +164,14 @@ export function uploadMaterial(data: {
 }
 
 export const addExistingMaterial = (spaceId: string, materialId: string) =>
-  api(`/spaces/${spaceId}/materials/${materialId}`, {
-    method: 'POST',
-  })
-
-export async function linkCatalogMaterial(spaceId: string, materialId: string) {
-  try {
-    await api(`/api/v1/spaces/${encodeURIComponent(spaceId)}/materials/link`, {
+  api(
+    `/spaces/${encodeURIComponent(spaceId)}/materials/${encodeURIComponent(materialId)}`,
+    {
       method: 'POST',
-      body: JSON.stringify({ material_id: materialId }),
-    })
-  } catch (error) {
-    // The deployed API still exposes the single-material route without /api/v1.
-    if (
-      error instanceof ApiError &&
-      (error.status === 405 ||
-        (error.status === 404 && error.message === 'Not Found'))
-    ) {
-      await addExistingMaterial(spaceId, materialId)
-      return
     }
-    throw error
-  }
-}
+  )
+
+export const linkCatalogMaterial = addExistingMaterial
 
 export interface MaterialUpdateDto {
   title?: string
@@ -219,20 +208,32 @@ export const removeMaterialFromSpace = (spaceId: string, materialId: string) =>
     }
   )
 
-export const getDownloadLink = (id: string) =>
-  api<{ url: string; expires_at: string }>(
-    `/api/v1/materials/${id}/download-link`,
+export async function getDownloadLink(id: string) {
+  const path = `/api/v1/materials/${encodeURIComponent(id)}`
+  const link = await api<{ url: string; expires_at: string }>(
+    `${path}/download-link`,
     { method: 'POST' }
   )
+  // За Docker/nginx адрес ответа может быть внутренним. Подпись сохраняем,
+  // а внешний адрес и префикс берём из настроенного адреса API клиента.
+  const url = new URL(`${API_URL}${path}/file`, window.location.origin)
+  url.search = new URL(link.url, window.location.origin).search
+  return { ...link, url: url.href }
+}
 
-export async function downloadMaterial(material: MaterialDto, signal?: AbortSignal) {
+export async function downloadMaterial(
+  material: MaterialDto,
+  signal?: AbortSignal
+) {
   const blob = await getMaterialFile(material.id, signal)
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   const extension = `.${material.file_type ?? 'bin'}`
 
   anchor.href = url
-  anchor.download = material.title.toLowerCase().endsWith(extension.toLowerCase())
+  anchor.download = material.title
+    .toLowerCase()
+    .endsWith(extension.toLowerCase())
     ? material.title
     : `${material.title}${extension}`
   anchor.click()
@@ -249,11 +250,29 @@ export function getMaterialPreviewFile(
   signal: AbortSignal,
   range?: string
 ) {
-  return apiBlob(`/api/v1/catalog/materials/${encodeURIComponent(id)}/preview`, {
-    signal,
-    cache: 'no-store',
-    headers: range ? { Range: range } : undefined,
-  })
+  return apiBlob(
+    `/api/v1/catalog/materials/${encodeURIComponent(id)}/preview`,
+    {
+      signal,
+      cache: 'no-store',
+      headers: range ? { Range: range } : undefined,
+    }
+  )
+}
+
+export function getMaterialPreviewResponse(
+  id: string,
+  signal: AbortSignal,
+  range: string
+) {
+  return apiResponse(
+    `/api/v1/catalog/materials/${encodeURIComponent(id)}/preview`,
+    {
+      signal,
+      cache: 'no-store',
+      headers: { Range: range },
+    }
+  )
 }
 
 export function getDocumentPreview(id: string, signal?: AbortSignal) {

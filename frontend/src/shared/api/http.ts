@@ -74,6 +74,9 @@ export async function apiBlob(
   return (await request(path, init)).blob()
 }
 
+export const apiResponse = (path: string, init: RequestInit = {}) =>
+  request(path, init)
+
 export interface Me {
   user_id: string
   email: string | null
