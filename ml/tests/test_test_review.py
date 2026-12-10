@@ -1,4 +1,5 @@
 import json
+from fractions import Fraction
 from io import BytesIO
 from pathlib import Path
 
@@ -9,8 +10,59 @@ from pypdf import PdfReader, PdfWriter
 
 from app.main import app
 from app.schemas.export import contracts
+from app.schemas.test_generation import TestGenerationOptions
+from app.schemas.test_review import ReviewRequest
+from app.schemas.tests import AnswerOption
+from app.services.test_review import review_test
 from tests.conftest import make_pdf
 from tests.test_test_generation import StubQuestions, build_test
+
+
+def test_repeating_partial_scores_are_accumulated_without_rounding(settings):
+    from uuid import uuid4
+
+    test = build_test(
+        settings,
+        StubQuestions(),
+        options=TestGenerationOptions(
+            material_id=uuid4(),
+            source_url="https://studyhub.example/materials/example",
+            count=10,
+        ),
+    )
+    answers = []
+    single_number = 0
+    partial_multiple = partial_matching = False
+    for question in test.questions:
+        if question.type == "matching":
+            pairs = question.correct_pairs
+            if not partial_matching:
+                pairs = pairs[:1]
+                partial_matching = True
+            answers.append({"question_id": question.id, "type": "matching", "pairs": pairs})
+        else:
+            selected = list(question.correct_answer_ids)
+            if question.type == "single":
+                single_number += 1
+                if single_number <= 2:
+                    selected = []
+            elif not partial_multiple:
+                question.options.append(AnswerOption(id="d", text="Дополнительный вариант"))
+                # Revalidate a test with three correct choices and one wrong choice.
+                question.correct_answer_ids = ["a", "b", "c"]
+                selected = ["a", "b"]
+                partial_multiple = True
+            answers.append(
+                {"question_id": question.id, "type": question.type, "option_ids": selected}
+            )
+    payload = test.model_dump(mode="json")
+    request = ReviewRequest(test=payload, answers=answers)
+    result = review_test(request)
+    assert result.max_points == 10
+    assert result.points == float(Fraction(43, 6))
+    assert result.fraction == float(Fraction(43, 60))
+    assert result.points != round(result.points, 2)
+    assert len(result.review) == 4
 
 
 @pytest.mark.parametrize(
