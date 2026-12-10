@@ -5,6 +5,7 @@ import { getMe } from '@/shared/api/http'
 import { Folder, LogOut, Search } from 'lucide-react'
 import { useSession } from '@/shared/auth/useSession'
 import { useOwnMaterials } from '@/shared/useOwnMaterials'
+import { SignOutDialog } from './SignOutDialog'
 import styles from './Header.module.scss'
 
 interface HeaderProps {
@@ -156,6 +157,7 @@ export function ProfileButton({
   const [userName, setUserName] = useState(getInitialUserName)
   const [isOpen, setIsOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
+  const [isSignOutOpen, setIsSignOutOpen] = useState(false)
   const ownMaterials = useOwnMaterials(
     session?.user.id,
     isOpen && showMaterialsLink && materialsCount === undefined
@@ -234,14 +236,22 @@ export function ProfileButton({
             type="button"
             className={`${styles.profileLink} ${styles.signOut}`}
             disabled={isSigningOut}
-            onClick={() => {
-              setIsSigningOut(true)
-              void signOutToAuth().catch(() => undefined)
-            }}
+            onClick={() => setIsSignOutOpen(true)}
           >
             <LogOut size={16} aria-hidden="true" /> Выйти из аккаунта
           </button>
         </div>
+      )}
+      {isSignOutOpen && (
+        <SignOutDialog
+          isSigningOut={isSigningOut}
+          onClose={() => setIsSignOutOpen(false)}
+          onConfirm={() => {
+            if (isSigningOut) return
+            setIsSigningOut(true)
+            void signOutToAuth().catch(() => undefined)
+          }}
+        />
       )}
     </div>
   )

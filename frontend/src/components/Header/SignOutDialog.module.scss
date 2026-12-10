@@ -1,0 +1,130 @@
+@use '@/shared/styles/variables' as *;
+
+.dialog {
+  width: min(482px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 2px solid #282831;
+  border-radius: 18px;
+  background: $bg-sidebar;
+  color: $text-primary;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 40%);
+
+  &::backdrop {
+    background: $modal-backdrop;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 74px;
+  padding: 0 25px 0 31px;
+  border-bottom: 2px solid #202028;
+
+  h2 {
+    color: #fff;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 28px;
+    translate: 0 3px;
+  }
+}
+
+.close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: $text-secondary;
+  translate: 0 1px;
+}
+
+.body {
+  min-height: 90px;
+  padding: 20px 31px;
+  border-bottom: 2px solid #202028;
+  color: #d1d5db;
+  font-size: 14px;
+  line-height: 24px;
+
+  p:first-child {
+    translate: 0 -1px;
+  }
+
+  p + p {
+    color: $text-secondary;
+    font-size: 13.5px;
+    translate: 0 -2px;
+  }
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-height: 78px;
+  padding: 18px 31px;
+}
+
+.cancel,
+.confirm {
+  height: 41px;
+  flex-shrink: 0;
+  padding: 0 16px;
+  border-radius: 11px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.cancel {
+  width: 114px;
+  border: 2px solid $surface-hover;
+  background: $surface;
+  color: #d1d5db;
+  font-weight: 400;
+
+  &:hover:not(:disabled) {
+    background: $surface-hover;
+  }
+}
+
+.confirm {
+  width: 112px;
+  border: 0;
+  background: #ef4444;
+  color: #fff;
+  font-weight: 700;
+
+  &:hover:not(:disabled) {
+    background: $danger;
+  }
+}
+
+.close,
+.cancel,
+.confirm {
+  &:focus-visible {
+    outline: 2px solid $text-secondary;
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
+}
+
+@media (min-height: 600px) {
+  .dialog {
+    translate: 0 -30px;
+  }
+}
