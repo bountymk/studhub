@@ -8,16 +8,32 @@ export function useSession() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+    let active = true
+    let receivedAuthEvent = false
+    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (!active) return
+      receivedAuthEvent = true
+      setSession(newSession)
       setLoading(false)
     })
 
-    const { data } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession)
-    })
+    // A late initial read must not replace a more recent sign-in/sign-out event.
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (active && !receivedAuthEvent) {
+          setSession(data.session)
+          setLoading(false)
+        }
+      })
+      .catch(() => {
+        if (active && !receivedAuthEvent) setLoading(false)
+      })
 
-    return () => data.subscription.unsubscribe()
+    return () => {
+      active = false
+      data.subscription.unsubscribe()
+    }
   }, [])
 
   return { session, loading }

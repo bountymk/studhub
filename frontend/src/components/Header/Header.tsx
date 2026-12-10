@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { signOutToAuth } from '@/shared/api/supabase'
-import { getMe } from '@/shared/api/http'
 import { Folder, LogOut, Search } from 'lucide-react'
 import { useSession } from '@/shared/auth/useSession'
+import { getUserName } from '@/shared/auth/userName'
 import { useOwnMaterials } from '@/shared/useOwnMaterials'
 import { SignOutDialog } from './SignOutDialog'
 import styles from './Header.module.scss'
@@ -14,86 +14,6 @@ interface HeaderProps {
   showGreeting?: boolean
   searchPlaceholder?: string
   materialsCount?: number
-}
-
-let cachedUserName: string | null = null
-let userNameRequest: Promise<string> | null = null
-
-function getSavedUserName(): string | null {
-  try {
-    const value = localStorage.getItem('userName')?.trim()
-
-    if (
-      !value ||
-      value === 'Пользователь' ||
-      value === 'ИИ' ||
-      value === 'undefined' ||
-      value === 'null'
-    ) {
-      return null
-    }
-
-    return value
-  } catch {
-    return null
-  }
-}
-
-function getInitialUserName(): string {
-  const saved = getSavedUserName()
-
-  if (saved) {
-    cachedUserName = saved
-    return saved
-  }
-
-  return cachedUserName ?? 'Пользователь'
-}
-
-function loadUserName(): Promise<string> {
-  if (cachedUserName) {
-    return Promise.resolve(cachedUserName)
-  }
-
-  if (userNameRequest) {
-    return userNameRequest
-  }
-
-  userNameRequest = getMe()
-    .then((user) => {
-      const saved = getSavedUserName()
-
-      const resolvedName =
-        saved ||
-        user.email?.split('@')[0]?.trim() ||
-        user.user_id.slice(0, 8) ||
-        'Пользователь'
-
-      cachedUserName = resolvedName
-
-      if (!saved) {
-        try {
-          localStorage.setItem('userName', resolvedName)
-        } catch {
-          // Отсутствие доступа к localStorage не мешает работе шапки.
-        }
-      }
-
-      return resolvedName
-    })
-    .catch(() => {
-      const saved = getSavedUserName()
-      const fallback = saved || cachedUserName || 'Пользователь'
-
-      cachedUserName = fallback
-
-      return fallback
-    })
-    .finally(() => {
-      userNameRequest = null
-    })
-
-  return userNameRequest
 }
 
 function getInitials(name: string): string {
@@ -154,7 +74,7 @@ export function ProfileButton({
   materialsCount?: number
 }) {
   const { session } = useSession()
-  const [userName, setUserName] = useState(getInitialUserName)
+  const userName = getUserName(session?.user)
   const [isOpen, setIsOpen] = useState(false)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [isSignOutOpen, setIsSignOutOpen] = useState(false)
@@ -163,20 +83,6 @@ export function ProfileButton({
     isOpen && showMaterialsLink && materialsCount === undefined
   )
   const count = materialsCount ?? ownMaterials.data?.length
-
-  useEffect(() => {
-    let active = true
-
-    loadUserName().then((name) => {
-      if (active) {
-        setUserName(name)
-      }
-    })
-
-    return () => {
-      active = false
-    }
-  }, [])
 
   const initials = getInitials(userName)
 
