@@ -215,13 +215,16 @@ export const getDownloadLink = (id: string) =>
     { method: 'POST' }
   )
 
-export async function downloadMaterial(material: MaterialDto) {
-  const blob = await getMaterialFile(material.id)
+export async function downloadMaterial(material: MaterialDto, signal?: AbortSignal) {
+  const blob = await getMaterialFile(material.id, signal)
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
+  const extension = `.${material.file_type ?? 'bin'}`
 
   anchor.href = url
-  anchor.download = `${material.title}.${material.file_type ?? 'bin'}`
+  anchor.download = material.title.toLowerCase().endsWith(extension.toLowerCase())
+    ? material.title
+    : `${material.title}${extension}`
   anchor.click()
 
   setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -229,6 +232,18 @@ export async function downloadMaterial(material: MaterialDto) {
 
 export function getMaterialFile(id: string, signal?: AbortSignal) {
   return apiBlob(`/materials/${encodeURIComponent(id)}/file`, { signal })
+}
+
+export function getMaterialPreviewFile(
+  id: string,
+  signal: AbortSignal,
+  range?: string
+) {
+  return apiBlob(`/api/v1/catalog/materials/${encodeURIComponent(id)}/preview`, {
+    signal,
+    cache: 'no-store',
+    headers: range ? { Range: range } : undefined,
+  })
 }
 
 export function getDocumentPreview(id: string, signal?: AbortSignal) {

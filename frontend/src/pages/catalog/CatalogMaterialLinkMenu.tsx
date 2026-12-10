@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useQueries } from '@tanstack/react-query'
 import { Check, Folder, Plus } from 'lucide-react'
-import { getMaterials, type MaterialDto } from '@/shared/api/materials'
+import type { MaterialDto } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { showError } from '@/shared/ui/errorNoticeEvents'
+import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import styles from './CatalogPage.module.scss'
 
 interface CatalogMaterialLinkMenuProps {
@@ -28,27 +28,7 @@ export function CatalogMaterialLinkMenu({
   const formRef = useRef<HTMLFormElement>(null)
   const [selectedId, setSelectedId] = useState('')
   const titleId = `catalog-link-title-${material.id}`
-  const memberships = useQueries({
-    queries: spaces.map((space) => ({
-      queryKey: ['catalog-space-material-ids', space.id],
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const materials = await getMaterials(space.id, signal)
-        return materials.map(({ id }) => id)
-      },
-      enabled: space.id !== material.space_id,
-    })),
-  })
-
-  const options = spaces.map((space, index) => {
-    const membership = memberships[index]
-    return {
-      space,
-      membership,
-      added:
-        space.id === material.space_id ||
-        membership.data?.includes(material.id),
-    }
-  })
+  const options = useMaterialSpaceMembership(material, spaces)
   const target = options.find(
     ({ space, membership, added }) =>
       space.id === selectedId && membership.data && !added
