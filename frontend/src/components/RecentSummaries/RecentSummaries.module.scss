@@ -20,37 +20,37 @@
     color: $text-secondary;
     font-size: 11px;
     font-weight: 600;
+    text-align: left;
     text-transform: uppercase;
 
     &:nth-child(1) {
       width: 3.86%;
     }
     &:nth-child(2) {
-      width: 23.81%;
-      text-align: center;
+      // Share the same total width with author, keeping its approved label position.
+      width: 15.45%;
     }
     &:nth-child(3) {
-      width: 10.62%;
-      padding-left: 3.28%;
+      width: 18.98%;
+      text-align: center;
     }
     &:nth-child(4) {
       width: 12.23%;
-      padding-left: 2.32%;
+      padding-left: 25px;
     }
     &:nth-child(5) {
       width: 13.38%;
-      padding-left: 3.15%;
+      padding-left: 38px;
     }
     &:nth-child(6) {
       width: 12.93%;
-      padding-left: 1.29%;
     }
     &:nth-child(7) {
       width: 8.3%;
-      padding-left: 0.64%;
     }
     &:nth-child(8) {
       width: 14.87%;
+      padding-left: 2.12%;
     }
   }
 
@@ -71,8 +71,28 @@
     }
 
     &:nth-child(3),
+    &:nth-child(4),
+    &:nth-child(5) {
+      padding-left: 9px;
+    }
+
+    &:nth-child(2) {
+      overflow: visible;
+    }
+
+    &:nth-child(3) {
+      padding-left: 15px;
+    }
+
+    &:nth-child(3),
     &:nth-child(6) {
       color: #d1d5db;
+    }
+
+    &:nth-child(3) .meta {
+      max-width: min(180px, 70%);
+      margin-inline: auto;
+      justify-content: center;
     }
 
     &:last-child {
@@ -155,7 +175,8 @@
 
 .title {
   display: block;
-  max-width: 100%;
+  width: 125%;
+  max-width: 125%;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -229,6 +250,12 @@
   background: #1f1f27;
   color: #d1d5db;
   font-size: 12px;
+}
+
+.spacePlaceholder {
+  display: block;
+  width: min(162px, 100%);
+  text-align: center;
 }
 
 .avatar {

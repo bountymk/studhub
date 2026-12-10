@@ -225,7 +225,7 @@ export function RecentSummaries({
                       <span className={styles.truncate}>{spaceTitle}</span>
                     </span>
                   ) : (
-                    '—'
+                    <span className={styles.spacePlaceholder}>—</span>
                   )}
                 </td>
                 <td>
