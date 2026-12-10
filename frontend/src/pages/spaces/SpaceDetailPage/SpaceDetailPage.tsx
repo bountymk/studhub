@@ -16,6 +16,7 @@ import {
 import { toast } from '@/shared/ui/toasts'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
+import { DeleteMaterialDialog } from '@/pages/materials/DeleteMaterialDialog'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { showError } from '@/shared/ui/errorNoticeEvents'
 import { confirmAction, promptSpaceName } from '@/shared/ui/actionDialogs'
@@ -43,6 +44,7 @@ import {
 import { subjectLook } from '@/shared/subjects'
 import { useSession } from '@/shared/auth/useSession'
 import { recordSpaceVisit } from '@/shared/spaceVisits'
+import { ownMaterialsQueryKey } from '@/shared/useOwnMaterials'
 import { SpaceSkeleton } from './SpaceSkeleton'
 import {
   TestGenerationModal,
@@ -75,6 +77,9 @@ export function SpaceDetailPage() {
   const [search, setSearch] = useState('')
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null)
   const [preview, setPreview] = useState<MaterialDto | null>(null)
+  const [deletingMaterial, setDeletingMaterial] = useState<MaterialDto | null>(
+    null
+  )
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [isTestModalOpen, setIsTestModalOpen] = useState(false)
 
@@ -341,6 +346,30 @@ export function SpaceDetailPage() {
     },
   })
 
+  async function handleMaterialDeleted(materialId: string) {
+    const ownKey = ownMaterialsQueryKey(userId)
+    await Promise.all([
+      queryClient.cancelQueries({ queryKey: ['space-materials', id] }),
+      queryClient.cancelQueries({ queryKey: ownKey }),
+    ])
+    queryClient.setQueryData<MaterialDto[]>(
+      ['space-materials', id],
+      (materials) => materials?.filter((material) => material.id !== materialId)
+    )
+    queryClient.setQueryData<MaterialDto[]>(ownKey, (materials) =>
+      materials?.filter((material) => material.id !== materialId)
+    )
+    setDeletingMaterial(null)
+    if (preview?.id === materialId) setPreview(null)
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['space', id] }),
+      queryClient.invalidateQueries({ queryKey: ['space-materials', id] }),
+      queryClient.invalidateQueries({ queryKey: ownKey }),
+    ])
+    notifyDataChanged()
+    toast.success('Материал удалён')
+  }
+
   async function handleRename() {
     if (!space) return
 
@@ -563,6 +592,11 @@ export function SpaceDetailPage() {
                   >
                     {visibleMaterials.map(({ material, position }) => {
                       const format = materialFormat(material.file_type)
+                      const isOriginal = material.space_id === id
+                      const canDeleteOriginal =
+                        isOriginal &&
+                        material.user_id === userId &&
+                        space?.user_id === userId
 
                       return (
                         <article
@@ -607,55 +641,62 @@ export function SpaceDetailPage() {
                                 </h3>
                               </div>
 
-                              {!isPublicView && (
-                                <div className={styles.menuWrapper}>
-                                  <button
-                                    type="button"
-                                    className={styles.moreButton}
-                                    aria-label={`Меню материала ${material.title}`}
-                                    aria-expanded={openMenuId === material.id}
-                                    onClick={(event) => {
-                                      event.stopPropagation()
+                              {!isPublicView &&
+                                (!isOriginal || canDeleteOriginal) && (
+                                  <div className={styles.menuWrapper}>
+                                    <button
+                                      type="button"
+                                      className={styles.moreButton}
+                                      aria-label={`Меню материала ${material.title}`}
+                                      aria-expanded={openMenuId === material.id}
+                                      onClick={(event) => {
+                                        event.stopPropagation()
 
-                                      setOpenMenuId((current) =>
-                                        current === material.id
-                                          ? null
-                                          : material.id
-                                      )
-                                    }}
-                                  >
-                                    <MoreVertical size={19} />
-                                  </button>
+                                        setOpenMenuId((current) =>
+                                          current === material.id
+                                            ? null
+                                            : material.id
+                                        )
+                                      }}
+                                    >
+                                      <MoreVertical size={19} />
+                                    </button>
 
-                                  {openMenuId === material.id && (
-                                    <div className={styles.contextMenu}>
-                                      <button
-                                        type="button"
-                                        className={styles.removeButton}
-                                        disabled={removeMutation.isPending}
-                                        onClick={async (event) => {
-                                          event.stopPropagation()
+                                    {openMenuId === material.id && (
+                                      <div className={styles.contextMenu}>
+                                        <button
+                                          type="button"
+                                          className={styles.removeButton}
+                                          disabled={removeMutation.isPending}
+                                          onClick={async (event) => {
+                                            event.stopPropagation()
 
-                                          setOpenMenuId(null)
+                                            setOpenMenuId(null)
 
-                                          if (
-                                            await confirmAction(
-                                              'Убрать материал из пространства?',
-                                              'Сам файл останется в каталоге.',
-                                              'Убрать материал'
-                                            )
-                                          ) {
-                                            removeMutation.mutate(material.id)
-                                          }
-                                        }}
-                                      >
-                                        <Trash2 size={16} />
-                                        Убрать
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                                            if (canDeleteOriginal) {
+                                              setDeletingMaterial(material)
+                                              return
+                                            }
+                                            if (
+                                              await confirmAction(
+                                                'Убрать материал из пространства?',
+                                                'Сам файл останется в каталоге.',
+                                                'Убрать материал'
+                                              )
+                                            ) {
+                                              removeMutation.mutate(material.id)
+                                            }
+                                          }}
+                                        >
+                                          <Trash2 size={16} />
+                                          {canDeleteOriginal
+                                            ? 'Удалить материал'
+                                            : 'Убрать из пространства'}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
                             </div>
 
                             <span className={styles.cardAuthor}>
@@ -802,6 +843,18 @@ export function SpaceDetailPage() {
             <MaterialPreview
               material={preview}
               onClose={() => setPreview(null)}
+            />
+          )}
+          {deletingMaterial && (
+            <DeleteMaterialDialog
+              material={deletingMaterial}
+              subject={
+                subjects.find(
+                  (subject) => subject.id === deletingMaterial.subject_id
+                )?.name
+              }
+              onClose={() => setDeletingMaterial(null)}
+              onDeleted={handleMaterialDeleted}
             />
           )}
         </div>

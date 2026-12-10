@@ -1328,7 +1328,7 @@ test('React renders stored markup as text', async ({ page, request }) => {
   ).toHaveCount(0)
 })
 
-test('space details detach only a borrowed material through versioned DELETE', async ({
+test('space details detach borrowed materials and confirm physical deletion of owned originals', async ({
   page,
   request,
 }) => {
@@ -1336,7 +1336,8 @@ test('space details detach only a borrowed material through versioned DELETE', a
   const space = await createSpace(
     request,
     auth.access_token,
-    'Детали E2E отвязка'
+    'Детали E2E отвязка',
+    true
   )
   const own = await uploadForDetails(
     request,
@@ -1345,6 +1346,23 @@ test('space details detach only a borrowed material through versioned DELETE', a
     'Исходная лекция'
   )
   const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const other = await (
+    await request.get(`${backend}/__test__/session?other_user=true`)
+  ).json()
+  const otherHeaders = { Authorization: `Bearer ${other.access_token}` }
+  const otherSpace = await createSpace(
+    request,
+    other.access_token,
+    'Каскад удаления из пространства E2E'
+  )
+  expect(
+    (
+      await request.post(
+        `${backend}/spaces/${otherSpace.id}/materials/${own.id}`,
+        { headers: otherHeaders }
+      )
+    ).status()
+  ).toBe(201)
   const publicSpaces = await (
     await request.get(`${backend}/spaces/public`, { headers })
   ).json()
@@ -1372,18 +1390,32 @@ test('space details detach only a borrowed material through versioned DELETE', a
   await active
     .getByRole('button', { name: `Меню материала ${own.title}` })
     .click()
-  await active.getByRole('button', { name: 'Убрать', exact: true }).click()
-  await page
-    .getByRole('dialog', { name: 'Убрать материал из пространства?' })
-    .getByRole('button', { name: 'Убрать материал', exact: true })
-    .click()
   await expect(
-    page.getByText(/Исходный материал нельзя отвязать/)
-  ).toBeVisible()
-  await page
-    .getByRole('button', { name: 'Закрыть уведомление «Ошибка»' })
+    active.getByRole('button', { name: 'Убрать из пространства', exact: true })
+  ).toHaveCount(0)
+  await active
+    .getByRole('button', { name: 'Удалить материал', exact: true })
     .click()
+  const deletion = page.getByRole('alertdialog', { name: 'Удалить материал?' })
+  await expect(
+    deletion.getByText(
+      'Исходный файл будет удалён без возможности восстановления.',
+      { exact: true }
+    )
+  ).toBeVisible()
+  await expect(
+    deletion.getByText(/Все привязки файла будут удалены/)
+  ).toBeVisible()
+  await deletion.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await expect(
+    active.getByRole('heading', { name: own.title, exact: true })
+  ).toBeVisible()
   expect(deletions).toBe(0)
+  expect(
+    (
+      await request.get(`${backend}/materials/${own.id}/file`, { headers })
+    ).status()
+  ).toBe(200)
   await page
     .getByRole('button', { name: 'Следующий материал', exact: true })
     .click()
@@ -1400,7 +1432,12 @@ test('space details detach only a borrowed material through versioned DELETE', a
         .url()
         .endsWith(`/api/v1/spaces/${space.id}/materials/${borrowed.id}`)
   )
-  await active.getByRole('button', { name: 'Убрать', exact: true }).click()
+  await expect(
+    active.getByRole('button', { name: 'Удалить материал', exact: true })
+  ).toHaveCount(0)
+  await active
+    .getByRole('button', { name: 'Убрать из пространства', exact: true })
+    .click()
   await page
     .getByRole('dialog', { name: 'Убрать материал из пространства?' })
     .getByRole('button', { name: 'Убрать материал', exact: true })
@@ -1418,6 +1455,120 @@ test('space details detach only a borrowed material through versioned DELETE', a
     { headers }
   )
   expect(originalStillExists.status()).toBe(200)
+  await active
+    .getByRole('button', { name: `Меню материала ${own.title}` })
+    .click()
+  await active
+    .getByRole('button', { name: 'Удалить материал', exact: true })
+    .click()
+  const deleted = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response.url().endsWith(`/materials/${own.id}`)
+  )
+  await deletion
+    .getByRole('button', { name: 'Удалить материал', exact: true })
+    .click()
+  const deletedResponse = await deleted
+  expect(deletedResponse.status()).toBe(204)
+  expect(new URL(deletedResponse.url()).pathname).toBe(`/materials/${own.id}`)
+  await expect(deletion).toHaveCount(0)
+  await expect(
+    page.getByText(/В пространстве пока нет материалов/)
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByText(/В пространстве пока нет материалов/)
+  ).toBeVisible()
+  expect(
+    (
+      await request.get(`${backend}/materials/${own.id}/file`, { headers })
+    ).status()
+  ).toBe(404)
+  expect(
+    await (
+      await request.get(`${backend}/materials?space_id=${otherSpace.id}`, {
+        headers: otherHeaders,
+      })
+    ).json()
+  ).toEqual([])
+  expect(
+    (
+      await request.get(`${backend}/materials/${borrowed.id}/file`, { headers })
+    ).status()
+  ).toBe(200)
+  await page.goto('/my-materials')
+  await expect(
+    page.getByRole('button', { name: `Удалить ${own.title}`, exact: true })
+  ).toHaveCount(0)
+})
+
+test('space material deletion errors keep the original and allow retry', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const space = await createSpace(
+    request,
+    auth.access_token,
+    'Ошибка удаления из пространства E2E'
+  )
+  const material = await uploadForDetails(
+    request,
+    auth.access_token,
+    space.id,
+    'Оригинал после ошибки E2E'
+  )
+  let reject = true
+  await page.route(`${backend}/materials/${material.id}`, async (route) => {
+    if (route.request().method() !== 'DELETE' || !reject)
+      return route.continue()
+    await route.fulfill({
+      status: 503,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { detail: 'Не удалось удалить материал' },
+    })
+  })
+  await page.goto(`/spaces/${space.id}`)
+  const active = page.locator('article[class*="activeCard"]')
+  await active
+    .getByRole('button', { name: `Меню материала ${material.title}` })
+    .click()
+  await active
+    .getByRole('button', { name: 'Удалить материал', exact: true })
+    .click()
+  const deletion = page.getByRole('alertdialog', { name: 'Удалить материал?' })
+  await deletion
+    .getByRole('button', { name: 'Удалить материал', exact: true })
+    .click()
+  await expect(deletion.locator('form').getByRole('alert')).toHaveText(
+    'Не удалось удалить материал'
+  )
+  await expect(active.locator('h3')).toHaveText(material.title)
+  expect(
+    (
+      await request.get(`${backend}/materials/${material.id}/file`, { headers })
+    ).status()
+  ).toBe(200)
+  reject = false
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response.url().endsWith(`/materials/${material.id}`)
+  )
+  await deletion
+    .getByRole('button', { name: 'Удалить материал', exact: true })
+    .click()
+  expect((await removed).status()).toBe(204)
+  await expect(deletion).toHaveCount(0)
+  await expect(
+    page.getByText(/В пространстве пока нет материалов/)
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByText(/В пространстве пока нет материалов/)
+  ).toBeVisible()
 })
 
 test('space details report material request failure without substituting mocks', async ({
