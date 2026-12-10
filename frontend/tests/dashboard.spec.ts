@@ -283,6 +283,27 @@ test('aggregates recent data and opens a material or either kind of space', asyn
     height: 175,
   })
   await expectBounds(table, { x: 290, y: 399, width: 1554, height: 244 })
+  // Keep approved offsets in the other columns; author has a shared text center.
+  const columnOffsets = await table.evaluate((element) => {
+    const header = element.querySelector('thead tr')!
+    const body = element.querySelector('tbody tr')!
+    const start = (cell: Element) => {
+      if (cell.firstElementChild)
+        return cell.firstElementChild.getBoundingClientRect().left
+      const range = document.createRange()
+      range.selectNodeContents(cell)
+      return range.getBoundingClientRect().left
+    }
+    return Array.from(
+      header.children,
+      (cell, index) => start(cell) - start(body.children[index])
+    )
+  })
+  const expectedOffsets = [0, 0, 0, 16, 29, 0, 0, 0]
+  for (const [index, offset] of columnOffsets.entries()) {
+    if (index === 2) continue
+    expect(Math.abs(offset - expectedOffsets[index])).toBeLessThanOrEqual(1)
+  }
   await expectBounds(page.getByRole('searchbox').locator('..'), {
     x: 290,
     y: 33,
@@ -441,6 +462,113 @@ test('aggregates recent data and opens a material or either kind of space', asyn
     })
   ).toHaveCount(0)
   expect(deleted).toBe(true)
+})
+
+test('author values stay centered under the unchanged heading without title overlap', async ({
+  page,
+}) => {
+  const entries = [
+    {
+      ...material,
+      title: 'Очень длинное название учебного материала '.repeat(4),
+      authors:
+        'Александр Александрович Александров, Николай Николаевич Николаев',
+    },
+    {
+      ...material,
+      id: 'short-author',
+      title: 'Короткое название',
+      authors: 'А. П.',
+    },
+    {
+      ...material,
+      id: 'no-author',
+      title: 'Без автора',
+      authors: null,
+      space_id: null,
+    },
+  ]
+  await page.route(`${backend}/**`, async (route) => {
+    if (route.request().method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers })
+    const path = new URL(route.request().url()).pathname
+    const json =
+      path === '/api/v1/dashboard'
+        ? { spaces, recent_materials: entries }
+        : path === '/api/v1/materials'
+          ? { items: [], total: 0 }
+          : []
+    await route.fulfill({ headers, json })
+  })
+  await page.goto('/')
+  const table = page.getByRole('table', { name: 'Последние учебные материалы' })
+  await expect(table.getByRole('row')).toHaveCount(4)
+  for (const width of [1920, 1366, 1024]) {
+    await page.setViewportSize({ width, height: 1080 })
+    const layout = await table.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element.querySelector('thead th:nth-child(3)')!)
+      const label = range.getBoundingClientRect()
+      const center = label.left + label.width / 2
+      return {
+        center,
+        rows: Array.from(element.querySelectorAll('tbody tr'), (row) => {
+          const title = row.children[1].querySelector('button')!
+          const titleBounds = title.getBoundingClientRect()
+          const titleStyle = getComputedStyle(row.children[1])
+          const titleCell = row.children[1].getBoundingClientRect()
+          const titleBaseWidth =
+            titleCell.width -
+            parseFloat(titleStyle.paddingLeft) -
+            parseFloat(titleStyle.paddingRight)
+          const authorCell = row.children[2].getBoundingClientRect()
+          const children = Array.from(
+            row.children[2].firstElementChild!.children,
+            (child) => child.getBoundingClientRect()
+          )
+          const authorLeft = Math.min(...children.map((child) => child.left))
+          const authorRight = Math.max(...children.map((child) => child.right))
+          return {
+            centerError: Math.abs((authorLeft + authorRight) / 2 - center),
+            titleRight: titleBounds.right,
+            titleWidthRatio: titleBounds.width / titleBaseWidth,
+            authorCellLeft: authorCell.left,
+            authorLeft,
+            authorRight,
+            authorCellRight: authorCell.right,
+            clipped: title.scrollWidth > title.clientWidth,
+            overflow: getComputedStyle(title).textOverflow,
+          }
+        }),
+      }
+    })
+    if (width === 1920)
+      expect(Math.abs(layout.center - 737.54)).toBeLessThanOrEqual(1)
+    for (const row of layout.rows) {
+      expect(row.centerError).toBeLessThanOrEqual(1)
+      expect(row.titleRight).toBeLessThanOrEqual(row.authorLeft - 14)
+      expect(Math.abs(row.titleWidthRatio - 1.25)).toBeLessThan(0.01)
+      expect(row.authorLeft).toBeGreaterThanOrEqual(row.authorCellLeft + 14)
+      expect(row.authorRight).toBeLessThanOrEqual(row.authorCellRight - 14)
+    }
+    expect(layout.rows[0].clipped).toBe(true)
+    expect(layout.rows[0].overflow).toBe('ellipsis')
+    const spaceCenters = await table.evaluate((element) => {
+      const cells = element.querySelectorAll('tbody td:nth-child(5)')
+      const badge = cells[0].firstElementChild!.getBoundingClientRect()
+      const placeholder = cells[2].firstElementChild!
+      const range = document.createRange()
+      range.selectNodeContents(placeholder)
+      const dash = range.getBoundingClientRect()
+      return {
+        badge: badge.left + badge.width / 2,
+        dash: dash.left + dash.width / 2,
+      }
+    })
+    expect(
+      Math.abs(spaceCenters.badge - spaceCenters.dash)
+    ).toBeLessThanOrEqual(1)
+  }
 })
 
 test('recovers from API errors and shows empty sections with working actions', async ({
