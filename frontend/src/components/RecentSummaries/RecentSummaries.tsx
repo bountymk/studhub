@@ -140,7 +140,9 @@ export function RecentSummaries({
         <tbody>
           {orderedItems.map((item) => {
             const format = materialFormat(item.file_type)
-            const spaceTitle = spaceTitles.get(item.space_id)
+            const spaceTitle = item.space_id
+              ? spaceTitles.get(item.space_id)
+              : undefined
             const { theme } = subjectLook(item.subject_name)
             const additions = additionsById.get(item.id)
             const initials = item.authors?.trim().slice(0, 2)

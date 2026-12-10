@@ -1448,7 +1448,7 @@ test('React renders stored markup as text', async ({ page, request }) => {
   ).toHaveCount(0)
 })
 
-test('space details detach borrowed materials and confirm physical deletion of owned originals', async ({
+test('space details detach borrowed materials and preserve saved originals after author deletion', async ({
   page,
   request,
 }) => {
@@ -1518,13 +1518,14 @@ test('space details detach borrowed materials and confirm physical deletion of o
     .click()
   const deletion = page.getByRole('alertdialog', { name: 'Удалить материал?' })
   await expect(
-    deletion.getByText(
-      'Исходный файл будет удалён без возможности восстановления.',
-      { exact: true }
-    )
+    deletion.getByText('Материал исчезнет у вас и из Общего каталога.', {
+      exact: true,
+    })
   ).toBeVisible()
   await expect(
-    deletion.getByText(/Все привязки файла будут удалены/)
+    deletion.getByText(
+      'В пространствах, куда материал уже добавлен, он останется доступен.'
+    )
   ).toBeVisible()
   await deletion.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect(
@@ -1605,13 +1606,24 @@ test('space details detach borrowed materials and confirm physical deletion of o
       await request.get(`${backend}/materials/${own.id}/file`, { headers })
     ).status()
   ).toBe(404)
+  const retained = await (
+    await request.get(`${backend}/materials?space_id=${otherSpace.id}`, {
+      headers: otherHeaders,
+    })
+  ).json()
+  expect(retained.map((item: { id: string }) => item.id)).toEqual([own.id])
+  expect(retained[0].space_id).toBeNull()
+  expect(retained[0].user_id).toBe(own.user_id)
   expect(
-    await (
-      await request.get(`${backend}/materials?space_id=${otherSpace.id}`, {
+    (
+      await request.get(`${backend}/materials/${own.id}/file`, {
         headers: otherHeaders,
       })
-    ).json()
-  ).toEqual([])
+    ).status()
+  ).toBe(200)
+  expect(
+    (await request.get(`${backend}/api/v1/materials`, { headers })).status()
+  ).toBe(200)
   expect(
     (
       await request.get(`${backend}/materials/${borrowed.id}/file`, { headers })
@@ -1622,6 +1634,105 @@ test('space details detach borrowed materials and confirm physical deletion of o
     page.getByRole('button', { name: `Удалить ${own.title}`, exact: true })
   ).toHaveCount(0)
 })
+
+for (const operation of ['material', 'space'] as const) {
+  test(`saved material stays usable after author deletes ${operation}`, async ({
+    page,
+    request,
+  }) => {
+    const reader = await login(page, request)
+    const author = await (
+      await request.get(`${backend}/__test__/session?other_user=true`)
+    ).json()
+    const source = await createSpace(
+      request,
+      author.access_token,
+      `Удаляемый источник ${operation}`,
+      true
+    )
+    const target = await createSpace(
+      request,
+      reader.access_token,
+      `Сохранённые материалы ${operation}`
+    )
+    const material = await uploadForDetails(
+      request,
+      author.access_token,
+      source.id,
+      `Сохранённая лекция ${operation}`
+    )
+    const readerHeaders = { Authorization: `Bearer ${reader.access_token}` }
+    const authorHeaders = { Authorization: `Bearer ${author.access_token}` }
+    expect(
+      (
+        await request.post(
+          `${backend}/spaces/${target.id}/materials/${material.id}`,
+          {
+            headers: readerHeaders,
+          }
+        )
+      ).status()
+    ).toBe(201)
+    const path =
+      operation === 'material'
+        ? `/materials/${material.id}`
+        : `/spaces/${source.id}`
+    expect(
+      (
+        await request.delete(`${backend}${path}`, { headers: authorHeaders })
+      ).status()
+    ).toBe(204)
+    await page.goto(`/spaces/${target.id}`)
+    const active = page.locator('article[class*="activeCard"]')
+    await expect(
+      active.getByRole('heading', { name: material.title, exact: true })
+    ).toBeVisible()
+    await page.reload()
+    await active
+      .getByRole('button', { name: material.title, exact: true })
+      .click()
+    const preview = page.getByRole('dialog', {
+      name: `Предпросмотр материала: ${material.title}`,
+      exact: true,
+    })
+    await expect(preview.getByLabel('Текст материала')).toContainText(
+      'Transactions are atomic.'
+    )
+    await preview
+      .getByRole('button', { name: 'Закрыть предпросмотр материала' })
+      .click()
+    expect(
+      (
+        await request.get(`${backend}/materials/${material.id}/file`, {
+          headers: readerHeaders,
+        })
+      ).status()
+    ).toBe(200)
+    expect(
+      (
+        await request.get(`${backend}/materials/${material.id}/file`, {
+          headers: authorHeaders,
+        })
+      ).status()
+    ).toBe(404)
+    const catalog = await (
+      await request.get(`${backend}/api/v1/materials`, {
+        headers: readerHeaders,
+      })
+    ).json()
+    expect(
+      catalog.items.some((item: { id: string }) => item.id === material.id)
+    ).toBe(false)
+    await page.goto('/')
+    await expect(
+      page.getByRole('cell', { name: material.title, exact: true })
+    ).toBeVisible()
+    await page.reload()
+    await expect(
+      page.getByRole('cell', { name: material.title, exact: true })
+    ).toBeVisible()
+  })
+}
 
 test('space material deletion errors keep the original and allow retry', async ({
   page,
@@ -2028,13 +2139,26 @@ test('my materials edit and confirmed delete persist through real API without ch
       await request.get(`${backend}/materials/${material.id}/file`, { headers })
     ).status()
   ).toBe(404)
+  const savedMaterials = await (
+    await request.get(`${backend}/materials?space_id=${target.id}`, {
+      headers: otherHeaders,
+    })
+  ).json()
+  expect(savedMaterials).toHaveLength(1)
+  expect(savedMaterials[0]).toMatchObject({
+    id: material.id,
+    title: updatedTitle,
+    user_id: material.user_id,
+    space_id: null,
+    is_public: false,
+  })
   expect(
     await (
-      await request.get(`${backend}/materials?space_id=${target.id}`, {
+      await request.get(`${backend}/materials/${material.id}/file`, {
         headers: otherHeaders,
       })
-    ).json()
-  ).toEqual([])
+    ).body()
+  ).toEqual(originalBytes)
   expect(pageErrors).toEqual([])
 })
 

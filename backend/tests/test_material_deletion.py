@@ -144,7 +144,7 @@ def test_author_must_also_own_source_space(db_client, db_session, data):
     assert_original(db_session, data)
 
 
-def test_delete_cascades_all_links_and_legacy_summary_only(db_client, db_session, data):
+def test_delete_preserves_saved_original_and_legacy_summary(db_client, db_session, data):
     another = data.space(uuid.uuid4())
     target_ids = [data.target_id, another.id]
     db_session.add_all([SpaceMaterial(space_id=target, material_id=data.id) for target in target_ids])
@@ -159,8 +159,13 @@ def test_delete_cascades_all_links_and_legacy_summary_only(db_client, db_session
     db_session.commit()
     assert remove(db_client, data).status_code == 204
     db_session.expire_all()
-    assert db_session.scalar(select(func.count()).select_from(SpaceMaterial).where(SpaceMaterial.material_id == data.id)) == 0
-    assert db_session.get(Summary, summary_id) is None
+    assert db_session.scalar(select(func.count()).select_from(SpaceMaterial).where(SpaceMaterial.material_id == data.id)) == 2
+    assert db_session.get(Summary, summary_id) is not None
+    retained = db_session.get(Material, data.id)
+    assert retained.space_id is None
+    assert retained.user_id == data.owner
+    assert retained.is_public is False
+    assert data.path.read_bytes() == data.content
     assert db_session.get(Material, keep_id) is not None
     assert keep_path.read_bytes() == b"Keep this file"
     for target in target_ids:
@@ -197,7 +202,7 @@ def test_tests_copies_and_attempts_survive_but_lose_read_access(db_client, db_se
     assert db_client.get(f"/api/v1/tests/{copied_id}", headers=auth_header(make_token(data.reader))).status_code == 404
 
 
-def test_saved_space_summary_becomes_stale(db_client, db_session, data):
+def test_saved_space_summary_remains_readable_for_saved_material(db_client, db_session, data):
     db_session.add(SpaceMaterial(space_id=data.target_id, material_id=data.id))
     identifier = uuid.uuid4()
     content = "## Тема\n- Тезис.\n\n## Выводы\n- Вывод."
@@ -221,9 +226,9 @@ def test_saved_space_summary_becomes_stale(db_client, db_session, data):
     assert remove(db_client, data).status_code == 204
     details = db_client.get(f"/spaces/{data.target_id}", headers=headers)
     assert details.status_code == 200
-    assert details.json()["space_summary"] is None
-    assert details.json()["materials"]["total"] == 0
-    assert db_client.get(f"/api/v1/spaces/{data.target_id}/summary/export-pdf", headers=headers).status_code == 409
+    assert details.json()["space_summary"] is not None
+    assert details.json()["materials"]["total"] == 1
+    assert db_client.get(f"/api/v1/spaces/{data.target_id}/summary/export-pdf", headers=headers).status_code == 200
 
 
 def test_missing_file_does_not_block_metadata_cleanup(db_client, db_session, data):
@@ -246,13 +251,15 @@ def test_legacy_or_forged_file_locations_are_never_followed(db_client, db_sessio
 
 
 @pytest.mark.parametrize("operation", ["commit", "flush"])
-def test_database_failure_restores_file_and_links(db_client, db_session, data, monkeypatch, operation):
-    db_session.add(SpaceMaterial(space_id=data.target_id, material_id=data.id))
+@pytest.mark.parametrize("saved", [False, True])
+def test_database_failure_restores_file_and_links(db_client, db_session, data, monkeypatch, operation, saved):
+    if saved:
+        db_session.add(SpaceMaterial(space_id=data.target_id, material_id=data.id))
     db_session.commit()
     original = getattr(db_session, operation)
 
     def fail(*args, **kwargs):
-        if operation == "commit" or db_session.deleted:
+        if operation == "commit" or db_session.deleted or db_session.dirty:
             raise SQLAlchemyError("private-database-details")
         return original(*args, **kwargs)
 
@@ -263,7 +270,9 @@ def test_database_failure_restores_file_and_links(db_client, db_session, data, m
     assert "private-database-details" not in response.text
     assert str(data.folder) not in response.text
     assert_original(db_session, data)
-    assert db_session.scalar(select(func.count()).select_from(SpaceMaterial).where(SpaceMaterial.material_id == data.id)) == 1
+    assert db_session.get(Material, data.id).space_id == data.source_id
+    assert db_session.get(Material, data.id).is_public is True
+    assert db_session.scalar(select(func.count()).select_from(SpaceMaterial).where(SpaceMaterial.material_id == data.id)) == int(saved)
 
 
 def test_unlink_failure_rolls_database_back(db_client, db_session, data, monkeypatch):

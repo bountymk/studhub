@@ -75,7 +75,7 @@ def list_catalog_materials(
             .add_columns(func.coalesce(additions.c.additions_count, 0).label("additions_count"))
             .outerjoin(additions, additions.c.material_id == Material.id)
         )
-        query = query.where(Material.is_public.is_(True))
+        query = query.where(Material.is_public.is_(True), Material.space_id.is_not(None))
         if subject_id is not None:
             query = query.where(Material.subject_id == subject_id)
         if search is not None:

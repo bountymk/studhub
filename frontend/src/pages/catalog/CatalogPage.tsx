@@ -344,7 +344,9 @@ export function CatalogPage() {
     return materials.map((material) => {
       const author = material.authors || '—'
 
-      const space = spaceNames.get(material.space_id)
+      const space = material.space_id
+        ? spaceNames.get(material.space_id)
+        : undefined
 
       // Иконка определяется по предмету пространства,
       // а не по формату файла и не по фиксированному символу.
