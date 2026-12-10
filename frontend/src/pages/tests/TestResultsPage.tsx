@@ -14,6 +14,10 @@ import {
 import { TestLayout } from './TestLayout'
 import styles from './TestPage.module.scss'
 
+const pointsFormat = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 2,
+})
+
 function AnswerReview({
   question,
   review,
@@ -207,7 +211,8 @@ export function TestResultsPage() {
         </div>
         <div>
           <strong>
-            {points} из {max_points} баллов
+            {pointsFormat.format(points)} из {pointsFormat.format(max_points)}{' '}
+            баллов
           </strong>
           <p>
             {Math.round((correctCount / questions.length) * 100)}% правильных

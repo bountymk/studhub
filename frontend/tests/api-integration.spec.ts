@@ -616,7 +616,9 @@ test('upload metadata and duplicate reuse in another space', async ({
   expect(material.subject_id).toBe(first.subject_id)
   expect(material.file_size_bytes).toBe(Buffer.byteLength('Unique e2e content'))
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Материал E2E', exact: true })
+  ).toBeVisible()
 
   const repeated = await openUpload(
     page,
@@ -655,7 +657,11 @@ test('upload metadata and duplicate reuse in another space', async ({
     })
     .click()
   await expect(page).toHaveURL(new RegExp(`/spaces/${second.id}$`))
-  await expect(page.getByText('Материал E2E', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Материалы пространства' })
+      .getByRole('button', { name: 'Материал E2E', exact: true })
+  ).toBeVisible()
 })
 
 test('private duplicate hides metadata and blocks upload', async ({
@@ -1187,6 +1193,46 @@ test('space details persist summary and tests with real API contracts', async ({
   await expect(
     page.getByRole('button', { name: 'Вопрос 1: верно' })
   ).toBeVisible()
+  const attemptId = new URL(page.url()).pathname.split('/').at(-1)
+  const attemptUrl = `${backend}/api/v1/test-attempts/${attemptId}`
+  const attemptHeaders = { Authorization: `Bearer ${auth.access_token}` }
+  const savedAttempt = await (
+    await request.get(attemptUrl, { headers: attemptHeaders })
+  ).json()
+  let displayPoints = 43 / 6
+  // Only the browser response is changed here; the saved result stays precise.
+  await page.route(attemptUrl, (route) =>
+    route.fulfill({
+      json: {
+        ...savedAttempt,
+        result: {
+          ...savedAttempt.result,
+          points: displayPoints,
+          max_points: 10,
+        },
+      },
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'authorization',
+      },
+    })
+  )
+  for (const [points, label] of [
+    [43 / 6, '7,17 из 10 баллов'],
+    [7.5, '7,5 из 10 баллов'],
+    [10, '10 из 10 баллов'],
+    [0, '0 из 10 баллов'],
+  ] as const) {
+    displayPoints = points
+    await page.reload()
+    await expect(page.getByText(label, { exact: true })).toBeVisible()
+  }
+  await page.unroute(attemptUrl)
+  await page.reload()
+  expect(
+    (await (await request.get(attemptUrl, { headers: attemptHeaders })).json())
+      .result
+  ).toEqual(savedAttempt.result)
   const submittedPair = page.getByRole('row').filter({
     has: page.getByRole('rowheader', { name: 'Term one', exact: true }),
   })
