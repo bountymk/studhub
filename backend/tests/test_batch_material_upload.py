@@ -117,8 +117,8 @@ def test_batch_saves_all_formats_metadata_and_bytes_once(
         assert (uploads / f"{row['id']}.{extension}").read_bytes() == content
         stored = db_session.get(Material, uuid.UUID(row["id"]))
         assert stored.title == row["title"] and stored.file_url == row["file_url"]
-        if extension == "pdf":
-            assert row["page_count"] == 1
+        assert row["page_count"] is None
+        assert stored.preview_structure is None
     assert len(list(uploads.iterdir())) == count
 
 

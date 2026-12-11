@@ -16,8 +16,6 @@ from fastapi import (
     status,
 )
 from fastapi.responses import FileResponse
-from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -27,6 +25,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.material_access import accessible_material_query, can_read_material
 from app.core.material_deletion import remove_unused_materials
+from app.core.material_structure import DocxTooLarge, InvalidDocx, read_docx
 from app.core.security import CurrentUser, get_current_user
 from app.models import Material, Space, SpaceMaterial, Subject
 from app.models.space_material import SPACE_MATERIAL_UNIQUE
@@ -119,19 +118,12 @@ def _write_upload(material, file, created_paths):
             digest.update(chunk)
         if size == 0:
             raise HTTPException(status_code=400, detail="Файл не должен быть пустым")
-    return path, size, digest
+    return size, digest
 
 
-def _finish_upload(material, path, size):
+def _finish_upload(material, size):
     material.file_url = f"/materials/{material.id}/file"
     material.file_size_bytes = size
-    if material.file_type == "pdf":
-        try:
-            reader = PdfReader(path)
-            if not reader.is_encrypted:
-                material.page_count = len(reader.pages)
-        except (PdfReadError, ValueError, KeyError, TypeError, IndexError, RecursionError):
-            logger.info("Число страниц PDF определить не удалось")
     return MaterialRead.model_validate(material)
 
 
@@ -175,7 +167,7 @@ def upload_material(
     try:
         db.add(material)
         db.flush()
-        file_path, size, file_hash = _write_upload(material, file, created_paths)
+        size, file_hash = _write_upload(material, file, created_paths)
 
         # Одинаковые файлы блокируются общим ключом во всех пространствах.
         # PostgreSQL освободит блокировку при commit/rollback.
@@ -185,7 +177,7 @@ def upload_material(
             raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
 
         # Готовим ответ до commit, чтобы после успешного сохранения не делать новый запрос к БД.
-        result = _finish_upload(material, file_path, size)
+        result = _finish_upload(material, size)
         db.commit()
     except Exception as exc:
         _rollback_upload(db, created_paths)
@@ -237,19 +229,19 @@ def upload_materials(
             _write_upload(material, file, created_paths)
             for material, file in zip(materials, files, strict=True)
         ]
-        hashes = [digest.hexdigest() for _, _, digest in prepared]
+        hashes = [digest.hexdigest() for _, digest in prepared]
         if len(set(hashes)) != len(hashes):
             raise HTTPException(status_code=409, detail="В пачке есть файлы с одинаковым содержимым")
         # Одинаковый порядок блокировок исключает взаимную блокировку пачек A,B и B,A.
-        lock_keys = sorted({int.from_bytes(digest.digest()[:8], "big", signed=True) for _, _, digest in prepared})
+        lock_keys = sorted({int.from_bytes(digest.digest()[:8], "big", signed=True) for _, digest in prepared})
         for lock_key in lock_keys:
             db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
         for digest in hashes:
             if find_duplicate_material(digest, db) is not None:
                 raise HTTPException(status_code=409, detail="Файл с таким содержимым уже есть в каталоге")
         results = [
-            _finish_upload(material, path, size)
-            for material, (path, size, _) in zip(materials, prepared, strict=True)
+            _finish_upload(material, size)
+            for material, (size, _) in zip(materials, prepared, strict=True)
         ]
         db.commit()
         return results
@@ -580,35 +572,21 @@ def preview_document(
     db: Session = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
-    # Only bounded UTF-8 XML without DTD/entities is passed to the parser below.
-    from xml.etree import ElementTree  # nosec B405
-    from zipfile import BadZipFile, ZipFile
-
     material = _accessible_file_material(db, material_id, user)
     if material.file_type != "docx":
         raise HTTPException(status_code=415, detail="Текстовый предпросмотр доступен для DOCX")
     try:
-        with ZipFile(_get_material_file_path(material)) as archive:
-            document = archive.getinfo("word/document.xml")
-            if document.file_size > 4 * 1024 * 1024:
-                raise HTTPException(status_code=413, detail="Документ слишком большой для предпросмотра")
-            xml = archive.read(document).decode("utf-8-sig")
-        # NUL rejects UTF-16/32 disguised as UTF-8, including hidden declarations.
-        if "\x00" in xml or "<!DOCTYPE" in xml or "<!ENTITY" in xml:
-            raise ValueError("Unsupported XML declaration")
-        root = ElementTree.fromstring(xml)  # nosec B314
+        document_text, _ = read_docx(_get_material_file_path(material))
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Файл материала не найден") from None
-    except (BadZipFile, KeyError, ValueError, ElementTree.ParseError, RuntimeError, NotImplementedError):
+    except DocxTooLarge:
+        raise HTTPException(status_code=413, detail="Документ слишком большой для предпросмотра") from None
+    except InvalidDocx:
         raise HTTPException(status_code=422, detail="Не удалось прочитать документ DOCX") from None
     except OSError:
         raise HTTPException(status_code=503, detail="Не удалось прочитать файл материала") from None
-    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    paragraphs = (
-        "".join(node.text or "" for node in paragraph.iter(namespace + "t"))
-        for paragraph in root.iter(namespace + "p")
-    )
-    return {"text": "\n".join(paragraphs)[:100_000]}
+    return {"text": document_text}
+
 
 
 def _get_material_file_path(material: Material) -> Path:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -17,8 +17,11 @@ import {
   downloadMaterial,
   getDocumentPreview,
   getMaterialPreviewFile,
+  getMaterialPreviewStructure,
   materialFormat,
   type MaterialDto,
+  type PreviewSection,
+  type PreviewStructure,
 } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { Modal } from './Modal'
@@ -29,7 +32,7 @@ import styles from './MaterialPreview.module.scss'
 
 type Preview =
   | { kind: 'pdf'; pdf: PDFDocumentProxy }
-  | { kind: 'text'; pages: string[] }
+  | { kind: 'text'; text: string }
   | { kind: 'error'; message: string; status?: number }
 
 interface MaterialPreviewProps {
@@ -44,7 +47,13 @@ const pdfResources = import.meta.env.DEV
   ? '/node_modules/pdfjs-dist/'
   : '/assets/pdfjs/'
 
-function splitText(text: string) {
+function splitText(text: string, pageStarts?: number[]) {
+  if (pageStarts?.length && text.length) {
+    return pageStarts.map((start, index) => ({
+      start,
+      text: text.slice(start, pageStarts[index + 1]),
+    }))
+  }
   const pages = []
   for (let start = 0; start < text.length;) {
     let end = Math.min(start + 64_000, text.length)
@@ -53,20 +62,37 @@ function splitText(text: string) {
       if (newline > start) end = newline + 1
       else if (/[\uDC00-\uDFFF]/u.test(text.charAt(end))) end -= 1
     }
-    pages.push(text.slice(start, end))
+    pages.push({ start, text: text.slice(start, end) })
     start = end
   }
-  return pages.length ? pages : ['Документ не содержит текста.']
+  return pages.length
+    ? pages
+    : [{ start: 0, text: 'Документ не содержит текста.' }]
 }
 
-function formatPreviewText(text: string, page: number) {
-  const lines = text.split('\n')
+function formatPreviewText(
+  text: string,
+  page: number,
+  start: number,
+  selectedOffset?: number
+) {
+  const lines = text.replaceAll('\f', '\n').split('\n')
+  let offset = start
   const firstLine = lines.findIndex((line) => line.trim())
   let inCodeBlock = false
 
   return lines.map((line, index) => {
     const trimmed = line.trim()
     const content = index === lines.length - 1 ? line : `${line}\n`
+    const lineOffset = offset
+    offset += content.length
+    if (lineOffset === selectedOffset) {
+      return (
+        <mark key={index} data-section-target className={styles.sectionTarget}>
+          {content}
+        </mark>
+      )
+    }
     const fence = /^`{3}[\w+-]*$/.test(trimmed)
     const code = inCodeBlock || fence || /^(?:\t| {4})\S/.test(line)
     if (fence) inCodeBlock = !inCodeBlock
@@ -114,11 +140,14 @@ function MaterialPreviewDialog({
   linking,
 }: MaterialPreviewProps) {
   const [preview, setPreview] = useState<Preview>()
-  const [page, setPage] = useState(1)
+  const [structure, setStructure] = useState<PreviewStructure>()
+  const [section, setSection] = useState<PreviewSection>()
+  const [requestedPage, setPage] = useState(1)
   const [pageInput, setPageInput] = useState<string>()
   const [zoom, setZoom] = useState(100)
   const [showSpaces, setShowSpaces] = useState(false)
   const [downloading, setDownloading] = useState(false)
+  const textViewer = useRef<HTMLPreElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const spacePicker = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -126,12 +155,18 @@ function MaterialPreviewDialog({
   const spacesId = useId()
   const format = materialFormat(material.file_type)
 
-  const total =
-    preview?.kind === 'pdf'
-      ? preview.pdf.numPages
-      : preview?.kind === 'text'
-        ? preview.pages.length
-        : 0
+  const outline = structure?.status === 'ready' ? structure : undefined
+  const pages = useMemo(
+    () =>
+      preview?.kind === 'text'
+        ? splitText(preview.text, outline?.page_starts)
+        : [],
+    [preview, outline]
+  )
+  const total = preview?.kind === 'pdf' ? preview.pdf.numPages : pages.length
+  const hasPreview = total > 0
+  const page = Math.max(1, Math.min(requestedPage, total))
+  const textPage = pages[page - 1]
   const restricted =
     preview?.kind === 'error' &&
     (preview.status === 403 || preview.status === 404)
@@ -207,8 +242,7 @@ function MaterialPreviewDialog({
             format === 'DOCX'
               ? (await getDocumentPreview(material.id, signal)).text
               : await file.text()
-          if (!signal.aborted)
-            setPreview({ kind: 'text', pages: splitText(text) })
+          if (!signal.aborted) setPreview({ kind: 'text', text })
         } else {
           setPreview({
             kind: 'error',
@@ -226,6 +260,43 @@ function MaterialPreviewDialog({
       void pdfTask?.destroy().catch(() => undefined)
     }
   }, [material.id, format])
+
+  useEffect(() => {
+    if (!hasPreview) return
+    const controller = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+
+    async function readStructure() {
+      try {
+        const result = await getMaterialPreviewStructure(
+          material.id,
+          controller.signal
+        )
+        if (controller.signal.aborted) return
+        setStructure(result)
+        if (result.status === 'pending') retry = setTimeout(readStructure, 2000)
+      } catch {
+        // The document stays readable if its optional navigation index cannot load.
+      }
+    }
+
+    void readStructure()
+    return () => {
+      controller.abort()
+      clearTimeout(retry)
+    }
+  }, [material.id, hasPreview])
+
+  useEffect(() => {
+    const viewer = textViewer.current
+    const target = viewer?.querySelector('[data-section-target]')
+    if (viewer && target) {
+      viewer.scrollTop +=
+        target.getBoundingClientRect().top -
+        viewer.getBoundingClientRect().top -
+        12
+    }
+  }, [page, section])
 
   useEffect(() => {
     if (!showSpaces) return
@@ -249,6 +320,7 @@ function MaterialPreviewDialog({
   }, [])
 
   function goToPage(value: number) {
+    setSection(undefined)
     if (Number.isFinite(value))
       setPage(Math.max(1, Math.min(total, Math.trunc(value))))
     setPageInput(undefined)
@@ -460,6 +532,34 @@ function MaterialPreviewDialog({
                   )}
                 </button>
               </div>
+              {outline?.sections.length ? (
+                <div className={styles.outline}>
+                  <select
+                    aria-label="Перейти к разделу"
+                    value=""
+                    onChange={(event) => {
+                      const target =
+                        outline.sections[Number(event.target.value)]
+                      goToPage(target.page)
+                      setSection({ ...target })
+                    }}
+                  >
+                    <option value="" disabled>
+                      Оглавление
+                    </option>
+                    {outline.sections.map((entry, index) => (
+                      <option key={index} value={index}>
+                        {'  '.repeat(entry.level - 1)}
+                        {entry.title} · стр. {entry.page}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : structure?.status === 'pending' ? (
+                <span className={styles.outline} role="status">
+                  Готовим оглавление…
+                </span>
+              ) : null}
             </div>
           )}
 
@@ -470,15 +570,21 @@ function MaterialPreviewDialog({
               zoom={zoom}
               onError={handleRenderError}
             />
-          ) : preview?.kind === 'text' ? (
+          ) : textPage ? (
             <pre
               key={page}
+              ref={textViewer}
               className={styles.text}
               tabIndex={0}
               aria-label="Текст материала"
               style={{ fontSize: `${(12 * zoom) / 100}px` }}
             >
-              {formatPreviewText(preview.pages[page - 1], page)}
+              {formatPreviewText(
+                textPage.text,
+                page,
+                textPage.start,
+                section?.offset
+              )}
             </pre>
           ) : preview?.kind === 'error' ? (
             <div className={styles.status} data-restricted={restricted}>

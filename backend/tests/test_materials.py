@@ -501,7 +501,7 @@ def test_legacy_materials_do_not_expose_local_paths(db_client, db_session, space
 
 
 
-def test_upload_saves_authors_description_size_and_pdf_pages(db_client, db_session, space, owner):
+def test_upload_saves_authors_description_and_size_before_indexing(db_client, db_session, space, owner):
     from pypdf import PdfWriter
 
     pdf = io.BytesIO()
@@ -517,10 +517,10 @@ def test_upload_saves_authors_description_size_and_pdf_pages(db_client, db_sessi
     assert data['authors'] == 'Иванов И.'
     assert data['description'] == 'Лекции'
     assert data['file_size_bytes'] == len(content)
-    assert data['page_count'] == 2
+    assert data['page_count'] is None
     saved = db_session.get(Material, uuid.UUID(data['id']))
     assert saved.authors == data['authors']
-    assert saved.page_count == 2
+    assert saved.page_count is None
 
 
 @pytest.mark.parametrize('field,content', [('authors', 'x' * 501), ('description', 'x' * 5001)], ids=['authors-too-long', 'description-too-long'])

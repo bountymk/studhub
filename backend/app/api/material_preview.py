@@ -5,7 +5,7 @@ import stat
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,46 @@ BINARY_CONTENT = {
     media: {"schema": {"type": "string", "format": "binary"}}
     for media in FILE_TYPES.values()
 }
+
+
+def _previewable_material(db: Session, material_id: UUID, user: CurrentUser) -> Material:
+    material = db.get(Material, material_id)
+    if material is None:
+        raise HTTPException(
+            status_code=404, detail="Материал не найден", headers=PREVIEW_HEADERS
+        )
+    if not can_read_material(material, user, db):
+        raise HTTPException(
+            status_code=403,
+            detail="Нет доступа к материалу",
+            headers=PREVIEW_HEADERS,
+        )
+    return material
+
+
+@router.get(
+    "/{material_id}/preview-structure",
+    summary="Получить страницы и оглавление материала",
+)
+def preview_structure(
+    material_id: UUID,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        material = _previewable_material(db, material_id, user)
+        if not stat.S_ISREG(_get_material_file_path(material).lstat().st_mode):
+            raise FileNotFoundError()
+        return JSONResponse(material.preview_structure or {"status": "pending"}, headers=PREVIEW_HEADERS)
+    except FileNotFoundError:
+        raise HTTPException(
+            status_code=404, detail="Файл материала не найден", headers=PREVIEW_HEADERS
+        ) from None
+    except (SQLAlchemyError, OSError) as exc:
+        logger.error("Не удалось прочитать структуру материала: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503, detail="Не удалось получить структуру материала", headers=PREVIEW_HEADERS
+        ) from None
 
 
 @router.get(
@@ -65,17 +105,7 @@ def preview_material(
     db: Session = Depends(get_db),
 ):
     try:
-        material = db.get(Material, material_id)
-        if material is None:
-            raise HTTPException(
-                status_code=404, detail="Материал не найден", headers=PREVIEW_HEADERS
-            )
-        if not can_read_material(material, user, db):
-            raise HTTPException(
-                status_code=403,
-                detail="Нет доступа к материалу",
-                headers=PREVIEW_HEADERS,
-            )
+        material = _previewable_material(db, material_id, user)
         path = _get_material_file_path(material)
         # Не следуем символьным ссылкам и не отдаём ничего вне папки загрузки.
         info = path.lstat()

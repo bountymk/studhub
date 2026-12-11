@@ -29,6 +29,12 @@ def configure_environment() -> None:
     if not valid_url:
         raise ValueError("SUPABASE_URL должен быть полным адресом http:// или https://")
 
+    configure_database()
+
+
+def configure_database() -> None:
+    if not os.environ.get("POSTGRES_PASSWORD", "").strip():
+        raise ValueError("Задайте в корневом .env: POSTGRES_PASSWORD")
     # URL.create кодирует @, :, /, %, $ и другие символы пароля.
     os.environ["DATABASE_URL"] = URL.create(
         "postgresql+psycopg2",
@@ -41,17 +47,24 @@ def configure_environment() -> None:
 
 
 def main() -> None:
+    arguments = sys.argv[1:]
+    database_only = arguments[:1] == ["--database-only"]
+    if database_only:
+        arguments = arguments[1:]
     try:
-        configure_environment()
+        if database_only:
+            configure_database()
+        else:
+            configure_environment()
     except ValueError as error:
         # Только имена настроек и наши сообщения; никаких значений окружения.
         print(f"Ошибка настройки Docker: {error}", file=sys.stderr)
         raise SystemExit(1) from None
-    if len(sys.argv) < 2:
+    if not arguments:
         print("Не указана команда запуска контейнера", file=sys.stderr)
         raise SystemExit(1)
     # Команда задаётся CMD контейнера, аргументы передаются напрямую без shell.
-    os.execvp(sys.argv[1], sys.argv[1:])  # nosec B606
+    os.execvp(arguments[0], arguments)  # nosec B606
 
 
 if __name__ == "__main__":

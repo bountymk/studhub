@@ -275,6 +275,29 @@ export function getMaterialPreviewResponse(
   )
 }
 
+export type PreviewSection = {
+  title: string
+  page: number
+  level: number
+  offset?: number
+}
+
+export type PreviewStructure =
+  | { status: 'pending' | 'unavailable' }
+  | {
+      status: 'ready'
+      page_count: number
+      page_starts?: number[]
+      sections: PreviewSection[]
+    }
+
+export function getMaterialPreviewStructure(id: string, signal: AbortSignal) {
+  return api<PreviewStructure>(
+    `/api/v1/catalog/materials/${encodeURIComponent(id)}/preview-structure`,
+    { signal, cache: 'no-store' }
+  )
+}
+
 export function getDocumentPreview(id: string, signal?: AbortSignal) {
   return api<{ text: string }>(`/materials/${encodeURIComponent(id)}/preview`, {
     signal,

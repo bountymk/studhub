@@ -39,6 +39,7 @@ CREATE TABLE public.material (
     file_type text,
     authors text,
     description text,
+    preview_structure jsonb,
     page_count integer CONSTRAINT material_page_count_check CHECK (page_count >= 0),
     file_size_bytes bigint CONSTRAINT material_file_size_bytes_check CHECK (file_size_bytes >= 0),
     created_at timestamp with time zone DEFAULT now() NOT NULL
@@ -326,7 +327,9 @@ CREATE INDEX test_attempt_test_user_completed_idx ON public.test_attempt (test_i
 CREATE INDEX material_user_created_id_idx
     ON public.material (user_id, created_at DESC, id DESC);
 
+CREATE INDEX material_pending_preview_structure_idx
+    ON public.material (created_at DESC, id DESC)
+    WHERE preview_structure IS NULL AND file_url IS NOT NULL AND file_type IN ('pdf', 'docx', 'txt');
+
 -- PostgreSQL database dump complete
 --
-
-

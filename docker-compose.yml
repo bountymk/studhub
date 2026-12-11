@@ -88,6 +88,27 @@ services:
       ml-api:
         condition: service_healthy
 
+  material-structure-worker:
+    build: ./backend
+    entrypoint: ['python', '/app/docker_entrypoint.py', '--database-only']
+    command: ['python', '-m', 'app.material_structure_worker']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - material-files:/app/uploads:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      material-permissions:
+        condition: service_completed_successfully
+    init: true
+    read_only: true
+    cap_drop: ['ALL']
+    cpus: 0.5
+    mem_limit: 320m
+    restart: unless-stopped
+
   frontend:
     build:
       context: ./frontend

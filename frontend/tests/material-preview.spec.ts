@@ -9,6 +9,7 @@ const publicSpace = {
   title: 'Чужое пространство',
   user_id: 'author',
 }
+const txtContent = 'Текст для предпросмотра\f## Примеры\nВторая страница'
 const docxContent =
   'ЛЕКЦИЯ 1. ВВЕДЕНИЕ\n\n1. Основные понятия\nТекст из DOCX\n\n    value = 1'
 const material = {
@@ -53,6 +54,7 @@ test('material preview opens from the catalog, renders pages and handles access 
 }, testInfo) => {
   let available = 200
   let linked = false
+  let pdfStructureRequests = 0
   let current = material
   const binary = twoPagePdf()
   await page.addInitScript(
@@ -103,6 +105,40 @@ test('material preview opens from the catalog, renders pages and handles access 
         expect(request.postData()).toBe(null)
         linked = true
         return route.fulfill({ status: 201, headers, json: {} })
+      case '/api/v1/catalog/materials/preview-fixture/preview-structure': {
+        expect(await request.headerValue('authorization')).toBe(
+          'Bearer preview-test-token'
+        )
+        if (current.file_type === 'pdf' && pdfStructureRequests++ === 0)
+          return route.fulfill({ headers, json: { status: 'pending' } })
+        const section = {
+          pdf: { title: 'Вторая глава PDF', page: 2, level: 1 },
+          docx: {
+            title: 'Основные понятия',
+            page: 1,
+            level: 2,
+            offset: docxContent.indexOf('1. Основные'),
+          },
+          txt: {
+            title: 'Примеры',
+            page: 2,
+            level: 2,
+            offset: txtContent.indexOf('##'),
+          },
+        }[current.file_type as 'pdf' | 'docx' | 'txt']
+        return route.fulfill({
+          headers,
+          json: {
+            status: 'ready',
+            page_count: current.file_type === 'docx' ? 1 : 2,
+            page_starts:
+              current.file_type === 'txt'
+                ? [0, txtContent.indexOf('##')]
+                : undefined,
+            sections: [section],
+          },
+        })
+      }
       case '/api/v1/catalog/materials/preview-fixture/preview':
         expect(await request.headerValue('authorization')).toBe(
           'Bearer preview-test-token'
@@ -119,7 +155,7 @@ test('material preview opens from the catalog, renders pages and handles access 
             : {
                 headers,
                 contentType: 'text/plain',
-                body: 'Текст для предпросмотра',
+                body: txtContent,
               }
         )
       case '/materials/preview-fixture/preview':
@@ -166,10 +202,12 @@ test('material preview opens from the catalog, renders pages and handles access 
     dialog.getByRole('button', { name: 'Предыдущая страница' })
   ).toBeDisabled()
   await expect.poll(renderedPixel).toBe('0,0,0,255')
-  await page.screenshot({ path: testInfo.outputPath('preview-pdf.png') })
-  await dialog.getByRole('button', { name: 'Следующая страница' }).click()
+  await expect(dialog.getByText('Готовим оглавление…')).toBeVisible()
+  const outline = dialog.getByRole('combobox', { name: 'Перейти к разделу' })
+  await outline.selectOption({ label: 'Вторая глава PDF · стр. 2' })
   await expect(pageNumber).toHaveValue('2')
   await expect.poll(renderedPixel).toBe('255,255,255,255')
+  await page.screenshot({ path: testInfo.outputPath('preview-pdf.png') })
   await pageNumber.fill('1')
   await pageNumber.press('Enter')
   await expect(pageNumber).toHaveValue('1')
@@ -258,7 +296,12 @@ test('material preview opens from the catalog, renders pages and handles access 
     const content = dialog.getByLabel('Текст материала')
     await expect(content).toBeVisible()
     await expect(content).toContainText(text)
-    await expect(dialog.getByText(/1 из 1/)).toBeVisible()
+    if (fileType === 'docx') {
+      await expect(dialog.getByText(/1 из 1/)).toBeVisible()
+    } else {
+      await expect(pageNumber).toHaveValue('1')
+      await expect(dialog.getByText('из 2')).toBeVisible()
+    }
     await expect(content).toHaveCSS('font-family', /Consolas/)
     await expect(content).toHaveCSS('background-color', 'rgb(18, 18, 22)')
     await expect(content).toHaveCSS('color', 'rgb(156, 163, 175)')
@@ -282,6 +325,11 @@ test('material preview opens from the catalog, renders pages and handles access 
         'rgb(96, 165, 250)'
       )
     }
+    await outline.selectOption('0')
+    await expect(content.locator('mark')).toContainText(
+      fileType === 'docx' ? 'Основные понятия' : 'Примеры'
+    )
+    if (fileType === 'txt') await expect(pageNumber).toHaveValue('2')
     await page.screenshot({
       path: testInfo.outputPath(`preview-${fileType}.png`),
     })
