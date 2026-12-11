@@ -24,7 +24,7 @@ from app.schemas.test_generation import (
 )
 from app.services.summaries import split_text
 
-GENERATION_SECONDS = 20
+GENERATION_SECONDS = 30
 SECTION_CHARS = 3000
 EXCERPT_CHARS = 500
 QUESTION_TYPES = ("single", "multiple", "matching")

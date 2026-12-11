@@ -62,7 +62,7 @@ def test_job_submission_and_polling(worker_task):
 
 
 def test_queue_states_and_missing_id(worker_task):
-    assert GENERATION_SECONDS == 20
+    assert GENERATION_SECONDS == 30
     job_id = str(uuid4())
     worker_task.backend.store_result(job_id, {"deadline": time() + GENERATION_SECONDS}, "QUEUED")
     with TestClient(app) as client:
@@ -107,7 +107,7 @@ def test_batch_uses_only_selected_materials_and_can_resubmit_after_timeout(
     class FailOnce(StubQuestions):
         def generate_questions(self, excerpts, *, counts, difficulty, deadline):
             attempts.append((dict(excerpts), counts, difficulty))
-            assert 0 < deadline - monotonic() <= 20
+            assert 0 < deadline - monotonic() <= GENERATION_SECONDS
             if len(attempts) == 1:
                 raise generation_timeout()
             result = super().generate_questions(
