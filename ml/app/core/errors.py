@@ -18,5 +18,16 @@ TIMEOUT_EXCEEDED = "TIMEOUT_EXCEEDED"
 NO_TEXT_LAYER = "NO_TEXT_LAYER"
 
 
+RETRYABLE_CODES = {
+    TIMEOUT_EXCEEDED,
+    "provider_timeout",
+    "provider_unavailable",
+    "provider_rate_limited",
+    "queue_unavailable",
+}
+
+
 def generation_timeout() -> MLServiceError:
-    return MLServiceError(TIMEOUT_EXCEEDED, "Генерация теста не уложилась в 20 секунд.", 504)
+    return MLServiceError(
+        TIMEOUT_EXCEEDED, "ИИ не успел создать тест за 30 секунд. Повторите попытку позже.", 504
+    )

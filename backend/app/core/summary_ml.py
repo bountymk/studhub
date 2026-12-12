@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.ml_errors import GenerationUnavailable, check_generation_failure
 from app.schemas.space_summary import SpaceSummaryRead, SummaryGenerate
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -49,6 +50,7 @@ def generate_space_summary(
                 data=fields, files=files,
             ) as response:
                 if response.status_code != 200:
+                    check_generation_failure(response)
                     messages = {
                         413: "Материалы превышают лимиты ML-сервиса",
                         415: "ML-сервис не поддерживает формат одного из материалов",
@@ -64,9 +66,9 @@ def generate_space_summary(
                     if len(data) > MAX_RESPONSE_BYTES:
                         raise HTTPException(status_code=502, detail="Некорректный ответ ML-сервиса")
     except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="ML-сервис не успел создать выжимку") from None
+        raise GenerationUnavailable("ml_timeout") from None
     except httpx.HTTPError:
-        raise HTTPException(status_code=503, detail="ML-сервис временно недоступен") from None
+        raise GenerationUnavailable("ml_unavailable") from None
     try:
         result = SpaceSummaryRead.model_validate_json(data)
         expected = {item.material_id: item for item in uploads}

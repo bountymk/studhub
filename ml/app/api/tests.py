@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.uploads import read_uploads
 from app.core.config import Settings, get_settings
-from app.core.errors import NO_TEXT_LAYER, TIMEOUT_EXCEEDED, MLServiceError, generation_timeout
+from app.core.errors import NO_TEXT_LAYER, RETRYABLE_CODES, MLServiceError, generation_timeout
 from app.schemas.common import ContractModel, ErrorDetail, ErrorResponse, MaterialIds
 from app.schemas.test_generation import (
     BatchTestOptions,
@@ -24,7 +24,7 @@ from app.services.test_review import review_test
 from app.services.tests import GENERATION_SECONDS, generate_test_from_materials
 
 router = APIRouter(prefix="/v1/tests", tags=["tests"])
-SUBMISSION_ERRORS = {status: {"model": ErrorResponse} for status in (413, 422, 503, 504)}
+SUBMISSION_ERRORS = {status: {"model": ErrorResponse} for status in (413, 422, 502, 503, 504)}
 
 
 class JobPending(ContractModel):
@@ -46,12 +46,7 @@ class JobFailed(ContractModel):
     @computed_field
     @property
     def retryable(self) -> bool:
-        return self.error.code in {
-            TIMEOUT_EXCEEDED,
-            "provider_timeout",
-            "provider_unavailable",
-            "provider_rate_limited",
-        }
+        return self.error.code in RETRYABLE_CODES
 
 
 JobStatus = Annotated[JobPending | JobSucceeded | JobFailed, Field(discriminator="status")]

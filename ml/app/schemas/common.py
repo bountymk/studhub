@@ -40,3 +40,4 @@ class ErrorDetail(ContractModel):
 
 class ErrorResponse(ContractModel):
     error: ErrorDetail
+    retryable: bool = False

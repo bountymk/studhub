@@ -6,7 +6,7 @@ from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.api.tests import router as tests_router
 from app.core.config import get_settings
-from app.core.errors import MLServiceError
+from app.core.errors import RETRYABLE_CODES, MLServiceError
 
 
 def create_app() -> FastAPI:
@@ -24,7 +24,10 @@ def create_app() -> FastAPI:
     async def service_error(request: Request, exc: MLServiceError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content={"error": {"code": exc.code, "message": exc.message}},
+            content={
+                "error": {"code": exc.code, "message": exc.message},
+                "retryable": exc.code in RETRYABLE_CODES,
+            },
         )
 
     @application.exception_handler(RequestValidationError)

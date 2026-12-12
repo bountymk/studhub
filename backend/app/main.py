@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -7,6 +8,7 @@ from app.api import dashboard, my_materials, password_recovery
 from app.api import material_preview, public_spaces
 from app.core import database
 from app.core.config import settings
+from app.core.ml_errors import GenerationUnavailable
 
 app = FastAPI(title="StudyHub API")
 app.add_middleware(
@@ -31,6 +33,14 @@ app.include_router(catalog.router)
 app.include_router(material_preview.router)
 app.include_router(summaries.router)
 app.include_router(tests.router)
+
+
+@app.exception_handler(GenerationUnavailable)
+async def generation_unavailable(request: Request, exc: GenerationUnavailable):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code, "retryable": exc.retryable},
+    )
 
 
 @app.get("/health")

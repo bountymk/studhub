@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
-    deepseek_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    deepseek_timeout_seconds: float = Field(default=30, gt=0, le=300)
     deepseek_max_retries: int = Field(default=1, ge=0, le=3)
     max_upload_bytes: int = Field(default=20 * 1024 * 1024, ge=1)
     max_document_chars: int = Field(default=300_000, ge=1)
