@@ -1,0 +1,43 @@
+"""Map ML failures to stable, safe feedback for the student."""
+
+import json
+
+import httpx
+from fastapi import HTTPException
+
+# Never forward raw upstream messages, documents or credentials to the browser.
+MESSAGES = {
+    "provider_model_unavailable": (503, "Модель недоступна. Сообщите администратору."),
+    "provider_timeout": (504, "ИИ не ответил вовремя. Повторите попытку позже."),
+    "TIMEOUT_EXCEEDED": (504, "ИИ не успел создать тест за 30 секунд. Повторите попытку позже."),
+    "provider_rate_limited": (503, "Слишком много запросов к ИИ. Попробуйте позже."),
+    "provider_unavailable": (503, "ИИ временно недоступен. Повторите попытку позже."),
+    "ml_timeout": (504, "Время ожидания истекло. Повторите попытку позже."),
+    "ml_unavailable": (503, "Сервис генерации временно недоступен. Попробуйте позже."),
+}
+
+
+class GenerationUnavailable(HTTPException):
+    def __init__(self, code: str):
+        status, message = MESSAGES[code]
+        self.code = code
+        self.retryable = code != "provider_model_unavailable"
+        super().__init__(status_code=status, detail=message)
+
+
+def check_generation_failure(response: httpx.Response) -> None:
+    if response.status_code not in (503, 504):
+        return
+    body = bytearray()
+    for chunk in response.iter_bytes(chunk_size=4096):
+        body.extend(chunk)
+        if len(body) > 4096:
+            return
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        return
+    error = payload.get("error") if isinstance(payload, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    if isinstance(code, str) and code in MESSAGES and MESSAGES[code][0] == response.status_code:
+        raise GenerationUnavailable(code)

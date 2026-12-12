@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from time import monotonic
 from typing import BinaryIO
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from app.core.errors import MLServiceError
 from app.parsers.documents import parse_document
 from app.providers.deepseek import (
     STRUCTURED_SUMMARY_PROMPT_VERSION,
+    SUMMARY_SECONDS,
     DeepSeekProvider,
     StructuredSummaryProvider,
 )
@@ -136,6 +138,8 @@ def _build_summary(
     settings: Settings,
 ) -> tuple[str, StructuredSummaryContent, GenerationInfo]:
     owned_provider = DeepSeekProvider(settings) if provider is None else None
+    if owned_provider is not None:
+        owned_provider.summary_deadline = monotonic() + SUMMARY_SECONDS
     selected_provider = owned_provider if owned_provider is not None else provider
     try:
         draft, content, chunks, calls = summarize_structured_chunks(

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.ml_errors import GenerationUnavailable, check_generation_failure
 from app.core.summary_ml import SummaryUpload, _ml_client
 from app.schemas.test_contract import ReviewResult, TestDocumentV2
 
@@ -100,6 +101,7 @@ def request_ml(method, path, expected=200, **kwargs):
                 method, _url(settings.ML_SERVICE_URL, path), **kwargs
             ) as response:
                 if response.status_code != expected:
+                    check_generation_failure(response)
                     messages = {
                         413: "Материалы превышают лимиты ML-сервиса",
                         415: "ML-сервис не поддерживает формат материала",
@@ -127,13 +129,9 @@ def request_ml(method, path, expected=200, **kwargs):
 
                 return json.loads(body)
     except httpx.TimeoutException:
-        raise HTTPException(
-            status_code=504, detail="Истекло время ожидания ML-сервиса"
-        ) from None
+        raise GenerationUnavailable("ml_timeout") from None
     except httpx.HTTPError:
-        raise HTTPException(
-            status_code=503, detail="ML-сервис временно недоступен"
-        ) from None
+        raise GenerationUnavailable("ml_unavailable") from None
     except ValueError:
         raise HTTPException(
             status_code=502, detail="Некорректный ответ ML-сервиса"

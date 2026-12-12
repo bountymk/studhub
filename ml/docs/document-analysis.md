@@ -57,7 +57,7 @@ curl.exe -X POST http://localhost:8001/v1/documents/analyze `
 Ошибки используют один формат.
 
 ```json
-{"error": {"code": "empty_document", "message": "Документ не содержит текста."}}
+{"error": {"code": "provider_timeout", "message": "ИИ не ответил вовремя. Повторите попытку позже."}, "retryable": true}
 ```
 
 | HTTP | Коды |
@@ -66,12 +66,25 @@ curl.exe -X POST http://localhost:8001/v1/documents/analyze `
 | 415 | `unsupported_format` |
 | 422 | `empty_document`, `invalid_document`, `invalid_encoding`, `invalid_filename`, `encrypted_pdf`, `ocr_required`, `invalid_request` |
 | 502 | `provider_failed`, `invalid_model_response`, `reduction_failed` |
-| 503 | `provider_not_configured`, `provider_unavailable`, `provider_rate_limited` |
+| 503 | `provider_not_configured`, `provider_model_unavailable`, `provider_unavailable`, `provider_rate_limited` |
 | 504 | `provider_timeout` |
 
 Маршрут возвращает готовый результат. Парсинг и обращения к модели выполняются
-в пуле потоков. При будущем вызове из Backend таймаут должен учитывать число
-последовательных шагов map-reduce для длинных материалов.
+в пуле потоков. Для выжимки общий бюджет вызовов модели составляет 150 секунд
+с учётом заметок, объединения и исправления формата. Для теста действует общий
+лимит 30 секунд, включая извлечение текста.
+
+По умолчанию запрос к модели получает до 30 секунд (`DEEPSEEK_TIMEOUT_SECONDS`),
+соединение — до 5 секунд. При сетевой ошибке, HTTP 408, 409, 429 или 5xx
+возможен один повтор (`DEEPSEEK_MAX_RETRIES`, от 0 до 3) в пределах остатка
+времени. Задержка начинается с 0,5 секунды и удваивается. Числовой
+`Retry-After` задаёт задержку в секундах. При задержке больше 5 секунд
+или исчерпании бюджета сервис сразу возвращает ошибку. Ошибки авторизации
+и оплаты не повторяются.
+
+При временном сбое Backend возвращает HTTP 503 или 504 и поля `code`,
+`retryable: true`, `detail`. Интерфейс показывает `detail` в уведомлении.
+Сохранённая ранее выжимка остаётся доступной.
 
 ## Извлечение и лимиты
 
