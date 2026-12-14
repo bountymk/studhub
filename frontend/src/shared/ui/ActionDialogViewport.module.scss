@@ -125,12 +125,14 @@
   }
 }
 
-@media (min-width: 1001px) and (min-height: 750px) {
+@media (min-width: 1001px) and (min-height: 1000px) {
   .dialog[data-dashboard-dialog][data-space-action='rename'] {
+    max-height: calc(100dvh - 136px);
     translate: 0 -52px;
   }
 
   .dialog[data-dashboard-dialog][data-space-action='delete'] {
+    max-height: calc(100dvh - 94px);
     translate: 0 -31px;
   }
 }

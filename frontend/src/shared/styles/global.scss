@@ -14,6 +14,14 @@ body,
   height: 100%;
 }
 
+html[data-modal-scroll-lock] {
+  overflow: hidden;
+}
+
+html[data-modal-scroll-lock='stable'] {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family:
     'Inter',

@@ -123,8 +123,9 @@
   }
 }
 
-@media (min-height: 600px) {
+@media (min-height: 1000px) {
   .dialog {
+    max-height: calc(100dvh - 92px);
     translate: 0 -30px;
   }
 }

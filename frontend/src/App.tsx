@@ -15,8 +15,11 @@ import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
 import { TestPage } from '@/pages/tests/TestPage'
 import { TestResultsPage } from '@/pages/tests/TestResultsPage'
 import { MyMaterialsPage } from '@/pages/materials/MyMaterialsPage'
+import { useModalScrollLock } from '@/shared/ui/Modal/useModalScrollLock'
 
 export function App() {
+  useModalScrollLock()
+
   return (
     <BrowserRouter>
       <Routes>
