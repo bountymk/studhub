@@ -25,8 +25,6 @@ const materials = Array.from({ length: 18 }, (_, index) => ({
   created_at: date,
   added_at: date,
   additions_count: 12,
-  links_count: 6,
-  copies_count: 6,
 }))
 const quiz = {
   id: 'physics-test',
@@ -119,6 +117,12 @@ async function expectNoHorizontalScroll(element: Locator) {
     .toBeLessThanOrEqual(1)
 }
 
+async function openScreen(page: Page, path: string, ready: Locator) {
+  await page.goto(path, { waitUntil: 'domcontentloaded' })
+  await expect(ready).toBeVisible()
+  await expectNoHorizontalScroll(page.locator('html'))
+}
+
 async function expectDialogFits(page: Page, dialog: Locator) {
   await expect(dialog).toBeInViewport({ ratio: 0.99 })
   await expectNoHorizontalScroll(dialog)
@@ -136,11 +140,14 @@ for (const viewport of [
 ]) {
   test.describe(`${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport })
+    test.describe.configure({ timeout: 60_000 })
+    test.beforeEach(async ({ page }) => {
+      await mockWorkspace(page)
+    })
 
     test('dashboard and material inventory keep the table actions reachable', async ({
       page,
     }) => {
-      await mockWorkspace(page)
       const root = page.locator('html')
       await page.goto('/')
       const table = page.getByRole('table', {
@@ -193,49 +200,40 @@ for (const viewport of [
       await expectDialogFits(page, page.getByRole('alertdialog'))
     })
 
-    test('the other screens and their dialogs fit the desktop viewport', async ({
+    test('authentication and recovery screens fit the viewport', async ({
       page,
     }) => {
-      test.setTimeout(60_000)
-      await mockWorkspace(page)
-      const root = page.locator('html')
-      for (const [path, ready] of [
-        [
-          '/auth',
-          page.getByRole('button', { name: 'Войти', exact: true }).first(),
-        ],
-        [
-          '/auth/forgot-password',
-          page.getByRole('heading', { name: 'Восстановление пароля' }),
-        ],
-        ['/auth/reset-password', page.getByRole('alert')],
-        ['/catalog', page.getByRole('heading', { name: 'Общий каталог' })],
-        [
-          `/catalog?space_id=${space.id}`,
-          page.getByRole('button', { name: /^Лекция 1 —/ }),
-        ],
-        [
-          '/spaces',
-          page.getByRole('heading', { name: 'Ваши предметные пространства' }),
-        ],
-        [
-          `/spaces/${space.id}`,
-          page.getByRole('heading', { name: space.title }),
-        ],
-        [
-          `/tests/${quiz.id}`,
-          page.getByRole('button', { name: 'Завершить тест' }).first(),
-        ],
-        ['/test-attempts/attempt', page.getByText('Хороший результат!')],
-      ] as const) {
-        await test.step(path, async () => {
-          await page.goto(path)
-          await expect(ready).toBeVisible()
-          await expectNoHorizontalScroll(root)
-        })
-      }
+      await openScreen(
+        page,
+        '/auth',
+        page.getByRole('button', { name: 'Войти', exact: true }).first()
+      )
+      await openScreen(
+        page,
+        '/auth/forgot-password',
+        page.getByRole('heading', { name: 'Восстановление пароля' })
+      )
+      await openScreen(page, '/auth/reset-password', page.getByRole('alert'))
+    })
 
-      await page.goto('/spaces')
+    test('catalog and workspace screens and dialogs fit the viewport', async ({
+      page,
+    }) => {
+      await openScreen(
+        page,
+        '/catalog',
+        page.getByRole('heading', { name: 'Общий каталог' })
+      )
+      await openScreen(
+        page,
+        `/catalog?space_id=${space.id}`,
+        page.getByRole('button', { name: /^Лекция 1 —/ })
+      )
+      await openScreen(
+        page,
+        '/spaces',
+        page.getByRole('heading', { name: 'Ваши предметные пространства' })
+      )
       await page
         .getByRole('button', { name: 'Создать новое пространство' })
         .click()
@@ -248,7 +246,11 @@ for (const viewport of [
       await expectDialogFits(page, publicSpaces)
       await publicSpaces.getByRole('button', { name: 'Закрыть' }).click()
 
-      await page.goto(`/spaces/${space.id}`)
+      await openScreen(
+        page,
+        `/spaces/${space.id}`,
+        page.getByRole('heading', { name: space.title })
+      )
       await page.getByRole('button', { name: '+ Сгенерировать тест' }).click()
       const generation = page.getByRole('dialog', { name: 'Генерация теста' })
       await expectDialogFits(page, generation)
@@ -265,10 +267,20 @@ for (const viewport of [
           0
         )
       }
+    })
 
-      await page.goto(`/tests/${quiz.id}`)
-      await page.getByRole('button', { name: 'Завершить тест' }).first().click()
+    test('test and result screens fit the viewport', async ({ page }) => {
+      const finish = page
+        .getByRole('button', { name: 'Завершить тест' })
+        .first()
+      await openScreen(page, `/tests/${quiz.id}`, finish)
+      await finish.click()
       await expectDialogFits(page, page.getByRole('dialog'))
+      await openScreen(
+        page,
+        '/test-attempts/attempt',
+        page.getByText('Хороший результат!')
+      )
     })
   })
 }
