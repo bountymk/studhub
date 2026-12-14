@@ -14,10 +14,11 @@
   flex-direction: column;
   min-width: 0;
   width: 0;
-  padding: 24px 30px 32px;
+  padding: 24px clamp(30px, 4vw, 76px) 32px 30px;
 }
 
 .content {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -31,6 +32,7 @@
   color: $text-primary;
   font-size: 24px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* Панель с фильтрами и сортировкой */
@@ -45,11 +47,13 @@
 .filters {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 10px;
 }
 
 /* Базовый стиль для кнопки "Все" */
 .filter {
+  max-width: 100%;
   padding: 6px 16px;
   border: 1px solid transparent;
   border-radius: 20px;
@@ -57,6 +61,7 @@
   color: $text-secondary;
   font-size: 13px;
   font-weight: 500;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: all 150ms ease;
 
@@ -130,6 +135,8 @@
 /* Кастомный селект сортировки */
 .sortWrapper {
   position: relative;
+  max-width: 100%;
+  margin-inline-start: auto;
 }
 
 .sortButton {
@@ -166,7 +173,7 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 320px;
+  width: min(320px, 100cqw);
   background: $surface;
   border: 1px solid $input-border;
   border-radius: $radius-md;
@@ -224,17 +231,25 @@
   width: 100%;
 }
 
-.tableHeader {
+.tableHeader,
+.row {
   display: grid;
-  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 80px 100px 40px;
+  grid-template-columns: 60px minmax(0, 2fr) repeat(
+      4,
+      minmax(0, 1fr)
+    ) 80px 100px 40px;
   align-items: center;
   gap: 16px;
+}
+
+.tableHeader {
   min-height: 40px;
   padding: 0 15px;
   background: $bg-sidebar;
   color: $text-secondary;
   font-size: 11px;
   font-weight: 600;
+  overflow-wrap: anywhere;
   border: 1px solid $input-border;
   border-radius: 9px;
 }
@@ -245,10 +260,6 @@
 }
 
 .row {
-  display: grid;
-  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 80px 100px 40px;
-  align-items: center;
-  gap: 16px;
   min-height: 72px;
   padding: 16px;
   border-bottom: 1px solid $bg-header;
@@ -287,6 +298,7 @@
   color: $text-primary;
   font-size: 14px;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .description {
@@ -309,11 +321,20 @@
   justify-content: center;
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: $input-border;
   color: $text-primary;
   font-size: 11px;
   font-weight: 600;
+}
+
+.authorName,
+.spaceBadge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .authorName {
@@ -328,6 +349,7 @@
   border-radius: 20px;
   font-size: 12px;
   font-weight: 500;
+  overflow-wrap: anywhere;
   border: 1px solid transparent;
 
   @include subject-tag-colors;
@@ -337,28 +359,31 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  max-width: 100%;
   padding: 6px 12px;
   border: 0;
   border-radius: $radius-sm;
   background: $input-bg;
   color: $text-primary;
   font-size: 12px;
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
-.dateCol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 12px;
-}
-
+.dateCol,
 .metaCol {
   display: flex;
   align-items: center;
   gap: 6px;
   color: $text-secondary;
   font-size: 12px;
+  overflow-wrap: anywhere;
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
 .addButton {
@@ -392,7 +417,7 @@
   right: 0;
   z-index: 500;
   display: flex;
-  width: min(280px, calc(100vw - 32px));
+  width: min(280px, calc(100cqw - 32px));
   flex-direction: column;
   background: $surface;
   border: 1px solid $input-border;
@@ -542,41 +567,59 @@
   background: #141418;
 }
 
-@media (min-width: 1200px) {
-  .main {
-    padding-inline-end: 76px;
-  }
-}
-
 .empty {
   padding: 32px;
   text-align: center;
   color: $text-secondary;
 }
 
-/* Адаптив */
-@media (max-width: 1200px) {
+@container (max-width: 1100px) {
   .tableHeader,
   .row {
-    grid-template-columns: 60px 2fr 1fr 1fr 80px 100px 40px;
+    grid-template-columns:
+      46px minmax(0, 2fr) repeat(3, minmax(0, 1fr)) minmax(88px, 1fr)
+      56px 80px 32px;
+    gap: 8px;
+  }
+}
+
+@container (max-width: 800px) {
+  .tableHeader,
+  .row {
+    grid-template-columns: 46px minmax(0, 2fr) repeat(
+        2,
+        minmax(0, 1fr)
+      ) 48px 80px 32px;
   }
 
-  .authorCol,
-  .dateCol {
+  [data-catalog-column='author'],
+  [data-catalog-column='date'] {
     display: none;
   }
 }
 
-@media (max-width: 800px) {
+@container (max-width: 540px) {
   .tableHeader,
   .row {
-    grid-template-columns: 60px 1fr 80px 40px;
+    grid-template-columns: 46px minmax(0, 1fr) 32px;
   }
 
-  .subjectTag,
-  .spaceBadge,
-  .metaCol {
+  [data-catalog-column='subject'],
+  [data-catalog-column='space'],
+  [data-catalog-column='size'],
+  [data-catalog-column='additions'] {
     display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard {
+    flex-direction: column;
+  }
+
+  .main {
+    width: 100%;
+    padding-inline: 16px;
   }
 }
 

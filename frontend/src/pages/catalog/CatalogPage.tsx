@@ -495,12 +495,12 @@ export function CatalogPage() {
             <div className={styles.tableHeader}>
               <span>ФОРМАТ</span>
               <span>НАЗВАНИЕ МАТЕРИАЛА</span>
-              <span>АВТОР</span>
-              <span>ПРЕДМЕТ / РАЗДЕЛ</span>
-              <span>ПРОСТРАНСТВО</span>
-              <span>ДАТА ЗАГРУЗКИ ↓</span>
-              <span>ОБЪЁМ ↓</span>
-              <span>ДОБАВЛЕНИЯ ↓</span>
+              <span data-catalog-column="author">АВТОР</span>
+              <span data-catalog-column="subject">ПРЕДМЕТ / РАЗДЕЛ</span>
+              <span data-catalog-column="space">ПРОСТРАНСТВО</span>
+              <span data-catalog-column="date">ДАТА ЗАГРУЗКИ ↓</span>
+              <span data-catalog-column="size">ОБЪЁМ ↓</span>
+              <span data-catalog-column="additions">ДОБАВЛЕНИЯ ↓</span>
               <span></span>
             </div>
 
@@ -536,20 +536,18 @@ export function CatalogPage() {
                       </span>
                     </div>
 
-                    <div className={styles.authorCol}>
+                    <div
+                      className={styles.authorCol}
+                      data-catalog-column="author"
+                    >
                       <div className={styles.avatar}>{item.authorInitials}</div>
 
-                      <span className={styles.authorName}>{item.author}</span>
+                      <span className={styles.authorName} title={item.author}>
+                        {item.author}
+                      </span>
                     </div>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'flex-start',
-                        minWidth: 0,
-                      }}
-                    >
+                    <div data-catalog-column="subject">
                       <span
                         className={styles.subjectTag}
                         data-subject={subjectLook(item.subject).theme}
@@ -559,10 +557,11 @@ export function CatalogPage() {
                     </div>
 
                     {/* Значок и название пространства */}
-                    <div>
+                    <div data-catalog-column="space">
                       <button
                         type="button"
                         disabled={!item.space}
+                        title={item.spaceName}
                         onClick={() => setSpacePreview(item.space ?? null)}
                         className={`${styles.spaceBadge} ${
                           styles[item.spaceLook.theme]
@@ -578,14 +577,19 @@ export function CatalogPage() {
                       </button>
                     </div>
 
-                    <div className={styles.dateCol}>
+                    <div className={styles.dateCol} data-catalog-column="date">
                       <Calendar size={14} />
                       <span>{item.date}</span>
                     </div>
 
-                    <div className={styles.metaCol}>{item.pages} стр.</div>
+                    <div className={styles.metaCol} data-catalog-column="size">
+                      {item.pages} стр.
+                    </div>
 
-                    <div className={styles.metaCol}>
+                    <div
+                      className={styles.metaCol}
+                      data-catalog-column="additions"
+                    >
                       <Users size={14} />
                       <span>{item.additions}</span>
                     </div>
