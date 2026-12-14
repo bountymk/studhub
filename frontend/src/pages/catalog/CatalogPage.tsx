@@ -5,6 +5,8 @@ import {
   Plus,
   Calendar,
   Users,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   ChevronLeft,
   Check,
@@ -36,6 +38,7 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
+import { formatSize } from '@/shared/lib/formatSize'
 import { materialSpaceQueryKey } from '@/shared/useMaterialSpaceMembership'
 import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
@@ -50,7 +53,28 @@ const sortOptions = [
   { value: 'title_asc', label: 'По названию (А — Я)' },
   { value: 'title_desc', label: 'По названию (Я — А)' },
   { value: 'popular', label: 'По популярности' },
+  {
+    value: 'popular_asc',
+    label: 'По популярности (сначала меньше добавлений)',
+  },
   { value: 'size', label: 'По объёму' },
+  { value: 'size_asc', label: 'По объёму (сначала меньшие)' },
+] as const
+
+const sortableColumns = [
+  {
+    column: 'date',
+    title: 'Дата загрузки',
+    ascending: 'date_asc',
+    descending: 'date_desc',
+  },
+  { column: 'size', title: 'Объём', ascending: 'size_asc', descending: 'size' },
+  {
+    column: 'additions',
+    title: 'Добавления',
+    ascending: 'popular_asc',
+    descending: 'popular',
+  },
 ] as const
 
 function waitForScroll(end: HTMLElement, signal: AbortSignal) {
@@ -380,7 +404,10 @@ export function CatalogPage() {
 
         date: new Date(material.created_at).toLocaleDateString('ru-RU'),
 
-        pages: material.page_count ?? '—',
+        size:
+          material.file_size_bytes == null
+            ? null
+            : formatSize(material.file_size_bytes),
 
         additions: material.additions_count,
       }
@@ -493,14 +520,38 @@ export function CatalogPage() {
             className={`${styles.tableWrapper} ${showEmptyResults ? styles.emptyTable : ''}`}
           >
             <div className={styles.tableHeader}>
-              <span>ФОРМАТ</span>
+              <span className={styles.formatHeading}>ФОРМАТ</span>
               <span>НАЗВАНИЕ МАТЕРИАЛА</span>
               <span data-catalog-column="author">АВТОР</span>
               <span data-catalog-column="subject">ПРЕДМЕТ / РАЗДЕЛ</span>
               <span data-catalog-column="space">ПРОСТРАНСТВО</span>
-              <span data-catalog-column="date">ДАТА ЗАГРУЗКИ ↓</span>
-              <span data-catalog-column="size">ОБЪЁМ ↓</span>
-              <span data-catalog-column="additions">ДОБАВЛЕНИЯ ↓</span>
+              {sortableColumns.map(
+                ({ column, title, ascending, descending }) => {
+                  const isAscending = sortType === ascending
+                  const isDescending = sortType === descending
+                  const SortIcon = isAscending ? ArrowUp : ArrowDown
+                  return (
+                    <span key={column} data-catalog-column={column}>
+                      <button
+                        type="button"
+                        className={styles.columnSortButton}
+                        aria-pressed={isAscending || isDescending}
+                        title={
+                          column === 'size'
+                            ? 'Сортировать по размеру файла'
+                            : undefined
+                        }
+                        onClick={() =>
+                          setSortType(isDescending ? ascending : descending)
+                        }
+                      >
+                        {title}
+                        <SortIcon size={10} aria-hidden="true" />
+                      </button>
+                    </span>
+                  )
+                }
+              )}
               <span></span>
             </div>
 
@@ -582,8 +633,20 @@ export function CatalogPage() {
                       <span>{item.date}</span>
                     </div>
 
-                    <div className={styles.metaCol} data-catalog-column="size">
-                      {item.pages} стр.
+                    <div
+                      className={`${styles.metaCol} ${styles.volumeCol}`}
+                      data-catalog-column="size"
+                    >
+                      {item.page_count == null ? (
+                        <span>{item.size ?? '—'}</span>
+                      ) : (
+                        <>
+                          <span>{item.page_count} стр.</span>
+                          {item.size && (
+                            <span className={styles.fileSize}>{item.size}</span>
+                          )}
+                        </>
+                      )}
                     </div>
 
                     <div

@@ -25,15 +25,18 @@ const materials = Array.from({ length: 62 }, (_, index) => ({
   authors: index === 0 ? 'Александр Александрович '.repeat(5) : null,
   file_type: 'txt',
   is_public: true,
-  created_at: date,
+  created_at: new Date(Date.parse(date) - index * 86_400_000).toISOString(),
   added_at: date,
-  additions_count: 0,
+  file_size_bytes: (62 - index) * 1024,
+  page_count: index + 1,
+  additions_count: index,
 }))
 
 test('catalog keeps the table outline on the header and loads every public page of a space', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
+  test.setTimeout(60_000)
   await page.addInitScript((id) => {
     localStorage.setItem(
       'studyhub-auth-session',
@@ -76,11 +79,15 @@ test('catalog keeps the table outline on the header and loads every public page 
         expect(url.searchParams.get('space_id')).toBe(space.id)
         const offset = Number(url.searchParams.get('offset'))
         const limit = Number(url.searchParams.get('limit'))
+        const sort = url.searchParams.get('sort')
+        const reverse =
+          sort === 'date_asc' || sort === 'size_asc' || sort === 'popular'
+        const ordered = reverse ? [...materials].reverse() : materials
         offsets.push(offset)
         return route.fulfill({
           headers,
           json: {
-            items: materials.slice(offset, offset + limit),
+            items: ordered.slice(offset, offset + limit),
             total: materials.length,
             offset,
             limit,
@@ -123,7 +130,10 @@ test('catalog keeps the table outline on the header and loads every public page 
     hasText: 'По дате загрузки (сначала новые)',
   })
   await sortToggle.click()
-  const sortOption = page.getByRole('button', { name: 'По популярности' })
+  const sortOption = page.getByRole('button', {
+    name: 'По популярности',
+    exact: true,
+  })
   for (const [width, height, visibleColumns] of [
     [1440, 900, 9],
     [1280, 800, 9],
@@ -158,6 +168,26 @@ test('catalog keeps the table outline on the header and loads every public page 
         ).toBeLessThanOrEqual(1)
       }
 
+      const wrapped = await header.evaluate((element) => {
+        const labels = element.querySelectorAll('span:first-child, button')
+        return Array.from(labels)
+          .filter((label) => {
+            if (!label.getClientRects().length || !label.firstChild)
+              return false
+            const text = document.createRange()
+            text.selectNodeContents(label.firstChild)
+            const arrow = label.querySelector('svg')
+            return (
+              text.getClientRects().length > 1 ||
+              (arrow !== null &&
+                arrow.getBoundingClientRect().left <
+                  text.getBoundingClientRect().right)
+            )
+          })
+          .map((label) => label.textContent)
+      })
+      expect(wrapped).toEqual([])
+
       await expect
         .poll(() =>
           page.evaluate(() => {
@@ -183,4 +213,29 @@ test('catalog keeps the table outline on the header and loads every public page 
     page.getByRole('button', { name: 'Лекция 62', exact: true })
   ).toBeVisible()
   expect(offsets).toEqual([0, 30, 60])
+
+  for (const [column, sort, firstTitle] of [
+    [/^Дата загрузки$/i, 'date_asc', 'Лекция 62'],
+    [/^Дата загрузки$/i, 'date_desc', 'Лекция 1'],
+    [/^Объём$/i, 'size', 'Лекция 1'],
+    [/^Объём$/i, 'size_asc', 'Лекция 62'],
+    [/^Добавления$/i, 'popular', 'Лекция 62'],
+    [/^Добавления$/i, 'popular_asc', 'Лекция 1'],
+  ] as const) {
+    const request = page.waitForRequest((req) => {
+      const url = new URL(req.url())
+      return (
+        url.pathname.endsWith('/api/v1/materials') &&
+        url.searchParams.get('sort') === sort &&
+        url.searchParams.get('offset') === '0'
+      )
+    })
+    const button = header.getByRole('button', { name: column })
+    await button.click()
+    await request
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      firstRow.getByRole('button', { name: firstTitle, exact: true })
+    ).toBeVisible()
+  }
 })

@@ -291,8 +291,12 @@ def test_catalog_sorts_real_link_counts_and_file_sizes(db_client, db_session, ca
     assert by_popularity[0]['id'] == str(smaller.id)
     assert by_popularity[0]['additions_count'] == 1
     assert all(row['additions_count'] == 0 for row in by_popularity[1:])
+    by_popularity_asc = _page(db_client, catalog_data, sort='popular_asc')['items']
+    assert [row['additions_count'] for row in by_popularity_asc] == [0, 0, 1]
     by_size = _page(db_client, catalog_data, sort='size')['items']
     assert [row['id'] for row in by_size] == [str(larger.id), str(smaller.id), str(unknown.id)]
+    by_size_asc = _page(db_client, catalog_data, sort='size_asc')['items']
+    assert [row['id'] for row in by_size_asc] == [str(smaller.id), str(larger.id), str(unknown.id)]
 
 
 def test_catalog_space_scope_only_returns_public_materials(db_client, db_session, catalog_data):

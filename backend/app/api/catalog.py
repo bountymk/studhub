@@ -29,7 +29,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/materials", tags=["catalog"])
 
 
-CatalogSort = Literal["date_desc", "date_asc", "title_asc", "title_desc", "popular", "size"]
+CatalogSort = Literal[
+    "date_desc", "date_asc", "title_asc", "title_desc", "popular", "popular_asc", "size", "size_asc"
+]
 
 
 def _catalog_ordering(columns, sort: CatalogSort):
@@ -39,7 +41,9 @@ def _catalog_ordering(columns, sort: CatalogSort):
         "title_asc": (func.lower(columns.title), columns.id),
         "title_desc": (func.lower(columns.title).desc(), columns.id),
         "popular": (columns.additions_count.desc(), columns.id),
+        "popular_asc": (columns.additions_count, columns.id),
         "size": (columns.file_size_bytes.desc().nulls_last(), columns.id),
+        "size_asc": (columns.file_size_bytes.asc().nulls_last(), columns.id),
     }[sort]
 
 

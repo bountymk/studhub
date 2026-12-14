@@ -283,6 +283,7 @@ test('aggregates recent data and opens a material or either kind of space', asyn
     height: 175,
   })
   await expectBounds(table, { x: 290, y: 399, width: 1554, height: 244 })
+  await expect(table.locator('thead .lucide-arrow-down')).toHaveCount(3)
   // Keep approved offsets in the other columns; author has a shared text center.
   const columnOffsets = await table.evaluate((element) => {
     const header = element.querySelector('thead tr')!

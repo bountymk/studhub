@@ -33,7 +33,14 @@ export interface CatalogMaterialDto extends MaterialDto {
 }
 
 export type CatalogSort =
-  'date_desc' | 'date_asc' | 'title_asc' | 'title_desc' | 'popular' | 'size'
+  | 'date_desc'
+  | 'date_asc'
+  | 'title_asc'
+  | 'title_desc'
+  | 'popular'
+  | 'popular_asc'
+  | 'size'
+  | 'size_asc'
 
 export interface MaterialPage {
   items: CatalogMaterialDto[]

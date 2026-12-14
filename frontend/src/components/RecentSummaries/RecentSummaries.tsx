@@ -3,7 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
-  ChevronsUpDown,
   Share2,
   UserRound,
 } from 'lucide-react'
@@ -98,11 +97,7 @@ export function RecentSummaries({
             <th scope="col">Пространство</th>
             {sortableColumns.map(({ key, title }) => {
               const active = sort.key === key
-              const SortIcon = active
-                ? sort.ascending
-                  ? ArrowUp
-                  : ArrowDown
-                : ChevronsUpDown
+              const SortIcon = active && sort.ascending ? ArrowUp : ArrowDown
               const canSort = items.some((item) => sortValue(item, key) != null)
               return (
                 <th
@@ -130,7 +125,7 @@ export function RecentSummaries({
                     }
                   >
                     {title}
-                    <SortIcon size={12} aria-hidden="true" />
+                    <SortIcon size={10} aria-hidden="true" />
                   </button>
                 </th>
               )
