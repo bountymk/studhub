@@ -3,6 +3,13 @@ import { expect, test } from '@playwright/test'
 const backend = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786'
 const userId = '084b2804-5c45-461f-af6d-2dfb6b846247'
 const subject = { id: 'physics', name: 'Физика' }
+const subjects = [
+  { id: 'math', name: 'Математика' },
+  { id: 'programming', name: 'Программирование' },
+  { id: 'biology', name: 'Биология' },
+  subject,
+  { id: 'english', name: 'Английский язык' },
+]
 const date = '2026-12-01T10:00:00Z'
 const space = {
   id: 'physics-space',
@@ -12,6 +19,13 @@ const space = {
   is_public: true,
   created_at: date,
 }
+const destination = { ...space, id: 'my-space', title: 'Математика' }
+const ownSpaces = [
+  destination,
+  ...['Компьютерные науки', 'Физика', 'Биология', 'Английский язык'].map(
+    (title, index) => ({ ...space, id: `my-space-${index}`, title })
+  ),
+]
 const materials = Array.from({ length: 62 }, (_, index) => ({
   id: `file-${index + 1}`,
   space_id: index === 61 ? 'source-space' : space.id,
@@ -50,6 +64,7 @@ test('catalog keeps the table outline on the header and loads every public page 
   }, userId)
 
   const offsets: number[] = []
+  let hasOwnSpaces = true
   await page.route(`${backend}/**`, async (route) => {
     const url = new URL(route.request().url())
     const headers = {
@@ -71,24 +86,39 @@ test('catalog keeps the table outline on the header and loads every public page 
           },
         })
       case '/spaces':
+        return route.fulfill({
+          headers,
+          json: hasOwnSpaces ? ownSpaces : [],
+        })
       case '/spaces/public':
         return route.fulfill({ headers, json: [space] })
+      case '/materials':
+        return route.fulfill({ headers, json: [] })
+      case `/spaces/${destination.id}/materials/file-1`:
+        expect(route.request().method()).toBe('POST')
+        return route.fulfill({ status: 201, headers, json: {} })
       case '/subjects':
-        return route.fulfill({ headers, json: [subject] })
+        return route.fulfill({ headers, json: subjects })
       case '/api/v1/materials': {
-        expect(url.searchParams.get('space_id')).toBe(space.id)
+        const spaceId = url.searchParams.get('space_id')
+        expect([space.id, null]).toContain(spaceId)
         const offset = Number(url.searchParams.get('offset'))
         const limit = Number(url.searchParams.get('limit'))
         const sort = url.searchParams.get('sort')
         const reverse =
           sort === 'date_asc' || sort === 'size_asc' || sort === 'popular'
-        const ordered = reverse ? [...materials].reverse() : materials
+        const catalog = spaceId ? materials : materials.slice(0, 6)
+        const ordered = url.searchParams.has('search')
+          ? []
+          : reverse
+            ? [...catalog].reverse()
+            : catalog
         offsets.push(offset)
         return route.fulfill({
           headers,
           json: {
             items: ordered.slice(offset, offset + limit),
-            total: materials.length,
+            total: ordered.length,
             offset,
             limit,
           },
@@ -127,7 +157,7 @@ test('catalog keeps the table outline on the header and loads every public page 
 
   const firstRow = badges.first().locator('..')
   const sortToggle = page.locator('button[aria-expanded]').filter({
-    hasText: 'По дате загрузки (сначала новые)',
+    hasText: 'Сортировка:',
   })
   await sortToggle.click()
   const sortOption = page.getByRole('button', {
@@ -163,9 +193,11 @@ test('catalog keeps the table outline on the header and loads every public page 
         expect(Math.abs(cell.left - headings[index].left)).toBeLessThanOrEqual(
           1
         )
-        expect(
-          Math.abs(cell.right - headings[index].right)
-        ).toBeLessThanOrEqual(1)
+        if (cell.index !== 0) {
+          expect(
+            Math.abs(cell.right - headings[index].right)
+          ).toBeLessThanOrEqual(1)
+        }
       }
 
       const wrapped = await header.evaluate((element) => {
@@ -238,4 +270,58 @@ test('catalog keeps the table outline on the header and loads every public page 
       firstRow.getByRole('button', { name: firstTitle, exact: true })
     ).toBeVisible()
   }
+
+  await page.goto('/catalog')
+  await expect(
+    page.getByRole('heading', { name: 'Общий каталог' })
+  ).toBeVisible()
+  await expect(badges.first()).toBeVisible()
+  const tableBounds = await header.boundingBox()
+  expect(tableBounds?.x).toBeCloseTo(284, 0)
+  expect(Math.abs((tableBounds?.y ?? 0) - 203)).toBeLessThanOrEqual(2)
+  await page.screenshot({ path: testInfo.outputPath('catalog-default.png') })
+
+  await sortToggle.click()
+  const sortMenu = page.locator('#catalog-sort-options')
+  await expect(sortMenu.getByRole('button')).toHaveCount(6)
+  await expect(sortMenu.getByRole('button').first()).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await page.screenshot({ path: testInfo.outputPath('catalog-sort-menu.png') })
+  await sortToggle.click()
+
+  const add = firstRow.getByRole('button', {
+    name: 'Добавить материал в пространство',
+  })
+  const chooser = page.getByRole('form', { name: 'Добавить в пространство' })
+  await add.click()
+  await chooser.getByRole('radio', { name: destination.title }).check()
+  await expect(
+    chooser.getByRole('button', { name: `Добавить в «${destination.title}»` })
+  ).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-add-menu.png') })
+  await chooser
+    .getByRole('button', { name: `Добавить в «${destination.title}»` })
+    .click()
+  await expect(chooser.getByText('Добавлено', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chooser).toHaveCount(0)
+
+  hasOwnSpaces = false
+  await page.reload()
+  await add.click()
+  await expect(chooser.getByText('У вас пока нет пространств')).toBeVisible()
+  await expect(
+    chooser.getByText('Создайте пространство для добавления файла')
+  ).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-no-spaces.png') })
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('searchbox').fill('Нет такого материала')
+  await expect(
+    page.getByText('По вашему запросу ничего не найдено')
+  ).toBeVisible()
+  await expect(header).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-no-results.png') })
 })

@@ -405,7 +405,9 @@ test('dashboard refreshes real uploads, renames, catalog links and privacy chang
         .endsWith(`/spaces/${target.id}/materials/${original.id}`) &&
       response.request().method() === 'POST'
   )
-  await linkForm.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await linkForm
+    .getByRole('button', { name: `Добавить в «${title}»`, exact: true })
+    .click()
   expect((await linked).status()).toBe(201)
   await page.goto('/')
   await expect(
@@ -888,7 +890,9 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
         `/spaces/${target.id}/materials/`
       ) && response.request().method() === 'POST'
   )
-  await linkForm.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await linkForm
+    .getByRole('button', { name: `Добавить в «${target.title}»`, exact: true })
+    .click()
   const linkedResponse = await linked
   expect(linkedResponse.status()).toBe(201)
   expect(linkedResponse.request().postData()).toBe(null)

@@ -199,6 +199,10 @@
   }
 }
 
+.sidebar[data-catalog] .active::before {
+  left: -4px;
+}
+
 @media (min-width: 901px) {
   .sidebar {
     padding-top: 40px;
@@ -208,6 +212,10 @@
       margin: 0 12px 52px 0;
       translate: 0 2px;
     }
+  }
+
+  .sidebar[data-catalog] .logo {
+    margin-bottom: 56px;
   }
 }
 

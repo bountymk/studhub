@@ -351,7 +351,7 @@ test('public space preview paginates API materials and supports file preview, co
     page
       .getByRole('form', { name: 'Добавить в пространство' })
       .locator('label', { hasText: destination.title })
-      .locator('svg.lucide-percent')
+      .locator('svg.lucide-folder')
   ).toBeVisible()
   await page.goto('/spaces')
   await page

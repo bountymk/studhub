@@ -59,6 +59,15 @@
   }
 }
 
+.header[data-compact-profile] {
+  .profile .avatar {
+    width: 36px;
+    height: 36px;
+    background: #2a2d3a;
+    font-size: 12px;
+  }
+}
+
 .header[data-greeting] {
   margin-inline-end: -14px;
 

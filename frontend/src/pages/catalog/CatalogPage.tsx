@@ -7,9 +7,9 @@ import {
   Users,
   ArrowDown,
   ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
+  ChevronDown,
   Check,
+  ListFilter,
 } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
@@ -47,19 +47,37 @@ type SortType = CatalogSort
 
 const emptySpaces: SpaceDto[] = []
 
-const sortOptions = [
-  { value: 'date_desc', label: 'По дате загрузки (сначала новые)' },
-  { value: 'date_asc', label: 'По дате загрузки (сначала старые)' },
-  { value: 'title_asc', label: 'По названию (А — Я)' },
-  { value: 'title_desc', label: 'По названию (Я — А)' },
-  { value: 'popular', label: 'По популярности' },
-  {
-    value: 'popular_asc',
-    label: 'По популярности (сначала меньше добавлений)',
-  },
-  { value: 'size', label: 'По объёму' },
-  { value: 'size_asc', label: 'По объёму (сначала меньшие)' },
+const sortGroups = [
+  [
+    {
+      value: 'date_desc',
+      label: 'По дате загрузки (сначала новые)',
+      caption: 'По дате загрузки',
+    },
+    {
+      value: 'date_asc',
+      label: 'По дате загрузки (сначала старые)',
+      caption: 'По дате загрузки',
+    },
+  ],
+  [
+    {
+      value: 'title_asc',
+      label: 'По названию (А — Я)',
+      caption: 'По названию',
+    },
+    {
+      value: 'title_desc',
+      label: 'По названию (Я — А)',
+      caption: 'По названию',
+    },
+  ],
+  [
+    { value: 'popular', label: 'По популярности', caption: 'По популярности' },
+    { value: 'size', label: 'По объёму', caption: 'По объёму' },
+  ],
 ] as const
+const sortOptions = sortGroups.flat()
 
 const sortableColumns = [
   {
@@ -110,6 +128,16 @@ export function CatalogPage() {
   const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')
   const [sortType, setSortType] = useState<SortType>('date_desc')
+  const menuSort =
+    sortType === 'popular_asc'
+      ? 'popular'
+      : sortType === 'size_asc'
+        ? 'size'
+        : sortType
+  const sortCaption = sortOptions.find(
+    ({ value }) => value === menuSort
+  )?.caption
+  const sortingBySize = menuSort === 'size'
   const [isSortOpen, setIsSortOpen] = useState(false)
 
   const sortRef = useRef<HTMLDivElement>(null)
@@ -428,6 +456,7 @@ export function CatalogPage() {
           search={search}
           onSearchChange={handleSearchChange}
           showGreeting={false}
+          compactProfile
           searchPlaceholder="Поиск по каталогу публичных материалов..."
         />
 
@@ -443,6 +472,7 @@ export function CatalogPage() {
             <div className={styles.filters}>
               <button
                 type="button"
+                aria-pressed={activeFilter === 'Все'}
                 className={`${styles.filter} ${
                   activeFilter === 'Все' ? styles.filterActive : ''
                 }`}
@@ -455,6 +485,7 @@ export function CatalogPage() {
                 <button
                   type="button"
                   key={subject.id}
+                  aria-pressed={activeFilter === subject.id}
                   className={`${styles.filter} ${
                     styles[subjectLook(subject.name).theme]
                   } ${activeFilter === subject.id ? styles.filterActive : ''}`}
@@ -471,44 +502,47 @@ export function CatalogPage() {
                 className={styles.sortButton}
                 onClick={() => setIsSortOpen((value) => !value)}
                 aria-expanded={isSortOpen}
+                aria-controls={isSortOpen ? 'catalog-sort-options' : undefined}
               >
-                <ArrowUpDown size={16} />
-                {sortOptions.find((option) => option.value === sortType)?.label}
-                <ChevronLeft
-                  size={16}
-                  className={isSortOpen ? styles.arrowUp : styles.arrowDown}
+                <ListFilter size={16} aria-hidden="true" />
+                <span>
+                  Сортировка: <strong>{sortCaption}</strong>
+                </span>
+                <ChevronDown
+                  size={14}
+                  className={styles.sortChevron}
+                  aria-hidden="true"
                 />
               </button>
 
               {isSortOpen && (
-                <div className={styles.sortDropdown}>
-                  {sortOptions.map((option) => (
-                    <button
-                      type="button"
-                      key={option.value}
-                      className={`${styles.sortOption} ${
-                        sortType === option.value ? styles.sortOptionActive : ''
-                      }`}
-                      onClick={() => {
-                        setSortType(option.value)
-
-                        setIsSortOpen(false)
-                      }}
-                    >
-                      {sortType === option.value && (
-                        <Check size={16} className={styles.checkIcon} />
-                      )}
-
-                      <span
-                        className={
-                          sortType !== option.value
-                            ? styles.optionTextHidden
-                            : ''
-                        }
-                      >
-                        {option.label}
-                      </span>
-                    </button>
+                <div className={styles.sortDropdown} id="catalog-sort-options">
+                  {sortGroups.map((group) => (
+                    <div className={styles.sortGroup} key={group[0].value}>
+                      {group.map((option) => (
+                        <button
+                          type="button"
+                          key={option.value}
+                          className={`${styles.sortOption} ${
+                            menuSort === option.value
+                              ? styles.sortOptionActive
+                              : ''
+                          }`}
+                          aria-pressed={menuSort === option.value}
+                          onClick={() => {
+                            setSortType(option.value)
+                            setIsSortOpen(false)
+                          }}
+                        >
+                          <Check
+                            size={16}
+                            className={styles.checkIcon}
+                            aria-hidden="true"
+                          />
+                          <span>{option.label}</span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               )}
@@ -634,19 +668,19 @@ export function CatalogPage() {
                     </div>
 
                     <div
-                      className={`${styles.metaCol} ${styles.volumeCol}`}
+                      className={styles.metaCol}
                       data-catalog-column="size"
+                      title={
+                        item.page_count == null
+                          ? undefined
+                          : [`${item.page_count} стр.`, item.size]
+                              .filter(Boolean)
+                              .join(' · ')
+                      }
                     >
-                      {item.page_count == null ? (
-                        <span>{item.size ?? '—'}</span>
-                      ) : (
-                        <>
-                          <span>{item.page_count} стр.</span>
-                          {item.size && (
-                            <span className={styles.fileSize}>{item.size}</span>
-                          )}
-                        </>
-                      )}
+                      {sortingBySize || item.page_count == null
+                        ? (item.size ?? '—')
+                        : `${item.page_count} стр.`}
                     </div>
 
                     <div
@@ -694,7 +728,6 @@ export function CatalogPage() {
                         <CatalogMaterialLinkMenu
                           material={item}
                           spaces={ownSpaces}
-                          subjectNames={subjectNames}
                           loadingSpaces={ownSpacesQuery.isPending}
                           spacesError={ownSpacesQuery.error?.message}
                           retrySpaces={() => void ownSpacesQuery.refetch()}

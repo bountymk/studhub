@@ -12,6 +12,7 @@ interface HeaderProps {
   search: string
   onSearchChange: (value: string) => void
   showGreeting?: boolean
+  compactProfile?: boolean
   searchPlaceholder?: string
   materialsCount?: number
 }
@@ -34,6 +35,7 @@ export function Header({
   search,
   onSearchChange,
   showGreeting = false,
+  compactProfile = false,
   searchPlaceholder = 'Поиск...',
   materialsCount,
 }: HeaderProps) {
@@ -41,6 +43,7 @@ export function Header({
     <header
       className={styles.header}
       data-greeting={showGreeting || undefined}
+      data-compact-profile={compactProfile || undefined}
       data-catalog-search={
         (!showGreeting && searchPlaceholder !== 'Поиск...') || undefined
       }

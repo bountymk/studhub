@@ -89,7 +89,11 @@ export function Sidebar({
   }
 
   return (
-    <aside className={styles.sidebar} data-dashboard={isDashboard || undefined}>
+    <aside
+      className={styles.sidebar}
+      data-dashboard={isDashboard || undefined}
+      data-catalog={location.pathname === '/catalog' || undefined}
+    >
       {/* Логотип */}
       <button
         type="button"
