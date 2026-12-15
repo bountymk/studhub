@@ -13,6 +13,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  compose:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start with a fresh database and disposable settings
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 32)/" \
+            -e "s/^MATERIAL_LINK_SECRET=.*/MATERIAL_LINK_SECRET=$(openssl rand -hex 32)/" \
+            -e 's|^SUPABASE_URL=.*|SUPABASE_URL=https://auth.example.invalid|' \
+            -e 's/^SUPABASE_PUBLISHABLE_KEY=.*/SUPABASE_PUBLISHABLE_KEY=stub/' \
+            -e 's|^PUBLIC_SITE_URL=.*|PUBLIC_SITE_URL=https://studyhub.example.org|' .env
+          docker compose up --build -d --wait --wait-timeout 180
+      - name: Check SPA, API, database and public links
+        run: |
+          curl -fsS http://127.0.0.1:5173/auth | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:5173/backend/health/db | jq -e '.status == "ok" and .db == "ok"'
+          docker compose ps --status running --services | grep -Fx material-structure-worker
+          docker compose exec -T backend python - <<'PY'
+          import os
+          assert os.environ["PUBLIC_API_URL"] == "https://studyhub.example.org/backend"
+          assert os.environ["PASSWORD_RESET_REDIRECT_URL"] == "https://studyhub.example.org/auth/reset-password"
+          PY
+      - name: Stop disposable stack
+        if: always()
+        run: docker compose down --volumes
+
   security:
     name: Security scans
     runs-on: ubuntu-latest
