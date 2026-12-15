@@ -1,11 +1,24 @@
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api import auth, catalog, materials, spaces, subjects, subscriptions, summaries, tests
-from app.api import dashboard, my_materials, password_recovery
-from app.api import material_preview, public_spaces
+from app.api import (
+    auth,
+    catalog,
+    dashboard,
+    jobs,
+    material_preview,
+    materials,
+    my_materials,
+    password_recovery,
+    public_spaces,
+    spaces,
+    subjects,
+    subscriptions,
+    summaries,
+    tests,
+)
 from app.core import database
 from app.core.config import settings
 from app.core.ml_errors import GenerationUnavailable
@@ -33,6 +46,7 @@ app.include_router(catalog.router)
 app.include_router(material_preview.router)
 app.include_router(summaries.router)
 app.include_router(tests.router)
+app.include_router(jobs.router)
 
 
 @app.exception_handler(GenerationUnavailable)
