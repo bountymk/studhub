@@ -6,7 +6,7 @@
 }
 
 .dialog.dialog {
-  width: clamp(980px, 68.7vw, 1319px);
+  width: 942px;
   max-width: 100%;
   height: min(922px, 85.3704dvh);
   max-height: 100%;
@@ -24,6 +24,7 @@
 
 .layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 
@@ -84,6 +85,7 @@
 
 .metadata {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   margin-left: 3px;
 
@@ -154,6 +156,7 @@
 
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(52px, auto) minmax(0, 1fr);
   min-height: 0;
   padding: 0 39px 33px;
@@ -213,18 +216,32 @@
   }
 }
 
+.pagination {
+  white-space: nowrap;
+}
+
+.controls[data-format='PDF'] .pagination {
+  &::after {
+    width: 1px;
+    height: 18px;
+    margin-inline: 5px;
+    background: #282832;
+    content: '';
+  }
+}
+
 .zoom {
   gap: 2px;
 }
 
 .outline {
-  flex-basis: 100%;
+  display: flex;
+  flex: 0 1 144px;
   min-width: 0;
-  text-align: center;
-  margin-bottom: 5px;
 
   select {
-    max-width: 100%;
+    width: 100%;
+    min-width: 0;
     border: 1px solid #2c2c37;
     border-radius: 5px;
   }
@@ -242,6 +259,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .pdfPage {

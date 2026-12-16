@@ -119,11 +119,7 @@ export function Sidebar({
               onClick={() => navigate(path)}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon
-                size={isDashboard ? 18 : 22}
-                strokeWidth={isDashboard ? 2 : 1.7}
-                aria-hidden="true"
-              />
+              <Icon size={18} aria-hidden="true" />
 
               <span>{label}</span>
             </button>
@@ -138,11 +134,7 @@ export function Sidebar({
           className={styles.uploadButton}
           onClick={onUpload ?? (() => setIsUploadModalOpen(true))}
         >
-          <Plus
-            size={location.pathname === '/' ? 12 : 21}
-            strokeWidth={location.pathname === '/' ? 3 : 2}
-            aria-hidden="true"
-          />
+          <Plus size={21} aria-hidden="true" />
 
           <span>Загрузить материал</span>
         </button>

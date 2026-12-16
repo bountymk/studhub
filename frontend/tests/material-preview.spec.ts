@@ -12,6 +12,7 @@ const publicSpace = {
 const txtContent = 'Текст для предпросмотра\f## Примеры\nВторая страница'
 const docxContent =
   'ЛЕКЦИЯ 1. ВВЕДЕНИЕ\n\n1. Основные понятия\nТекст из DOCX\n\n    value = 1'
+const longSectionTitle = 'Вторая глава PDF '.repeat(20).trim()
 const material = {
   id: 'preview-fixture',
   title: 'Материал для предпросмотра.pdf',
@@ -112,7 +113,7 @@ test('material preview opens from the catalog, renders pages and handles access 
         if (current.file_type === 'pdf' && pdfStructureRequests++ === 0)
           return route.fulfill({ headers, json: { status: 'pending' } })
         const section = {
-          pdf: { title: 'Вторая глава PDF', page: 2, level: 1 },
+          pdf: { title: longSectionTitle, page: 2, level: 1 },
           docx: {
             title: 'Основные понятия',
             page: 1,
@@ -180,9 +181,9 @@ test('material preview opens from the catalog, renders pages and handles access 
   await icon.click()
   await expect(dialog).toBeVisible()
   expect(await dialog.boundingBox()).toEqual({
-    x: 300.5,
+    x: 489,
     y: 79,
-    width: 1319,
+    width: 942,
     height: 922,
   })
   await expect(dialog.getByText('PDF', { exact: true })).toHaveCSS(
@@ -204,7 +205,7 @@ test('material preview opens from the catalog, renders pages and handles access 
   await expect.poll(renderedPixel).toBe('0,0,0,255')
   await expect(dialog.getByText('Готовим оглавление…')).toBeVisible()
   const outline = dialog.getByRole('combobox', { name: 'Перейти к разделу' })
-  await outline.selectOption({ label: 'Вторая глава PDF · стр. 2' })
+  await outline.selectOption({ label: `${longSectionTitle} · стр. 2` })
   await expect(pageNumber).toHaveValue('2')
   await expect.poll(renderedPixel).toBe('255,255,255,255')
   await page.screenshot({ path: testInfo.outputPath('preview-pdf.png') })
@@ -227,6 +228,9 @@ test('material preview opens from the catalog, renders pages and handles access 
 
   const add = dialog.getByRole('button', { name: 'Добавить в пространство' })
   const menu = dialog.getByRole('group', { name: 'Личные пространства' })
+  const close = dialog.getByRole('button', {
+    name: 'Закрыть предпросмотр материала',
+  })
   await expect(menu).toBeHidden()
   await add.click()
   await expect(menu).toBeVisible()
@@ -253,6 +257,63 @@ test('material preview opens from the catalog, renders pages and handles access 
   await expect(add).toHaveAttribute('aria-expanded', 'false')
   await expect(dialog).toBeVisible()
 
+  const scale = dialog.getByRole('combobox', { name: 'Масштаб' })
+  const reduce = dialog.getByRole('button', { name: 'Уменьшить масштаб' })
+  const enlarge = dialog.getByRole('button', { name: 'Увеличить масштаб' })
+  const viewer = dialog.getByLabel('Область просмотра PDF')
+  for (const viewport of [
+    { width: 1920, height: 1080 },
+    { width: 1440, height: 900 },
+    { width: 1280, height: 800 },
+  ]) {
+    await page.setViewportSize(viewport)
+    const dialogBox = (await dialog.boundingBox())!
+    const closeBox = (await close.boundingBox())!
+    expect(closeBox.x + closeBox.width).toBeLessThan(
+      dialogBox.x + dialogBox.width
+    )
+    expect(await dialog.evaluate((element) => element.scrollWidth)).toBe(
+      await dialog.evaluate((element) => element.clientWidth)
+    )
+    await scale.selectOption('100')
+    const viewerBox = (await viewer.boundingBox())!
+    const baseWidth = Math.min(
+      620,
+      viewerBox.width,
+      (viewerBox.height * 612) / 792
+    )
+    const canvasWidth = () =>
+      canvas.evaluate((element) => element.getBoundingClientRect().width)
+    await expect
+      .poll(async () => Math.abs((await canvasWidth()) - baseWidth))
+      .toBeLessThan(1)
+    await expect
+      .poll(() =>
+        viewer.evaluate((element) => element.scrollWidth <= element.clientWidth)
+      )
+      .toBe(true)
+    await scale.selectOption('200')
+    await expect(enlarge).toBeDisabled()
+    await expect
+      .poll(async () => Math.abs((await canvasWidth()) - baseWidth * 2))
+      .toBeLessThan(1)
+    await expect
+      .poll(() =>
+        viewer.evaluate(
+          (element) => element.scrollHeight > element.clientHeight
+        )
+      )
+      .toBe(true)
+    await close.click({ trial: true })
+    await reduce.click()
+    await expect(scale).toHaveValue('150')
+    await scale.selectOption('50')
+    await expect(reduce).toBeDisabled()
+    await enlarge.click()
+    await expect(scale).toHaveValue('75')
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Скачать' }).click()
   expect((await download).suggestedFilename()).toBe(material.title)
@@ -268,11 +329,6 @@ test('material preview opens from the catalog, renders pages and handles access 
     await expect(dialog.getByRole('alert')).toHaveText(
       `Нет доступа к материалу (${status})`
     )
-    await expect(
-      page
-        .locator('[data-tone="error"]')
-        .getByText(`Нет доступа к материалу (${status})`, { exact: true })
-    ).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Скачать' })).toHaveCount(0)
     if (status === 403)
       await page.screenshot({
@@ -335,6 +391,8 @@ test('material preview opens from the catalog, renders pages and handles access 
     })
     await dialog.getByRole('button', { name: 'Увеличить шрифт' }).click()
     await expect(content).toHaveCSS('font-size', '15px')
+    await dialog.getByRole('button', { name: 'Уменьшить шрифт' }).click()
+    await expect(content).toHaveCSS('font-size', '12px')
     await page.keyboard.press('Escape')
   }
 
@@ -343,7 +401,7 @@ test('material preview opens from the catalog, renders pages and handles access 
   await expect(dialog.getByLabel('Текст материала')).toBeVisible()
   const compact = await dialog.boundingBox()
   expect(compact).not.toBeNull()
-  expect(compact!.width).toBeCloseTo(1704 * 0.687, 0)
+  expect(compact!.width).toBeCloseTo(942, 0)
   expect(compact!.height).toBeCloseTo((824 * 922) / 1080, 0)
   expect(compact!.x).toBeCloseTo((1704 - compact!.width) / 2, 0)
   expect(compact!.y).toBeCloseTo((824 - compact!.height) / 2, 0)

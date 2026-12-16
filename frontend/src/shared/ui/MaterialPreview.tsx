@@ -200,14 +200,8 @@ function MaterialPreviewDialog({
 
     function reportError(reason: unknown) {
       if (signal.aborted) return
-      const error = previewError(reason)
-      setPreview(error)
-      showError(
-        error.message,
-        error.status === 403 || error.status === 404
-          ? `Нет доступа к материалу (${error.status})`
-          : 'Не удалось открыть материал'
-      )
+      setShowSpaces(false)
+      setPreview(previewError(reason))
     }
 
     async function load() {
@@ -331,6 +325,13 @@ function MaterialPreviewDialog({
     setPageInput(undefined)
   }
 
+  function changeZoom(step: number) {
+    setZoom((level) => {
+      const index = zoomLevels.indexOf(level) + step
+      return zoomLevels[Math.max(0, Math.min(zoomLevels.length - 1, index))]
+    })
+  }
+
   async function download() {
     const controller = new AbortController()
     downloadRequest.current = controller
@@ -451,7 +452,7 @@ function MaterialPreviewDialog({
 
         <div className={styles.body}>
           {total > 0 && (
-            <div className={styles.controls}>
+            <div className={styles.controls} data-format={format}>
               {preview?.kind === 'pdf' || total > 1 ? (
                 <div className={styles.pagination}>
                   <button
@@ -517,7 +518,7 @@ function MaterialPreviewDialog({
                       : 'Уменьшить шрифт'
                   }
                   disabled={zoomIndex === 0}
-                  onClick={() => setZoom(zoomLevels[zoomIndex - 1])}
+                  onClick={() => changeZoom(-1)}
                 >
                   {preview?.kind === 'pdf' ? (
                     <ZoomOut size={16} aria-hidden="true" />
@@ -533,7 +534,7 @@ function MaterialPreviewDialog({
                       : 'Увеличить шрифт'
                   }
                   disabled={zoomIndex === zoomLevels.length - 1}
-                  onClick={() => setZoom(zoomLevels[zoomIndex + 1])}
+                  onClick={() => changeZoom(1)}
                 >
                   {preview?.kind === 'pdf' ? (
                     <ZoomIn size={16} aria-hidden="true" />
@@ -610,7 +611,7 @@ function MaterialPreviewDialog({
               </h3>
               {restricted && (
                 <p>
-                  Автор ограничил доступ к этому файлу или удалил его из общего
+                  Автор ограничил доступ к этому файлу или удалил его из Общего
                   каталога
                 </p>
               )}

@@ -36,20 +36,17 @@ export function Header({
   onSearchChange,
   showGreeting = false,
   compactProfile = false,
-  searchPlaceholder = 'Поиск...',
+  searchPlaceholder = 'Поиск',
   materialsCount,
 }: HeaderProps) {
   return (
     <header
       className={styles.header}
       data-greeting={showGreeting || undefined}
-      data-compact-profile={compactProfile || undefined}
-      data-catalog-search={
-        (!showGreeting && searchPlaceholder !== 'Поиск...') || undefined
-      }
+      data-compact-profile={compactProfile || showGreeting || undefined}
     >
       <label className={styles.search}>
-        <Search size={showGreeting ? 18 : 21} aria-hidden="true" />
+        <Search size={18} aria-hidden="true" />
         <input
           type="search"
           placeholder={searchPlaceholder}

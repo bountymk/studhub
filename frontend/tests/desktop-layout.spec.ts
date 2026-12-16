@@ -219,11 +219,34 @@ for (const viewport of [
     test('catalog and workspace screens and dialogs fit the viewport', async ({
       page,
     }) => {
+      const search = page.getByRole('searchbox', {
+        name: 'Поиск по документам и предметам',
+      })
+      const searchField = search.locator('..')
+      const navigation = page.getByRole('navigation', {
+        name: 'Основная навигация',
+      })
+      async function expectHeader() {
+        await expect(searchField).toHaveCSS('width', '580px')
+        await expect(searchField).toHaveCSS('border-radius', '25px')
+        await expect(searchField.locator('svg')).toHaveCSS('width', '18px')
+        for (const button of await navigation.getByRole('button').all()) {
+          await expect(button.locator('svg')).toHaveCSS('width', '18px')
+        }
+      }
+
+      await openScreen(
+        page,
+        '/',
+        page.getByRole('heading', { name: 'Ваши предметные пространства' })
+      )
+      await expectHeader()
       await openScreen(
         page,
         '/catalog',
         page.getByRole('heading', { name: 'Общий каталог' })
       )
+      await expectHeader()
       await openScreen(
         page,
         `/catalog?space_id=${space.id}`,
@@ -234,6 +257,7 @@ for (const viewport of [
         '/spaces',
         page.getByRole('heading', { name: 'Ваши предметные пространства' })
       )
+      await expectHeader()
       await page
         .getByRole('button', { name: 'Создать новое пространство' })
         .click()
