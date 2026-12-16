@@ -48,6 +48,7 @@ export function Home() {
   const userId = session?.user.id
   const [search, setSearch] = useState('')
   const [preview, setPreview] = useState<DashboardMaterialDto | null>(null)
+  const [addingMaterial, setAddingMaterial] = useState(false)
   const [dialog, setDialog] = useState<'create' | 'public' | 'upload' | null>(
     null
   )
@@ -329,9 +330,15 @@ export function Home() {
               <RecentSummaries
                 items={visibleMaterials}
                 spaceTitles={spaceTitles}
+                spaceSubjects={
+                  new Map(spaces.map((space) => [space.id, space.subject_name]))
+                }
                 additionsById={additionsById}
                 onPreview={setPreview}
-                onShare={handleShare}
+                onAdd={(material) => {
+                  setAddingMaterial(true)
+                  setPreview(material)
+                }}
               />
             )}
           </section>
@@ -339,7 +346,15 @@ export function Home() {
       </main>
 
       {preview && (
-        <MaterialPreview material={preview} onClose={() => setPreview(null)} />
+        <MaterialPreview
+          material={preview}
+          initiallyShowSpaces={addingMaterial}
+          onShare={() => void handleShare(preview)}
+          onClose={() => {
+            setAddingMaterial(false)
+            setPreview(null)
+          }}
+        />
       )}
       {dialog === 'upload' && <UploadModal isOpen onClose={closeDialog} />}
       {dialog === 'create' && (
@@ -381,7 +396,7 @@ function SpaceDeletionDetails({
   space: DashboardSpaceDto
   blocked: boolean
 }) {
-  const { icon: Icon, theme } = subjectLook(space.subject_name)
+  const { theme } = subjectLook(space.subject_name)
   const details = useQuery({
     queryKey: ['space', space.id],
     queryFn: ({ signal }) => getSpace(space.id, signal),
@@ -398,11 +413,7 @@ function SpaceDeletionDetails({
           data-subject={theme}
           aria-hidden="true"
         >
-          {theme === 'math' ? (
-            <Icon size={18} strokeWidth={1.9} />
-          ) : (
-            space.title.slice(0, 1).toLocaleUpperCase('ru')
-          )}
+          {space.title.slice(0, 1).toLocaleUpperCase('ru')}
         </span>
         <div>
           <strong>{space.title}</strong>

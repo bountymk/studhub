@@ -1,11 +1,5 @@
 import { useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  CalendarDays,
-  Share2,
-  UserRound,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarDays, Plus, Users } from 'lucide-react'
 import type { DashboardMaterialDto } from '@/shared/api/dashboard'
 import { materialFormat } from '@/shared/api/materials'
 import { formatSize } from '@/shared/lib/formatSize'
@@ -15,9 +9,10 @@ import styles from './RecentSummaries.module.scss'
 interface RecentSummariesProps {
   items: DashboardMaterialDto[]
   spaceTitles: ReadonlyMap<string, string>
+  spaceSubjects: ReadonlyMap<string, string>
   additionsById: ReadonlyMap<string, number>
   onPreview: (item: DashboardMaterialDto) => void
-  onShare: (item: DashboardMaterialDto) => void
+  onAdd: (item: DashboardMaterialDto) => void
 }
 
 const sortableColumns = [
@@ -29,42 +24,23 @@ type SortKey = (typeof sortableColumns)[number]['key']
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
-  month: 'short',
+  month: '2-digit',
   year: 'numeric',
 })
-const timeFormat = new Intl.DateTimeFormat('ru-RU', {
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
-function formatMaterialDate(value: string, today: string, yesterday: string) {
-  const date = new Date(value)
-  const day = date.toDateString()
-  if (day === today) return `Сегодня, ${timeFormat.format(date)}`
-  if (day === yesterday) return `Вчера, ${timeFormat.format(date)}`
-  return dateFormat
-    .formatToParts(date)
-    .filter(({ type }) => type !== 'literal')
-    .map(({ value }) => value.replace(/\.$/, ''))
-    .join(' ')
-}
 
 export function RecentSummaries({
   items,
   spaceTitles,
+  spaceSubjects,
   additionsById,
   onPreview,
-  onShare,
+  onAdd,
 }: RecentSummariesProps) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: 'uploaded',
     ascending: false,
   })
-  const now = new Date()
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
-  const formatDate = (value: string) =>
-    formatMaterialDate(value, now.toDateString(), yesterday.toDateString())
+  const formatDate = (value: string) => dateFormat.format(new Date(value))
 
   function sortValue(material: DashboardMaterialDto, key: SortKey) {
     switch (key) {
@@ -139,6 +115,10 @@ export function RecentSummaries({
               ? spaceTitles.get(item.space_id)
               : undefined
             const { theme } = subjectLook(item.subject_name)
+            const { icon: SpaceIcon, theme: spaceTheme } = subjectLook(
+              (item.space_id && spaceSubjects.get(item.space_id)) ||
+                item.subject_name
+            )
             const additions = additionsById.get(item.id)
             const initials = item.authors?.trim().slice(0, 2)
             const size =
@@ -146,7 +126,7 @@ export function RecentSummaries({
                 ? undefined
                 : formatSize(item.file_size_bytes)
             const volume =
-              item.page_count == null
+              sort.key === 'size' || item.page_count == null
                 ? (size ?? '—')
                 : `${item.page_count} стр.`
 
@@ -215,8 +195,12 @@ export function RecentSummaries({
                 </td>
                 <td>
                   {spaceTitle ? (
-                    <span className={styles.space} title={spaceTitle}>
-                      <span aria-hidden="true">%</span>
+                    <span
+                      className={styles.space}
+                      data-subject={spaceTheme}
+                      title={spaceTitle}
+                    >
+                      <SpaceIcon size={14} aria-hidden="true" />
                       <span className={styles.truncate}>{spaceTitle}</span>
                     </span>
                   ) : (
@@ -248,17 +232,17 @@ export function RecentSummaries({
                           : undefined
                       }
                     >
-                      <UserRound size={12} aria-hidden="true" />{' '}
+                      <Users size={14} aria-hidden="true" />
                       {additions ?? '—'}
                     </span>
                     <button
                       type="button"
-                      className={styles.share}
-                      aria-label={`Поделиться ${item.title}`}
-                      title="Поделиться"
-                      onClick={() => onShare(item)}
+                      className={styles.addButton}
+                      aria-label={`Добавить в пространство: ${item.title}`}
+                      title="Добавить в пространство"
+                      onClick={() => onAdd(item)}
                     >
-                      <Share2 size={16} aria-hidden="true" />
+                      <Plus size={20} aria-hidden="true" />
                     </button>
                   </div>
                 </td>

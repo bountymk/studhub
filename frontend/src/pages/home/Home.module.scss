@@ -13,7 +13,7 @@
   flex-direction: column;
   min-width: 0;
   width: 0;
-  padding: 25px clamp(30px, 4vw, 76px) 32px 30px;
+  padding: 24px 24px 32px;
 }
 
 .content {
@@ -22,7 +22,7 @@
   gap: 32px;
   width: 100%;
   min-width: 0;
-  padding-top: 13px;
+  padding-top: 14px;
 }
 
 .content > section {
@@ -33,7 +33,7 @@
 .sectionTitle {
   margin: 0 0 16px;
   color: #fff;
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 700;
   line-height: 31px;
   overflow-wrap: anywhere;
@@ -105,16 +105,16 @@
 
 .emptyActions {
   display: flex;
-  width: min(100%, 505px);
+  width: min(100%, 524px);
   flex-wrap: wrap;
   justify-content: center;
-  gap: 15px;
+  gap: 16px;
   margin-top: 10px;
 
   button {
     flex: 1 1 220px;
     min-width: 0;
-    max-width: 245px;
+    max-width: 254px;
     height: 42px;
     border-radius: 10px;
   }

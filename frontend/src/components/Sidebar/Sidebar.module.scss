@@ -140,46 +140,13 @@
   border-color: #202028;
 
   .navigation {
-    gap: 10px;
+    gap: 8px;
   }
 
   .navItem {
-    min-height: 46px;
-    padding-inline: 19px;
-    gap: 13px;
-
-    &:first-child svg {
-      visibility: hidden;
-    }
-
-    &:first-child::after {
-      position: absolute;
-      top: 50%;
-      left: 19px;
-      width: 17px;
-      height: 16px;
-      transform: translateY(-50%);
-      background: #00d2ff;
-      clip-path: polygon(
-        50% 0,
-        100% 44%,
-        88% 44%,
-        88% 96%,
-        60% 96%,
-        60% 61%,
-        40% 61%,
-        40% 96%,
-        12% 96%,
-        12% 44%,
-        0 44%
-      );
-      content: '';
-    }
-
-    &:nth-child(2) svg {
-      fill: currentColor;
-      stroke-width: 0;
-    }
+    min-height: 48px;
+    padding-inline: 15px;
+    gap: 14px;
   }
 
   .active {
@@ -188,14 +155,13 @@
     }
 
     &::before {
+      left: -4px;
       background: #00d2ff;
     }
   }
 
   .uploadButton {
-    min-height: 46px;
-    gap: 4px;
-    font-weight: 700;
+    min-height: 48px;
   }
 }
 
@@ -215,6 +181,10 @@
   }
 
   .sidebar[data-catalog] .logo {
+    margin-bottom: 56px;
+  }
+
+  .sidebar[data-dashboard] .logo {
     margin-bottom: 56px;
   }
 }

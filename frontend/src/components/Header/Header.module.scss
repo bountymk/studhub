@@ -69,15 +69,13 @@
 }
 
 .header[data-greeting] {
-  margin-inline-end: -14px;
-
   .search {
-    width: min(520px, 100%);
-    min-height: 44px;
+    width: min(580px, 100%);
+    min-height: 48px;
     padding: 0 16px;
     gap: 12px;
     border-radius: 25px;
-    background: $surface;
+    background: #222228;
 
     input {
       font-size: 14px;

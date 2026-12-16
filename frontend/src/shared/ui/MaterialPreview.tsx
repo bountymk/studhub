@@ -5,6 +5,7 @@ import {
   ArrowRight,
   LockKeyhole,
   Plus,
+  Share2,
   X,
   ZoomIn,
   ZoomOut,
@@ -39,6 +40,8 @@ interface MaterialPreviewProps {
   material: MaterialDto
   onClose: () => void
   onAdd?: (space: SpaceDto) => Promise<void>
+  onShare?: () => void
+  initiallyShowSpaces?: boolean
   linking?: boolean
 }
 
@@ -137,6 +140,8 @@ function MaterialPreviewDialog({
   material,
   onClose,
   onAdd,
+  onShare,
+  initiallyShowSpaces = false,
   linking,
 }: MaterialPreviewProps) {
   const [preview, setPreview] = useState<Preview>()
@@ -145,7 +150,7 @@ function MaterialPreviewDialog({
   const [requestedPage, setPage] = useState(1)
   const [pageInput, setPageInput] = useState<string>()
   const [zoom, setZoom] = useState(100)
-  const [showSpaces, setShowSpaces] = useState(false)
+  const [showSpaces, setShowSpaces] = useState(initiallyShowSpaces)
   const [downloading, setDownloading] = useState(false)
   const textViewer = useRef<HTMLPreElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -406,6 +411,11 @@ function MaterialPreviewDialog({
                 <ArrowDown size={15} aria-hidden="true" />
                 {downloading ? 'Скачиваем…' : 'Скачать'}
               </button>
+              {onShare && (
+                <button type="button" onClick={onShare} aria-label="Поделиться">
+                  <Share2 size={15} aria-hidden="true" />
+                </button>
+              )}
               <div ref={spacePicker} className={styles.spacePicker}>
                 <button
                   type="button"

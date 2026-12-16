@@ -336,7 +336,7 @@
 
   .dropdown {
     top: 100%;
-    right: -56px;
+    right: -51px;
     bottom: auto;
     width: 192px;
     min-width: 0;
@@ -345,6 +345,10 @@
     border-radius: 10px;
     background: #181820;
     box-shadow: none;
+  }
+
+  &:last-child .dropdown {
+    right: 0;
   }
 
   .dropdownItem {
