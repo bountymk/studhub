@@ -36,7 +36,8 @@ export function Sidebar({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const isDashboard = location.pathname === '/'
+  const isDashboard =
+    location.pathname === '/' || location.pathname === '/spaces'
   const queryClient = useQueryClient()
 
   // ID открытого пространства из маршрута /spaces/:id
@@ -138,8 +139,8 @@ export function Sidebar({
           onClick={onUpload ?? (() => setIsUploadModalOpen(true))}
         >
           <Plus
-            size={isDashboard ? 12 : 21}
-            strokeWidth={isDashboard ? 3 : 2}
+            size={location.pathname === '/' ? 12 : 21}
+            strokeWidth={location.pathname === '/' ? 3 : 2}
             aria-hidden="true"
           />
 

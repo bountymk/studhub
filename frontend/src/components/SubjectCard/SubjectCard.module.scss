@@ -336,9 +336,9 @@
 
   .dropdown {
     top: 100%;
-    right: -51px;
+    right: var(--subject-menu-offset, -51px);
     bottom: auto;
-    width: 192px;
+    width: var(--subject-menu-width, 192px);
     min-width: 0;
     padding: 0;
     border: 2px solid #25252f;
@@ -347,7 +347,8 @@
     box-shadow: none;
   }
 
-  &:last-child .dropdown {
+  &:last-child .dropdown,
+  &:nth-child(5n) .dropdown {
     right: 0;
   }
 
