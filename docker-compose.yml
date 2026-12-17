@@ -73,6 +73,8 @@ services:
       SUMMARY_MAX_TOTAL_SIZE_MB: ${SUMMARY_MAX_TOTAL_SIZE_MB:-50}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-${PUBLIC_SITE_URL:-http://localhost:${FRONTEND_PORT:-5173}}/backend}
       TEST_MAX_TOTAL_SIZE_MB: ${TEST_MAX_TOTAL_SIZE_MB:-20}
+      JOB_TTL_SECONDS: ${JOB_TTL_SECONDS:-86400}
+      JOB_MAX_PENDING_PER_USER: ${JOB_MAX_PENDING_PER_USER:-5}
     volumes:
       - material-files:/app/uploads
     ports:
@@ -114,6 +116,46 @@ services:
     cap_drop: ['ALL']
     cpus: 0.5
     mem_limit: 320m
+    restart: unless-stopped
+
+  background-worker:
+    build: ./backend
+    entrypoint: ['python', '/app/docker_entrypoint.py', '--database-only']
+    command: ['python', '-m', 'app.job_worker']
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      UPLOAD_DIR: /app/uploads
+      ML_SERVICE_URL: http://ml-api:8001
+      ML_TIMEOUT_SECONDS: ${ML_TIMEOUT_SECONDS:-180}
+      SUMMARY_MAX_MATERIALS: ${SUMMARY_MAX_MATERIALS:-32}
+      SUMMARY_MAX_TOTAL_SIZE_MB: ${SUMMARY_MAX_TOTAL_SIZE_MB:-50}
+      TEST_MAX_TOTAL_SIZE_MB: ${TEST_MAX_TOTAL_SIZE_MB:-20}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-${PUBLIC_SITE_URL:-http://localhost:${FRONTEND_PORT:-5173}}/backend}
+      JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-600}
+      JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-60}
+      JOB_WORKER_CONCURRENCY: ${JOB_WORKER_CONCURRENCY:-2}
+      JOB_POLL_INTERVAL: ${JOB_POLL_INTERVAL:-1}
+    volumes:
+      - material-files:/app/uploads
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import time; from pathlib import Path; raise SystemExit(time.time() - Path("/tmp/studyhub-background-worker.heartbeat").stat().st_mtime > 30)']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      db:
+        condition: service_healthy
+      material-permissions:
+        condition: service_completed_successfully
+    init: true
+    read_only: true
+    cap_drop: ['ALL']
+    cpus: 1.5
+    mem_limit: 768m
+    stop_grace_period: 20s
     restart: unless-stopped
 
   frontend:

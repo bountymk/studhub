@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     SUMMARY_MAX_TOTAL_SIZE_MB: int = Field(default=50, ge=1)
     PUBLIC_API_URL: str = "http://127.0.0.1:8000"
     TEST_MAX_TOTAL_SIZE_MB: int = Field(default=20, ge=1)
+    JOB_TTL_SECONDS: int = Field(default=86400, ge=60, le=604800)
+    JOB_LEASE_SECONDS: int = Field(default=60, ge=10, le=600)
+    JOB_TIMEOUT_SECONDS: int = Field(default=600, ge=10, le=3600)
+    JOB_MAX_PENDING_PER_USER: int = Field(default=5, ge=1, le=100)
+    JOB_WORKER_CONCURRENCY: int = Field(default=2, ge=1, le=8)
+    JOB_POLL_INTERVAL: float = Field(default=1, ge=0.1, le=10)
     # адреса фронта через запятую
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
 
