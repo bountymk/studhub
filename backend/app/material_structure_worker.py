@@ -14,8 +14,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.config import settings
 from app.core.database import SessionLocal, engine
 from app.models import Material
+from app.observability import configure_worker_logging
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("app.material_structure_worker")
 
 
 def _index_file(path: Path, file_type: str) -> dict:
@@ -66,7 +67,7 @@ def process_next(session_factory, upload_dir: Path) -> bool:
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_worker_logging("studyhub-material-structure-worker")
     if engine is None:
         raise SystemExit("DATABASE_URL is required")
     logger.info("Material preview structure worker started")
