@@ -7,6 +7,7 @@ from app.api.health import router as health_router
 from app.api.tests import router as tests_router
 from app.core.config import get_settings
 from app.core.errors import RETRYABLE_CODES, MLServiceError
+from app.observability import RequestLoggingMiddleware, lifespan
 
 
 def create_app() -> FastAPI:
@@ -14,11 +15,13 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
+        lifespan=lifespan,
         description="ML-сервис StudyHub: обработка документов, генерация тестов и разбор ответов.",
     )
     application.include_router(health_router)
     application.include_router(documents_router)
     application.include_router(tests_router)
+    application.add_middleware(RequestLoggingMiddleware)
 
     @application.exception_handler(MLServiceError)
     async def service_error(request: Request, exc: MLServiceError) -> JSONResponse:

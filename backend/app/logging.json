@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {
+    "json": {
+      "()": "app.observability.JsonFormatter",
+      "service": "studyhub-backend"
+    }
+  },
+  "handlers": {
+    "stdout": {
+      "class": "logging.StreamHandler",
+      "formatter": "json",
+      "stream": "ext://sys.stdout"
+    }
+  },
+  "root": {
+    "handlers": [
+      "stdout"
+    ],
+    "level": "WARNING"
+  },
+  "loggers": {
+    "app": {
+      "level": "INFO"
+    },
+    "uvicorn.error": {
+      "level": "WARNING"
+    },
+    "uvicorn.access": {
+      "level": "WARNING"
+    }
+  }
+}
