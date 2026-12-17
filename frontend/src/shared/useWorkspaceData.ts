@@ -1,16 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import type { SpaceDto } from './api/spaces'
+import { useSession } from './auth/useSession'
 import {
-  DATA_CHANGED_EVENT,
-  getMaterials,
-  type MaterialDto,
-} from './api/materials'
-import {
-  getMySpaces,
-  getSubjects,
-  getSubscribedSpaces,
-  type SpaceDto,
-  type SubjectDto,
-} from './api/spaces'
+  ownSpacesQueryOptions,
+  spaceMaterialsQuery,
+  subjectsQuery,
+  subscribedSpacesQueryOptions,
+} from './workspaceQueries'
 
 export interface WorkspaceSpace extends SpaceDto {
   isOwn: boolean
@@ -18,61 +14,27 @@ export interface WorkspaceSpace extends SpaceDto {
 }
 
 export function useWorkspaceData() {
-  const [spaces, setSpaces] = useState<WorkspaceSpace[]>([])
-  const [subjects, setSubjects] = useState<SubjectDto[]>([])
-  const [materials, setMaterials] = useState<MaterialDto[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
-  const reload = useCallback(() => {
-    setLoading(true)
-    setRevision((value) => value + 1)
-  }, [])
+  const { session } = useSession()
+  const userId = session?.user.id
+  const own = useQuery(ownSpacesQueryOptions(userId))
+  const subscribed = useQuery(subscribedSpacesQueryOptions(userId))
+  const subjects = useQuery(subjectsQuery)
+  const spaces = [
+    ...(own.data ?? []).map((space) => ({ ...space, isOwn: true })),
+    ...(subscribed.data ?? []).map((space) => ({ ...space, isOwn: false })),
+  ]
+  const contents = useQueries({
+    queries: spaces.map(({ id }) => spaceMaterialsQuery(id)),
+  })
+  const queries = [own, subscribed, subjects, ...contents]
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const signal = controller.signal
-    Promise.all([
-      getMySpaces(signal),
-      getSubscribedSpaces(signal),
-      getSubjects(signal),
-      getMaterials(undefined, signal),
-    ])
-      .then(async ([own, subscribed, subjectList, materialList]) => {
-        const allSpaces = [
-          ...own.map((space) => ({ ...space, isOwn: true })),
-          ...subscribed.map((space) => ({ ...space, isOwn: false })),
-        ]
-        const withCounts = await Promise.all(
-          allSpaces.map(async (space) => ({
-            ...space,
-            filesCount: (await getMaterials(space.id, signal)).length,
-          }))
-        )
-        if (signal.aborted) return
-        setSpaces(withCounts)
-        setSubjects(subjectList)
-        setMaterials(materialList)
-        setError('')
-      })
-      .catch((reason) => {
-        if (!signal.aborted)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Не удалось загрузить данные'
-          )
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [revision])
-
-  useEffect(() => {
-    window.addEventListener(DATA_CHANGED_EVENT, reload)
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, reload)
-  }, [reload])
-
-  return { spaces, subjects, materials, loading, error, reload }
+  return {
+    spaces: spaces.map((space, index): WorkspaceSpace => ({
+      ...space,
+      filesCount: contents[index].data?.length ?? 0,
+    })),
+    subjects: subjects.data ?? [],
+    loading: queries.some((query) => query.isPending),
+    error: queries.find((query) => query.isError)?.error?.message ?? '',
+  }
 }

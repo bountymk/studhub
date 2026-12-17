@@ -43,6 +43,7 @@ test('catalog keeps the table outline on the header and loads every public page 
   }, userId)
 
   const offsets: number[] = []
+  const listRequests: string[] = []
   await page.route(`${backend}/**`, async (route) => {
     const url = new URL(route.request().url())
     const headers = {
@@ -65,9 +66,23 @@ test('catalog keeps the table outline on the header and loads every public page 
         })
       case '/spaces':
       case '/spaces/public':
+        listRequests.push(url.pathname)
         return route.fulfill({ headers, json: [space] })
       case '/subjects':
+        listRequests.push(url.pathname)
         return route.fulfill({ headers, json: [subject] })
+      case '/materials':
+        listRequests.push(url.pathname + url.search)
+        return route.fulfill({ headers, json: materials })
+      case '/materials/upload-options':
+        listRequests.push(url.pathname)
+        return route.fulfill({
+          headers,
+          json: {
+            max_size_bytes: 20 * 1024 * 1024,
+            allowed_extensions: ['txt'],
+          },
+        })
       case '/api/v1/materials': {
         expect(url.searchParams.get('space_id')).toBe(space.id)
         const offset = Number(url.searchParams.get('offset'))
@@ -122,4 +137,34 @@ test('catalog keeps the table outline on the header and loads every public page 
     page.getByRole('button', { name: 'Лекция 62', exact: true })
   ).toBeVisible()
   expect(offsets).toEqual([0, 30, 60])
+
+  await page.getByRole('button', { name: 'Пространства', exact: true }).click()
+  const spaceCard = page.getByRole('button', {
+    name: `Открыть пространство: ${space.title}`,
+  })
+  await expect(spaceCard.locator('..')).toContainText('62 файла')
+
+  const openUpload = page.getByRole('button', {
+    name: 'Загрузить материал',
+    exact: true,
+  })
+  const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await openUpload.click()
+    await expect(upload.locator('select').first()).toContainText(space.title)
+    await upload.getByRole('button', { name: 'Отмена', exact: true }).click()
+    await expect(upload).toHaveCount(0)
+  }
+  await page.goBack()
+  await expect(badges.first()).toBeVisible()
+  expect(offsets).toEqual([0, 30, 60])
+  expect(listRequests.sort()).toEqual(
+    [
+      `/materials?space_id=${space.id}`,
+      '/materials/upload-options',
+      '/spaces',
+      '/spaces/public',
+      '/subjects',
+    ].sort()
+  )
 })
