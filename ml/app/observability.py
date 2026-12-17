@@ -83,5 +83,8 @@ class RequestLoggingMiddleware:
                 }
                 if error_type:
                     fields["error_type"] = error_type
-                logger.log(logging.ERROR if error_type or status_code >= 500 else logging.INFO,
-                           "", extra=fields)
+                logger.log(
+                    logging.ERROR if error_type or status_code >= 500 else logging.INFO,
+                    "",
+                    extra=fields,
+                )
