@@ -1,14 +1,14 @@
-import { useState, useMemo, useEffect } from 'react'
+import { Suspense, useState, useMemo } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Globe, Search, X } from 'lucide-react'
+import { type SpaceDto, type SubjectDto } from '@/shared/api/spaces'
 import {
-  getPublicSpaces,
-  type SpaceDto,
-  type SubjectDto,
-} from '@/shared/api/spaces'
-import { getMaterials } from '@/shared/api/materials'
+  publicSpacesQuery,
+  spaceMaterialsQuery,
+} from '@/shared/workspaceQueries'
 import { subjectLook } from '@/shared/subjects'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { SpacePreview } from '@/shared/ui/SpacePreview'
+import { SpacePreview } from '@/shared/ui/lazyDialogs'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
@@ -27,38 +27,15 @@ export function AddPublicSpace({
 }: AddPublicSpaceProps) {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('Все')
-  const [publicSpaces, setPublicSpaces] = useState<
-    (SpaceDto & { files: number })[]
-  >([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const {
+    data: publicSpaces,
+    isPending: loading,
+    error,
+  } = useQuery({
+    ...publicSpacesQuery,
+    enabled: isOpen,
+  })
   const [preview, setPreview] = useState<SpaceDto | null>(null)
-
-  useEffect(() => {
-    if (!isOpen) return
-    let active = true
-    getPublicSpaces()
-      .then((spaces) =>
-        Promise.all(
-          spaces.map(async (space) => ({
-            ...space,
-            files: (await getMaterials(space.id)).length,
-          }))
-        )
-      )
-      .then((spaces) => {
-        if (active) setPublicSpaces(spaces)
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Ошибка')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [isOpen])
 
   const filters = useMemo(
     () => ['Все', ...subjects.map((s) => s.name)],
@@ -73,7 +50,7 @@ export function AddPublicSpace({
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
     const hidden = new Set(hiddenIds)
 
-    return publicSpaces
+    return (publicSpaces ?? [])
       .filter((space) => !hidden.has(space.id))
       .map((space) => {
         const subject = subjectNames.get(space.subject_id) ?? ''
@@ -91,6 +68,12 @@ export function AddPublicSpace({
         return matchesFilter && matchesSearch
       })
   }, [search, activeFilter, publicSpaces, hiddenIds, subjectNames])
+  const contents = useQueries({
+    queries: filteredSpaces.map(({ id }) => ({
+      ...spaceMaterialsQuery(id),
+      enabled: isOpen,
+    })),
+  })
 
   function closePreview() {
     setPreview(null)
@@ -98,7 +81,7 @@ export function AddPublicSpace({
   }
 
   const showEmptyResults = !loading && !error && filteredSpaces.length === 0
-  const statusText = loading ? 'Загрузка…' : error
+  const statusText = loading ? 'Загрузка…' : error?.message
 
   if (!isOpen) return null
 
@@ -168,7 +151,7 @@ export function AddPublicSpace({
               <div className={styles.list}>
                 <h3 className={styles.listTitle}>Доступные пространства</h3>
 
-                {filteredSpaces.map((space) => (
+                {filteredSpaces.map((space, index) => (
                   <div
                     key={space.id}
                     className={`${styles.card} ${styles[space.theme]}`}
@@ -189,7 +172,8 @@ export function AddPublicSpace({
                       {/* автора и счётчиков пока нет в API */}
                       <span className={styles.cardMeta}>Автор: —</span>
                       <span className={styles.cardDetails}>
-                        {space.files} файла, — тестов, — выжимки
+                        {contents[index].data?.length ?? '—'} файла, — тестов, —
+                        выжимки
                       </span>
                     </div>
 
@@ -223,17 +207,19 @@ export function AddPublicSpace({
           </footer>
         </section>
       </div>
-      {preview && (
-        <SpacePreview
-          key={preview.id}
-          space={preview}
-          subject={subjectNames.get(preview.subject_id)}
-          canSubscribe
-          onBack={() => setPreview(null)}
-          onClose={closePreview}
-          onSubscribed={closePreview}
-        />
-      )}
+      <Suspense fallback={null}>
+        {preview && (
+          <SpacePreview
+            key={preview.id}
+            space={preview}
+            subject={subjectNames.get(preview.subject_id)}
+            canSubscribe
+            onBack={() => setPreview(null)}
+            onClose={closePreview}
+            onSubscribed={closePreview}
+          />
+        )}
+      </Suspense>
     </>
   )
 }

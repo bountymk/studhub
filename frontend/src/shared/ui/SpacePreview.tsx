@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query'
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
 import { toast } from './toasts'
@@ -25,7 +27,7 @@ import { saveSummaryCopy } from '@/shared/api/summaries'
 import { copyTest } from '@/shared/api/tests'
 import { subjectLook } from '@/shared/subjects'
 import { CopySpaceButton } from './CopySpaceButton'
-import { MaterialPreview } from './MaterialPreview'
+import { MaterialPreview } from './lazyDialogs'
 import { Modal } from './Modal'
 import styles from './Preview.module.scss'
 import { showError } from './errorNoticeEvents'
@@ -33,9 +35,7 @@ import { showError } from './errorNoticeEvents'
 const filesPerSlide = 3
 
 type Summary = { id: string; title: string; content: string }
-type CopyItem =
-  | { kind: 'test'; id: string }
-  | ({ kind: 'summary' } & Summary)
+type CopyItem = { kind: 'test'; id: string } | ({ kind: 'summary' } & Summary)
 
 const copyLabels = {
   test: {
@@ -77,7 +77,6 @@ export function SpacePreview({
   const [fileStart, setFileStart] = useState(0)
   const [copyId, setCopyId] = useState<string | null>(null)
   const backButton = useRef<HTMLButtonElement>(null)
-  const queryClient = useQueryClient()
 
   useEffect(() => {
     const opener = document.activeElement
@@ -98,7 +97,7 @@ export function SpacePreview({
       }
     },
     onSuccess: () => {
-      notifyDataChanged()
+      notifyDataChanged('subscriptions')
       toast.success('Пространство добавлено')
     },
     onError: (error) =>
@@ -116,13 +115,7 @@ export function SpacePreview({
       else await saveSummaryCopy(destination.id, space.title, item)
     },
     onSuccess: (_, { item, destination }) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['space', destination.id],
-      })
-      void queryClient.invalidateQueries({
-        queryKey: ['space-preview', destination.id],
-      })
-      notifyDataChanged()
+      notifyDataChanged(item.kind === 'test' ? 'tests' : 'materials')
       setCopyId((current) =>
         current === `${item.kind}:${item.id}` ? null : current
       )
@@ -147,8 +140,8 @@ export function SpacePreview({
   function copyButton(item: CopyItem, label: string) {
     const id = `${item.kind}:${item.id}`
     const activeCopy = copy.isPending ? copy.variables : undefined
-    const copyingThis = activeCopy?.item.id === item.id &&
-      activeCopy.item.kind === item.kind
+    const copyingThis =
+      activeCopy?.item.id === item.id && activeCopy.item.kind === item.kind
     return (
       <CopySpaceButton
         label={label}
@@ -432,12 +425,14 @@ export function SpacePreview({
           </div>
         </div>
       </Modal>
-      {material && (
-        <MaterialPreview
-          material={material}
-          onClose={() => setMaterial(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {material && (
+          <MaterialPreview
+            material={material}
+            onClose={() => setMaterial(null)}
+          />
+        )}
+      </Suspense>
     </>
   )
 }

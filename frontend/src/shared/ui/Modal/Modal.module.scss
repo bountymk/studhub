@@ -16,7 +16,8 @@
   z-index: 10000;
 }
 
-.modal {
+// Let each dialog override the defaults regardless of lazy stylesheet order.
+:where(.modal) {
   position: relative;
   z-index: 10001;
 

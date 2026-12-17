@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -16,8 +16,7 @@ import {
 import { toast } from '@/shared/ui/toasts'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
-import { DeleteMaterialDialog } from '@/pages/materials/DeleteMaterialDialog'
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { MaterialPreview } from '@/shared/ui/lazyDialogs'
 import { showError } from '@/shared/ui/errorNoticeEvents'
 import { confirmAction, promptSpaceName } from '@/shared/ui/actionDialogs'
 import {
@@ -29,13 +28,11 @@ import {
   deleteSpace,
   getPublicSpacePreview,
   getSpace,
-  getSubjects,
   updateSpace,
   type SpaceUpdateDto,
   type SpaceDetailsDto,
 } from '@/shared/api/spaces'
 import {
-  getMaterials,
   materialFormat,
   notifyDataChanged,
   removeMaterialFromSpace,
@@ -45,12 +42,21 @@ import { subjectLook } from '@/shared/subjects'
 import { useSession } from '@/shared/auth/useSession'
 import { recordSpaceVisit } from '@/shared/spaceVisits'
 import { ownMaterialsQueryKey } from '@/shared/useOwnMaterials'
+import { spaceMaterialsQuery, subjectsQuery } from '@/shared/workspaceQueries'
 import { SpaceSkeleton } from './SpaceSkeleton'
-import {
-  TestGenerationModal,
-  type TestGenerationSettings,
-} from './TestGenerationModal'
+import type { TestGenerationSettings } from './TestGenerationModal'
 import styles from './SpaceDetailPage.module.scss'
+
+const DeleteMaterialDialog = lazy(() =>
+  import('@/pages/materials/DeleteMaterialDialog').then(
+    ({ DeleteMaterialDialog }) => ({ default: DeleteMaterialDialog })
+  )
+)
+const TestGenerationModal = lazy(() =>
+  import('./TestGenerationModal').then(({ TestGenerationModal }) => ({
+    default: TestGenerationModal,
+  }))
+)
 
 interface SpaceTestDto {
   id: string
@@ -96,15 +102,11 @@ export function SpaceDetailPage() {
   })
 
   const materialsQuery = useQuery({
-    queryKey: ['space-materials', id],
-    queryFn: ({ signal }) => getMaterials(id, signal),
+    ...spaceMaterialsQuery(id ?? ''),
     enabled: Boolean(id),
   })
 
-  const subjectsQuery = useQuery({
-    queryKey: ['subjects'],
-    queryFn: ({ signal }) => getSubjects(signal),
-  })
+  const subjectList = useQuery(subjectsQuery)
 
   const testsQuery = spaceQuery
 
@@ -116,7 +118,7 @@ export function SpaceDetailPage() {
     }
   }, [userId, viewedSpaceId, spaceQuery.isError])
 
-  const subjects = subjectsQuery.data ?? []
+  const subjects = subjectList.data ?? []
   const allMaterials = useMemo(
     () => materialsQuery.data ?? [],
     [materialsQuery.data]
@@ -261,15 +263,8 @@ export function SpaceDetailPage() {
   const updateMutation = useMutation({
     mutationFn: (data: SpaceUpdateDto) => updateSpace(id!, data),
 
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['space', id],
-      })
-
-      await queryClient.invalidateQueries({
-        queryKey: ['workspace'],
-      })
-      notifyDataChanged()
+    onSuccess: () => {
+      notifyDataChanged('spaces')
 
       toast.success('Пространство обновлено')
     },
@@ -283,7 +278,7 @@ export function SpaceDetailPage() {
     mutationFn: () => deleteSpace(id!),
 
     onSuccess: () => {
-      notifyDataChanged()
+      notifyDataChanged('spaces')
       toast.success('Пространство удалено')
       navigate('/spaces')
     },
@@ -335,12 +330,7 @@ export function SpaceDetailPage() {
       showError(error.message || 'Не удалось убрать материал')
     },
 
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ['space-materials', id],
-      })
-      await queryClient.invalidateQueries({ queryKey: ['space', id] })
-
+    onSuccess: () => {
       notifyDataChanged()
       toast.success('Материал убран из пространства')
     },
@@ -361,11 +351,6 @@ export function SpaceDetailPage() {
     )
     setDeletingMaterial(null)
     if (preview?.id === materialId) setPreview(null)
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['space', id] }),
-      queryClient.invalidateQueries({ queryKey: ['space-materials', id] }),
-      queryClient.invalidateQueries({ queryKey: ownKey }),
-    ])
     notifyDataChanged()
     toast.success('Материал удалён')
   }
@@ -832,31 +817,35 @@ export function SpaceDetailPage() {
             </div>
           </section>
 
-          <TestGenerationModal
-            isOpen={isTestModalOpen}
-            onClose={() => setIsTestModalOpen(false)}
-            materials={allMaterials}
-            isGenerating={testMutation.isPending}
-            onGenerate={(settings) => testMutation.mutate(settings)}
-          />
-          {preview && (
-            <MaterialPreview
-              material={preview}
-              onClose={() => setPreview(null)}
-            />
-          )}
-          {deletingMaterial && (
-            <DeleteMaterialDialog
-              material={deletingMaterial}
-              subject={
-                subjects.find(
-                  (subject) => subject.id === deletingMaterial.subject_id
-                )?.name
-              }
-              onClose={() => setDeletingMaterial(null)}
-              onDeleted={handleMaterialDeleted}
-            />
-          )}
+          <Suspense fallback={null}>
+            {isTestModalOpen && (
+              <TestGenerationModal
+                isOpen
+                onClose={() => setIsTestModalOpen(false)}
+                materials={allMaterials}
+                isGenerating={testMutation.isPending}
+                onGenerate={(settings) => testMutation.mutate(settings)}
+              />
+            )}
+            {preview && (
+              <MaterialPreview
+                material={preview}
+                onClose={() => setPreview(null)}
+              />
+            )}
+            {deletingMaterial && (
+              <DeleteMaterialDialog
+                material={deletingMaterial}
+                subject={
+                  subjects.find(
+                    (subject) => subject.id === deletingMaterial.subject_id
+                  )?.name
+                }
+                onClose={() => setDeletingMaterial(null)}
+                onDeleted={handleMaterialDeleted}
+              />
+            )}
+          </Suspense>
         </div>
       </main>
     </div>
