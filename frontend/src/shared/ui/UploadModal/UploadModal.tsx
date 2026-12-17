@@ -29,7 +29,7 @@ interface UploadModalProps {
   defaultSpaceId?: string
 }
 
-const fileTitle = (file: File) => file.name.replace(/\.[^/.]+$/, '').trim()
+const fileTitle = (file: File) => file.name.trim()
 const fileExtension = (file: File) =>
   file.name.split('.').pop()?.toLowerCase() ?? ''
 
@@ -87,7 +87,7 @@ export function UploadModal({
   const submittingRef = useRef(false)
   const [files, setFiles] = useState<File[]>([])
   const [title, setTitle] = useState('')
-  const [author, setAuthor] = useState('')
+  const [author, setAuthor] = useState('Не указан')
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const [selectedSpaceId, setSelectedSpaceId] = useState('')
   const [spaces, setSpaces] = useState<SpaceDto[]>([])
@@ -111,7 +111,7 @@ export function UploadModal({
     if (isOpen) {
       setFiles([])
       setTitle('')
-      setAuthor('')
+      setAuthor('Не указан')
       setSelectedSpaceId(defaultSpaceId)
       setDuplicate(null)
       setCheckedFile(null)
@@ -186,7 +186,7 @@ export function UploadModal({
     setCheckedFile(null)
     setFiles(next)
     setTitle(next.length === 1 ? fileTitle(next[0]) : '')
-    setAuthor('')
+    setAuthor('Не указан')
   }
 
   function openFilePicker(replace = false) {
@@ -222,7 +222,8 @@ export function UploadModal({
       }
       if (
         next.length > 1 &&
-        (!fileTitle(item) || Array.from(fileTitle(item)).length > 200)
+        (!item.name.replace(/\.[^/.]+$/, '').trim() ||
+          Array.from(fileTitle(item)).length > 200)
       ) {
         toast.warning('Название файла должно содержать от 1 до 200 символов', {
           description: item.name,

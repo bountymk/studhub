@@ -108,12 +108,13 @@ def test_batch_saves_all_formats_metadata_and_bytes_once(
         assert row["user_id"] == str(data.owner)
         assert row["subject_id"] == str(data.subject_id)
         assert row["is_public"] is public
-        assert row["title"] == Path(original).stem
+        assert row["title"] == original
         assert row["file_type"] == extension
         assert row["file_size_bytes"] == len(content)
         assert row["file_url"] == f"/materials/{row['id']}/file"
         assert row["created_at"]
-        assert row["authors"] is row["description"] is None
+        assert row["authors"] == "Не указан"
+        assert row["description"] is None
         assert (uploads / f"{row['id']}.{extension}").read_bytes() == content
         stored = db_session.get(Material, uuid.UUID(row["id"]))
         assert stored.title == row["title"] and stored.file_url == row["file_url"]
@@ -192,7 +193,7 @@ def test_batch_ignores_spoofed_author_subject_visibility_and_path(db_client, dat
     )
     assert row["space_id"] == str(data.space_id) and row["is_public"] is False
     assert (
-        row["file_url"] == f"/materials/{row['id']}/file" and row["title"] == "lecture"
+        row["file_url"] == f"/materials/{row['id']}/file" and row["title"] == "lecture.txt"
     )
 
 

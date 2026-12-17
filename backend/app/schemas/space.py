@@ -1,24 +1,29 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.material import MaterialRead
 from app.schemas.space_summary import SpaceSummaryRead as GeneratedSpaceSummaryRead
 
 
+SpaceTitle = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$",
+)]
+
+
 class SpaceCreate(BaseModel):
     # user_id не принимаем от клиента: он берётся из токена
     subject_id: uuid.UUID
-    title: str = Field(min_length=1, max_length=200)
+    title: SpaceTitle
     is_public: bool = False
 
 
 class SpaceUpdate(BaseModel):
     # все поля необязательные: меняется только то, что передано; user_id не принимаем
     subject_id: uuid.UUID | None = None
-    title: str | None = Field(default=None, min_length=1, max_length=200)
+    title: SpaceTitle | None = None
     is_public: bool | None = None
 
 

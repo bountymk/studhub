@@ -50,6 +50,7 @@ export function EditMaterialDialog({
   const titleRef = useRef<HTMLInputElement>(null)
   const formId = useId()
   const [title, setTitle] = useState(material.title)
+  const [authors, setAuthors] = useState(material.authors ?? 'Не указан')
   const [subjectId, setSubjectId] = useState(material.subject_id)
   const [titleError, setTitleError] = useState<string>()
   const [subjectError, setSubjectError] = useState<string>()
@@ -66,7 +67,8 @@ export function EditMaterialDialog({
 
   const titleChanged = title.trim() !== material.title.trim()
   const subjectChanged = subjectId !== material.subject_id
-  const hasChanges = titleChanged || subjectChanged
+  const authorChanged = authors.trim() !== (material.authors ?? 'Не указан')
+  const hasChanges = titleChanged || subjectChanged || authorChanged
   const hasCurrentSubject = subjects.some(
     (subject) => subject.id === material.subject_id
   )
@@ -114,6 +116,7 @@ export function EditMaterialDialog({
 
     const changes: MaterialUpdateDto = {}
     if (titleChanged) changes.title = trimmedTitle
+    if (authorChanged) changes.authors = authors.trim()
     if (subjectChanged) changes.subject_id = subjectId
     mutation.mutate(changes)
   }
@@ -201,7 +204,11 @@ export function EditMaterialDialog({
           </label>
           <label className={styles.field}>
             Автор(ы) / преподаватель
-            <input value={material.authors ?? '—'} readOnly />
+            <input
+              value={authors}
+              maxLength={500}
+              onChange={(event) => setAuthors(event.target.value)}
+            />
           </label>
           <div className={styles.field}>
             <label htmlFor={formId + '-subject'}>Предмет / раздел</label>
@@ -244,7 +251,7 @@ export function EditMaterialDialog({
           </div>
         </div>
         <p className={styles.hint} id={formId + '-hint'}>
-          В этом окне можно изменить название и предмет.
+          В этом окне можно изменить название, автора и предмет.
         </p>
 
         <div className={styles.fileDetails}>
