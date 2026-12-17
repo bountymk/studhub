@@ -151,6 +151,8 @@ test('batch uploads report results and share the modal backdrop and page greetin
         expect(await request.headerValue('authorization')).toBe(
           'Bearer batch-test-token'
         )
+        if (attempts === 0)
+          expect(multipart).toMatch(/name="is_public"\r?\n\r?\ntrue/)
         attempts++
         if (attempts === 1)
           return route.fulfill({
@@ -194,7 +196,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
     .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const upload = page.getByRole('dialog', { name: 'Загрузка материала' })
   await expect(upload.locator('..')).toHaveCSS(
     'background-color',
     'rgba(0, 0, 0, 0.6)'
@@ -223,6 +225,12 @@ test('batch uploads report results and share the modal backdrop and page greetin
   ])
   await upload.getByRole('button', { name: 'Убрать файл extra.txt' }).click()
   await upload.getByLabel('Целевое пространство').selectOption(space.id)
+  const visibility = upload.getByRole('switch', {
+    name: 'Публичность загружаемых файлов',
+  })
+  await expect(visibility).not.toBeChecked()
+  await visibility.click()
+  await expect(visibility).toBeChecked()
   const submit = upload.getByRole('button', {
     name: 'Загрузить файлы (2)',
     exact: true,

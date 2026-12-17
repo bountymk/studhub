@@ -108,27 +108,43 @@
   scrollbar-gutter: stable;
 }
 
-.materialActions {
-  display: grid;
-  gap: 5px;
-  justify-items: end;
-}
-
 .privacy {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
   color: $text-secondary;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
+
+  span,
+  svg:last-of-type {
+    color: #f87171;
+  }
+
+  &[data-public='true'] {
+    span,
+    svg:first-of-type {
+      color: #34d399;
+    }
+
+    svg:last-of-type {
+      color: $text-muted;
+    }
+  }
+}
+
+@container (max-width: 1100px) {
+  .privacy :is(svg, span) {
+    display: none;
+  }
 }
 
 .privacySwitch {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  width: 30px;
-  height: 17px;
+  width: 38px;
+  height: 20px;
   padding: 2px;
   border: 0;
   border-radius: 12px;
@@ -151,6 +167,7 @@
 
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
 
   button {
@@ -181,6 +198,10 @@
       color: $subject-english-icon;
     }
   }
+
+  button:nth-child(2) {
+    color: $subject-physics-icon;
+  }
 }
 
 .status {
@@ -202,6 +223,7 @@
 
 .empty {
   min-height: min(52vh, 560px);
+  margin-top: 8px;
   border: 1px solid $input-border;
   border-radius: 12px;
   background: $input-bg;
@@ -213,7 +235,7 @@
   align-content: center;
   justify-items: center;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 4px;
   padding: 32px 20px;
   border: 1px solid $input-border;
   border-radius: 16px;

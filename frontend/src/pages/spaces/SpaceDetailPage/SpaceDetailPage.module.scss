@@ -1,4 +1,41 @@
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/tag-colors' as *;
+
+.detachDocument,
+.detachExplanation {
+    padding: 12px 15px;
+    border: 1px solid $input-border;
+    border-radius: 12px;
+    background: $surface;
+    overflow-wrap: anywhere;
+}
+
+.detachDocument {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    > span {
+        padding: 6px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        @include format-tag-colors;
+    }
+
+    small {
+        display: block;
+        color: $text-secondary;
+    }
+}
+
+.detachExplanation ul {
+    display: grid;
+    gap: 4px;
+    padding: 8px 0 0 16px;
+    color: $text-secondary;
+    font-size: 13px;
+}
 
 .dashboard {
     display: flex;

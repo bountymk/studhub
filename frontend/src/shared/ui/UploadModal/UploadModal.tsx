@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
 import { Modal } from '../Modal'
-import { UploadCloud, Trash2, AlertCircle, ChevronDown } from 'lucide-react'
+import {
+  Upload,
+  Trash2,
+  AlertCircle,
+  ChevronDown,
+  Lock,
+  LockOpen,
+} from 'lucide-react'
 import { ApiError } from '@/shared/api/http'
 import {
   getMySpaces,
@@ -90,6 +97,7 @@ export function UploadModal({
   const [author, setAuthor] = useState('')
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const [selectedSpaceId, setSelectedSpaceId] = useState('')
+  const [visibility, setVisibility] = useState<boolean>()
   const [spaces, setSpaces] = useState<SpaceDto[]>([])
   const [options, setOptions] = useState<{
     max_size_bytes: number
@@ -113,6 +121,7 @@ export function UploadModal({
       setTitle('')
       setAuthor('')
       setSelectedSpaceId(defaultSpaceId)
+      setVisibility(undefined)
       setDuplicate(null)
       setCheckedFile(null)
       setError('')
@@ -234,6 +243,7 @@ export function UploadModal({
   }
 
   const destination = spaces.find((space) => space.id === selectedSpaceId)
+  const isPublic = visibility ?? destination?.is_public ?? false
   const subject = subjects.find((item) => item.id === destination?.subject_id)
   const canSubmit = Boolean(
     destination &&
@@ -253,7 +263,11 @@ export function UploadModal({
     setError('')
     try {
       if (isBatch) {
-        const uploaded = await uploadMaterials(selectedSpaceId, files)
+        const uploaded = await uploadMaterials(
+          selectedSpaceId,
+          files,
+          visibility
+        )
         toast.success('Файлы загружены', {
           description: `В пространство «${destination.title}» добавлено файлов: ${uploaded.length}`,
         })
@@ -267,6 +281,7 @@ export function UploadModal({
           author: author.trim(),
           description: '',
           spaceId: selectedSpaceId,
+          isPublic: visibility,
         })
         notifyMaterialAdded(destination.title, title.trim())
       }
@@ -309,8 +324,23 @@ export function UploadModal({
   return (
     <Modal
       isOpen={isOpen}
-      title="Загрузка материалов"
+      title="Загрузка материала"
       showClose
+      headerActions={
+        <div className={styles.privacy}>
+          <LockOpen size={14} aria-hidden="true" />
+          <button
+            type="button"
+            className={styles.privacySwitch}
+            role="switch"
+            aria-label="Публичность загружаемых файлов"
+            aria-checked={isPublic}
+            disabled={!destination || busy || isDuplicate}
+            onClick={() => setVisibility(!isPublic)}
+          />
+          <Lock size={14} aria-hidden="true" />
+        </div>
+      }
       onClose={busy ? undefined : onClose}
       className={styles.uploadModal}
     >
@@ -334,7 +364,11 @@ export function UploadModal({
             selectFiles(event.dataTransfer.files)
           }}
         >
-          <UploadCloud size={48} className={styles.dropzoneIcon} />
+          <Upload
+            size={40}
+            className={styles.dropzoneIcon}
+            aria-hidden="true"
+          />
           <p className={styles.dropzoneText}>
             Перетащите файлы сюда или выберите на компьютере
           </p>
@@ -458,7 +492,7 @@ export function UploadModal({
           )}
 
           <div className={styles.inputGroup}>
-            <label htmlFor="upload-subject">Предмет</label>
+            <label htmlFor="upload-subject">Предмет / Раздел</label>
             <input
               type="text"
               placeholder="Определяется по выбранному пространству"

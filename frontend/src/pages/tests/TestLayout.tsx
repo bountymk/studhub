@@ -35,7 +35,7 @@ export function TestLayout({
 
   return (
     <div className={styles.layout}>
-      <Sidebar showUpload={!isResult} />
+      <Sidebar />
       <main className={styles.main}>
         <header className={styles.toolbar}>
           <Link className={styles.button} to={returnPath}>

@@ -70,6 +70,30 @@ def assert_empty(db_session, data, uploads):
     assert not uploads.exists() or list(uploads.iterdir()) == []
 
 
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("public", [False, True])
+def test_upload_visibility_overrides_space_default(db_client, db_session, data, batch, public):
+    data.space.is_public = not public
+    db_session.flush()
+    fields = {"is_public": str(public).lower()}
+    if batch:
+        fields["space_id"] = str(data.space_id)
+        url, field = URL, "files"
+    else:
+        url, field = f"/spaces/{data.space_id}/materials", "file"
+    response = db_client.post(
+        url,
+        data=fields,
+        files={field: ("lecture.txt", b"Lecture", "text/plain")},
+        headers=auth_header(make_token(data.owner)),
+    )
+    assert response.status_code == 201
+    material = response.json()[0] if batch else response.json()
+    assert material["is_public"] is public
+    assert records(db_session, data.space_id)[0].is_public is public
+    assert data.space.is_public is not public
+
+
 def pdf():
     stream = io.BytesIO()
     document = canvas.Canvas(stream)

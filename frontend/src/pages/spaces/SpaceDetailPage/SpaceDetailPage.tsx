@@ -42,6 +42,7 @@ import {
   type MaterialDto,
 } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
+import { formatSize } from '@/shared/lib/formatSize'
 import { useSession } from '@/shared/auth/useSession'
 import { recordSpaceVisit } from '@/shared/spaceVisits'
 import { ownMaterialsQueryKey } from '@/shared/useOwnMaterials'
@@ -680,8 +681,71 @@ export function SpaceDetailPage() {
                                             if (
                                               await confirmAction(
                                                 'Убрать материал из пространства?',
-                                                'Сам файл останется в каталоге.',
-                                                'Убрать материал'
+                                                undefined,
+                                                'Убрать из пространства',
+                                                {
+                                                  dashboard: true,
+                                                  danger: true,
+                                                  details: (
+                                                    <>
+                                                      <div
+                                                        className={
+                                                          styles.detachDocument
+                                                        }
+                                                      >
+                                                        <span
+                                                          data-format={materialFormat(
+                                                            material.file_type
+                                                          ).toLowerCase()}
+                                                        >
+                                                          {materialFormat(
+                                                            material.file_type
+                                                          )}
+                                                        </span>
+                                                        <div>
+                                                          <strong>
+                                                            {material.title}
+                                                          </strong>
+                                                          <small>
+                                                            Пространство:{' '}
+                                                            {space.title}
+                                                            {material.file_size_bytes !=
+                                                            null
+                                                              ? ' • ' +
+                                                                formatSize(
+                                                                  material.file_size_bytes
+                                                                )
+                                                              : ''}
+                                                          </small>
+                                                        </div>
+                                                      </div>
+                                                      <div
+                                                        className={
+                                                          styles.detachExplanation
+                                                        }
+                                                      >
+                                                        <strong>
+                                                          Что произойдёт после
+                                                          подтверждения
+                                                        </strong>
+                                                        <ul>
+                                                          <li>
+                                                            Файл будет отвязан
+                                                            от пространства «
+                                                            {space.title}».
+                                                          </li>
+                                                          <li>
+                                                            Исходный файл и его
+                                                            связи с другими
+                                                            пространствами
+                                                            сохранятся, если они
+                                                            ещё существуют.
+                                                          </li>
+                                                        </ul>
+                                                      </div>
+                                                    </>
+                                                  ),
+                                                }
                                               )
                                             ) {
                                               removeMutation.mutate(material.id)

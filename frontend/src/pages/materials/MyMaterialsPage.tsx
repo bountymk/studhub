@@ -5,6 +5,7 @@ import { toast } from '@/shared/ui/toasts'
 import { Header } from '@/components/Header/Header'
 import {
   MaterialsTable,
+  type MaterialSortColumn,
   MaterialRow,
 } from '@/components/MaterialsTable/MaterialsTable'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -76,12 +77,20 @@ export function MyMaterialsPage() {
   const [deleting, setDeleting] = useState<MaterialDto | null>(null)
   const [privacyPending, setPrivacyPending] = useState<Set<string>>(new Set())
   const [subjectId, setSubjectId] = useState('')
+  const [sort, setSort] = useState<{
+    key: MaterialSortColumn
+    ascending: boolean
+  }>({ key: 'date', ascending: false })
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
   )
   const [rowLimit, setRowLimit] = useState(ROWS_PER_BATCH)
   const scrollArea = useRef<HTMLDivElement>(null)
   const listEnd = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    scrollArea.current?.scrollTo(0, 0)
+  }, [sort])
 
   const ownMaterials = materialsQuery.data ?? []
   const subjects = contextQuery.data?.subjects ?? []
@@ -113,14 +122,13 @@ export function MyMaterialsPage() {
         ].some((value) => value?.toLocaleLowerCase('ru').includes(needle)))
     )
   })
-  const visibleBatch = visible.slice(0, rowLimit)
   const loading = materialsQuery.isPending || contextQuery.isPending
   const error = materialsQuery.error ?? contextQuery.error
   const noMaterials = !loading && !error && ownMaterials.length === 0
   const hasMore = !loading && !error && visible.length > rowLimit
   const publicSpacesInView = [
     ...new Set(
-      visibleBatch
+      visible
         .filter((material) => material.is_public)
         .map((material) => material.space_id)
         .filter((spaceId): spaceId is string => spaceId !== null)
@@ -136,6 +144,22 @@ export function MyMaterialsPage() {
   const additionsById = new Map(
     additionsQueries.flatMap((query) => (query.data ? [...query.data] : []))
   )
+  function sortValue(material: MaterialDto) {
+    if (sort.key === 'date') return Date.parse(material.created_at)
+    if (sort.key === 'size') return material.file_size_bytes
+    return material.is_public ? additionsById.get(material.id) : undefined
+  }
+
+  const visibleBatch = [...visible]
+    .sort((a, b) => {
+      const first = sortValue(a)
+      const second = sortValue(b)
+      if (first == null) return second == null ? 0 : 1
+      if (second == null) return -1
+      return sort.ascending ? first - second : second - first
+    })
+    .slice(0, rowLimit)
+  const columns = ['date', 'size', 'additions'] as const
   const visibilityOptions = [
     { value: 'all', name: 'Все', count: ownMaterials.length },
     { value: 'public', name: 'Публичные', count: publicCount },
@@ -261,7 +285,6 @@ export function MyMaterialsPage() {
         />
         <div className={styles.title}>
           <h1>Мои материалы</h1>
-          {!noMaterials && uploadButton}
         </div>
         <div className={styles.filters}>
           <div
@@ -297,7 +320,7 @@ export function MyMaterialsPage() {
                 resetList()
               }}
             >
-              Все предметы
+              Все
             </button>
             {subjects.map((subject) => (
               <button
@@ -323,7 +346,34 @@ export function MyMaterialsPage() {
           tabIndex={0}
         >
           {!noMaterials && (
-            <MaterialsTable label="Мои материалы" inventory busy={loading}>
+            <MaterialsTable
+              label="Мои материалы"
+              inventory
+              busy={loading}
+              sorts={Object.fromEntries(
+                columns.map((key) => [
+                  key,
+                  {
+                    direction:
+                      sort.key === key
+                        ? sort.ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined,
+                    disabled:
+                      key === 'additions' &&
+                      additionsQueries.some((query) => query.isPending),
+                    onClick: () => {
+                      setSort({
+                        key,
+                        ascending: sort.key === key && !sort.ascending,
+                      })
+                      setRowLimit(ROWS_PER_BATCH)
+                    },
+                  },
+                ])
+              )}
+            >
               {!loading &&
                 !error &&
                 visibleBatch.map((material) => {
@@ -333,7 +383,6 @@ export function MyMaterialsPage() {
                   const subject = subjectsById.get(material.subject_id)
                   const isPublic = material.is_public
                   const additions = additionsById.get(material.id)
-                  const PrivacyIcon = isPublic ? LockOpen : Lock
                   return (
                     <MaterialRow
                       key={material.id}
@@ -351,56 +400,59 @@ export function MyMaterialsPage() {
                           : undefined
                       }
                       onPreview={() => setPreview(material)}
-                      actions={
-                        <div className={styles.materialActions}>
-                          <div
-                            className={styles.privacy}
-                            title={
-                              isPublic ? 'Виден в каталоге' : 'Только для вас'
+                      sizeInBytes={sort.key === 'size'}
+                      access={
+                        <div
+                          className={styles.privacy}
+                          data-public={isPublic}
+                          title={
+                            isPublic ? 'Виден в каталоге' : 'Только для вас'
+                          }
+                        >
+                          <LockOpen size={13} aria-hidden="true" />
+                          <button
+                            className={styles.privacySwitch}
+                            type="button"
+                            role="switch"
+                            aria-label={
+                              'Публичность материала «' + material.title + '»'
                             }
+                            aria-checked={isPublic}
+                            disabled={privacyPending.has(material.id)}
+                            aria-busy={privacyPending.has(material.id)}
+                            onClick={() => void handlePrivacyChange(material)}
+                          />
+                          <Lock size={13} aria-hidden="true" />
+                          <span>{isPublic ? 'Публичный' : 'Приватный'}</span>
+                        </div>
+                      }
+                      actions={
+                        <div className={styles.actions}>
+                          <button
+                            type="button"
+                            aria-label={'Посмотреть ' + material.title}
+                            title="Предпросмотр"
+                            onClick={() => setPreview(material)}
                           >
-                            <PrivacyIcon size={12} aria-hidden="true" />
-                            <button
-                              className={styles.privacySwitch}
-                              type="button"
-                              role="switch"
-                              aria-label={
-                                'Публичность материала «' + material.title + '»'
-                              }
-                              aria-checked={isPublic}
-                              disabled={privacyPending.has(material.id)}
-                              aria-busy={privacyPending.has(material.id)}
-                              onClick={() => void handlePrivacyChange(material)}
-                            />
-                            <span>{isPublic ? 'Публичный' : 'Приватный'}</span>
-                          </div>
-                          <div className={styles.actions}>
-                            <button
-                              type="button"
-                              aria-label={'Посмотреть ' + material.title}
-                              title="Предпросмотр"
-                              onClick={() => setPreview(material)}
-                            >
-                              <Eye size={16} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={'Редактировать ' + material.title}
-                              title="Редактировать"
-                              onClick={() => setEditing(material)}
-                            >
-                              <Pencil size={16} aria-hidden="true" />
-                            </button>
-                            <button
-                              className={styles.deleteAction}
-                              type="button"
-                              aria-label={'Удалить ' + material.title}
-                              title="Удалить материал"
-                              onClick={() => setDeleting(material)}
-                            >
-                              <Trash2 size={16} aria-hidden="true" />
-                            </button>
-                          </div>
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={'Редактировать ' + material.title}
+                            title="Редактировать"
+                            onClick={() => setEditing(material)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            className={styles.deleteAction}
+                            type="button"
+                            aria-label={'Удалить ' + material.title}
+                            title="Удалить материал"
+                            onClick={() => setDeleting(material)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
                         </div>
                       }
                     />

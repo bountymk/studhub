@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Calendar, Plus, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Calendar, Lock, Plus, Users } from 'lucide-react'
 import { materialFormat, type MaterialDto } from '@/shared/api/materials'
 import { formatSize } from '@/shared/lib/formatSize'
 import { subjectLook } from '@/shared/subjects'
@@ -14,6 +14,7 @@ const columns = [
   ['date', 'Дата загрузки'],
   ['size', 'Объём'],
   ['additions', 'Добавления'],
+  ['access', 'Доступ'],
   ['actions', 'Действия'],
 ] as const
 
@@ -55,6 +56,7 @@ export function MaterialsTable({
         <thead role="rowgroup">
           <tr role="row" className={styles.tableHeader}>
             {columns.map(([key, title]) => {
+              if (key === 'access' && !inventory) return null
               const sort =
                 key === 'date' || key === 'size' || key === 'additions'
                   ? sorts?.[key]
@@ -85,7 +87,7 @@ export function MaterialsTable({
                       {title}
                       <SortIcon size={10} aria-hidden="true" />
                     </button>
-                  ) : key === 'actions' ? (
+                  ) : key === 'actions' && !inventory ? (
                     <span className={styles.visuallyHidden}>{title}</span>
                   ) : (
                     title
@@ -107,6 +109,7 @@ export function MaterialRow({
   spaceTitle,
   spaceSubject = subject,
   additions,
+  access,
   sizeInBytes = false,
   addedAt,
   previewId,
@@ -120,6 +123,7 @@ export function MaterialRow({
   spaceTitle?: string
   spaceSubject?: string
   additions?: number | string
+  access?: ReactNode
   sizeInBytes?: boolean
   addedAt?: string
   previewId?: { icon: string; title: string }
@@ -273,10 +277,24 @@ export function MaterialRow({
       </td>
       <td role="cell" data-column="additions">
         <span className={styles.metaCol}>
-          <Users size={14} aria-hidden="true" />
-          {additions ?? '—'}
+          {access && !material.is_public ? (
+            <>
+              <Lock size={14} aria-hidden="true" />
+              Скрыт
+            </>
+          ) : (
+            <>
+              <Users size={14} aria-hidden="true" />
+              {additions ?? '—'}
+            </>
+          )}
         </span>
       </td>
+      {access && (
+        <td role="cell" data-column="access">
+          {access}
+        </td>
+      )}
       <td role="cell" data-column="actions">
         {actions}
       </td>

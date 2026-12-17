@@ -62,6 +62,11 @@
   cursor: pointer;
 }
 
+.profile[aria-expanded='true'] .avatar {
+  outline: 2px solid #2f6fed;
+  outline-offset: 2px;
+}
+
 .greeting {
   body:has([aria-modal='true'], dialog:modal:not([data-dashboard-dialog])) & {
     visibility: hidden;
@@ -84,7 +89,7 @@
   z-index: 5;
   top: calc(100% + 8px);
   right: 0;
-  width: min(280px, calc(100vw - 32px));
+  width: min(300px, calc(100vw - 32px));
   padding: 12px;
   border: 1px solid $input-border;
   border-radius: 14px;
@@ -150,12 +155,12 @@
 
 .materialsLink {
   min-height: 44px;
-  background: $subject-physics;
+  background: $bg-header;
   font-weight: 600;
 
   &:hover,
   &:focus-visible {
-    background: color-mix(in srgb, $subject-physics 80%, $surface);
+    background: $surface-hover;
   }
 }
 

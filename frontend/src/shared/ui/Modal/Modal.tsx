@@ -13,6 +13,7 @@ interface ModalProps {
   showClose?: boolean
   closeDisabled?: boolean
   closeLabel?: string
+  headerActions?: ReactNode
 }
 
 export function Modal({
@@ -25,6 +26,7 @@ export function Modal({
   showClose = false,
   closeDisabled,
   closeLabel,
+  headerActions,
 }: ModalProps) {
   const modal = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -72,11 +74,14 @@ export function Modal({
         {showClose ? (
           <header className={styles.header}>
             <h2>{title}</h2>
-            <DialogCloseButton
-              onClick={onClose}
-              disabled={closeDisabled || !onClose}
-              aria-label={closeLabel}
-            />
+            <div className={styles.headerActions}>
+              {headerActions}
+              <DialogCloseButton
+                onClick={onClose}
+                disabled={closeDisabled || !onClose}
+                aria-label={closeLabel}
+              />
+            </div>
           </header>
         ) : (
           <h2 className={styles.title}>{title}</h2>

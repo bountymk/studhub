@@ -226,7 +226,7 @@ async function openUpload(
     .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -795,7 +795,7 @@ test('private duplicate hides metadata and blocks upload', async ({
     .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -1060,7 +1060,7 @@ test('upload validates server limits and accepts drag and drop', async ({
     .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const dialog = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const dialog = page.getByRole('dialog', { name: 'Загрузка материала' })
   await expect(
     dialog.locator('select option').filter({ hasText: 'Личные материалы' })
   ).toHaveCount(1)
@@ -1565,7 +1565,7 @@ test('space details detach borrowed materials and preserve saved originals after
     .click()
   await page
     .getByRole('dialog', { name: 'Убрать материал из пространства?' })
-    .getByRole('button', { name: 'Убрать материал', exact: true })
+    .getByRole('button', { name: 'Убрать из пространства', exact: true })
     .click()
   expect((await detached).status()).toBe(204)
   await page.reload()
@@ -2417,7 +2417,7 @@ test('password recovery uses real StudyHub API and gateway with only the provide
       response.request().method() === 'POST'
   )
   await page
-    .getByRole('button', { name: 'Отправить письмо', exact: true })
+    .getByRole('button', { name: 'Отправить инструкции', exact: true })
     .click()
   expect((await requested).status()).toBe(202)
   await expect(page.getByRole('status')).toContainText(

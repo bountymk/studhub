@@ -35,6 +35,7 @@
   }
 
   [data-column='format'],
+  [data-column='access'],
   [data-column='additions'],
   [data-column='date'] {
     white-space: nowrap;
@@ -52,7 +53,8 @@
 }
 
 .frame[data-inventory] {
-  --material-actions-width: 108px;
+  --material-actions-width: 116px;
+  --material-access-track: minmax(150px, 2fr);
 
   thead {
     position: sticky;
@@ -61,15 +63,20 @@
   }
 }
 
+@container (max-width: 1100px) {
+  .frame[data-inventory] .table {
+    --material-actions-width: 108px;
+    --material-access-track: 58px;
+  }
+}
+
 .tableHeader,
 .row {
   display: grid;
   grid-template-columns:
     62px minmax(0, 3.77fr) minmax(0, 1.78fr) minmax(0, 1.96fr)
-    minmax(100px, 2.02fr) minmax(116px, 1.48fr) 94px minmax(100px, 1.6fr) var(
-      --material-actions-width,
-      32px
-    );
+    minmax(100px, 2.02fr) minmax(116px, 1.48fr) 94px minmax(100px, 1.6fr)
+    var(--material-access-track,) var(--material-actions-width, 32px);
   align-items: center;
   gap: 16px;
 }
@@ -202,12 +209,21 @@
   font-size: 12px;
   font-weight: 500;
   max-width: 100%;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
   border: 1px solid transparent;
   min-width: min(92px, 100%);
   text-align: center;
 
   @include subject-tag-colors;
+}
+
+@container (max-width: 1100px) {
+  .subjectTag {
+    padding-inline: 8px;
+  }
 }
 
 .spaceBadge {
@@ -267,7 +283,10 @@
         116px,
         1fr
       )
-      64px 100px var(--material-actions-width, 32px);
+      64px 100px var(--material-access-track,) var(
+        --material-actions-width,
+        32px
+      );
     gap: 8px;
   }
 }
@@ -277,7 +296,10 @@
   .row {
     grid-template-columns:
       56px minmax(0, 2fr) minmax(0, 1fr) minmax(100px, 1fr)
-      64px 100px var(--material-actions-width, 32px);
+      64px 100px var(--material-access-track,) var(
+        --material-actions-width,
+        32px
+      );
   }
 
   [data-column='author'],
@@ -289,10 +311,9 @@
 @container (max-width: 540px) {
   .tableHeader,
   .row {
-    grid-template-columns: 56px minmax(0, 1fr) var(
-        --material-actions-width,
-        32px
-      );
+    grid-template-columns:
+      48px minmax(0, 1fr) var(--material-access-track,)
+      var(--material-actions-width, 32px);
   }
 
   [data-column='subject'],
@@ -353,6 +374,6 @@
   .row {
     grid-template-columns:
       56px minmax(0, 2fr) minmax(0, 1fr) minmax(100px, 1fr) 64px
-      var(--material-actions-width, 32px);
+      var(--material-access-track,) var(--material-actions-width, 32px);
   }
 }

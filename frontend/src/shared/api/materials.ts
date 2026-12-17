@@ -140,10 +140,15 @@ export function checkDuplicate(file: File, signal?: AbortSignal) {
 
 export const MAX_BATCH_FILES = 5
 
-export function uploadMaterials(spaceId: string, files: File[]) {
+export function uploadMaterials(
+  spaceId: string,
+  files: File[],
+  isPublic?: boolean
+) {
   const body = new FormData()
   body.append('space_id', spaceId)
   for (const file of files) body.append('files', file)
+  if (isPublic !== undefined) body.append('is_public', String(isPublic))
 
   return api<MaterialDto[]>('/api/v1/materials/upload', {
     method: 'POST',
@@ -157,12 +162,15 @@ export function uploadMaterial(data: {
   author: string
   description: string
   spaceId: string
+  isPublic?: boolean
 }) {
   const body = new FormData()
   body.append('file', data.file)
   body.append('title', data.title)
   body.append('authors', data.author)
   body.append('description', data.description)
+  if (data.isPublic !== undefined)
+    body.append('is_public', String(data.isPublic))
 
   return api<MaterialDto>(`/spaces/${data.spaceId}/materials`, {
     method: 'POST',

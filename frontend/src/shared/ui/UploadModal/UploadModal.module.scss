@@ -13,10 +13,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: $sp-7 $sp-5;
-  border: 2px dashed $accent;
+  min-height: 166px;
+  padding: $sp-5;
+  border: 2px dashed $input-border;
   border-radius: $radius-md;
-  background: rgb(18 52 153 / 5%);
+  background: $bg-base;
   cursor: pointer;
   transition:
     background 0.2s ease,
@@ -28,8 +29,46 @@
 }
 
 .uploadModal {
-  max-width: 700px;
+  max-width: 862px;
   width: 100%;
+  padding: clamp(18px, 3vw, 35px);
+  background: $surface;
+}
+
+.privacy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: $text-muted;
+}
+
+.privacySwitch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 38px;
+  height: 20px;
+  padding: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: $danger;
+
+  &::after {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: white;
+    content: '';
+  }
+
+  &[aria-checked='true'] {
+    justify-content: flex-start;
+    background: $success;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+  }
 }
 
 .dropzoneIcon {
@@ -123,8 +162,8 @@
 /* Сетка формы */
 .formGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: $sp-3;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $sp-3 $sp-5;
 }
 
 .inputGroup {

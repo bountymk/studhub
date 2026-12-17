@@ -145,16 +145,14 @@ export function EditMaterialDialog({
             <p>Добавлен: {date}</p>
           </div>
           <div className={styles.headerActions}>
-            {originalSpace && (
-              <span className={styles.visibility}>
-                {originalSpace.is_public ? (
-                  <LockOpen size={15} aria-hidden="true" />
-                ) : (
-                  <Lock size={15} aria-hidden="true" />
-                )}
-                {originalSpace.is_public ? 'Публичный' : 'Приватный'}
-              </span>
-            )}
+            <span className={styles.visibility}>
+              {material.is_public ? (
+                <LockOpen size={15} aria-hidden="true" />
+              ) : (
+                <Lock size={15} aria-hidden="true" />
+              )}
+              {material.is_public ? 'Публичный' : 'Приватный'}
+            </span>
             <DialogCloseButton
               aria-label="Закрыть редактирование"
               onClick={close}

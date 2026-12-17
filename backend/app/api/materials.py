@@ -159,10 +159,13 @@ def upload_material(
     title: str | None = Depends(_get_upload_title),
     authors: str | None = Form(default=None, max_length=500),
     description: str | None = Form(default=None, max_length=5000),
+    is_public: bool | None = Form(default=None, description="Видимость файла; по умолчанию наследуется от пространства"),
     db: Session = Depends(get_db),
 ):
     space = _get_own_space(space_id, user, db, lock=True)
     material = _upload_metadata(space, user, file, title, authors, description)
+    if is_public is not None:
+        material.is_public = is_public
     created_paths = []
     try:
         db.add(material)
@@ -216,6 +219,7 @@ def upload_materials(
         ..., min_length=1, max_length=5, description="От 1 до 5 PDF, DOCX или TXT",
         json_schema_extra={"items": {"type": "string", "format": "binary"}},
     ),
+    is_public: bool | None = Form(default=None, description="Видимость новых файлов; по умолчанию наследуется от пространства"),
     user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -223,6 +227,9 @@ def upload_materials(
     try:
         space = _get_own_space(space_id, user, db, lock=True)
         materials = [_upload_metadata(space, user, file) for file in files]
+        if is_public is not None:
+            for material in materials:
+                material.is_public = is_public
         db.add_all(materials)
         db.flush()
         prepared = [

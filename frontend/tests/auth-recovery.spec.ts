@@ -42,9 +42,9 @@ test('asks for a reset email without disclosing whether the account exists', asy
   await page.goto('/auth')
   await page.getByRole('link', { name: 'Забыли пароль?' }).click()
   await expect(
-    page.getByRole('heading', { name: 'Восстановление пароля' })
+    page.getByRole('heading', { name: 'Восстановление доступа' })
   ).toBeVisible()
-  const send = page.getByRole('button', { name: 'Отправить письмо' })
+  const send = page.getByRole('button', { name: 'Отправить инструкции' })
   await page.getByRole('textbox', { name: 'Электронная почта' }).fill('invalid')
   await send.click()
   await expect(page.getByText('Некорректная почта')).toBeVisible()

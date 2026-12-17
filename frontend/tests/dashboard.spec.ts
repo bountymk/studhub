@@ -640,7 +640,7 @@ test('recovers from API errors and shows empty sections with working actions', a
   await browse.getByRole('button', { name: 'Закрыть' }).click()
 
   await uploadAction.click()
-  const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const upload = page.getByRole('dialog', { name: 'Загрузка материала' })
   await expect(upload).toBeVisible()
   await page.keyboard.press('Escape')
 

@@ -133,7 +133,7 @@ async function expectDialogFits(page: Page, dialog: Locator) {
     .toBe('hidden')
 }
 
-async function expectMaterialColumns(table: Locator) {
+async function expectMaterialColumns(table: Locator, inventory = false) {
   await expect(table.getByRole('columnheader')).toHaveText([
     'Формат',
     'Название материала',
@@ -143,6 +143,7 @@ async function expectMaterialColumns(table: Locator) {
     'Дата загрузки',
     'Объём',
     'Добавления',
+    ...(inventory ? ['Доступ'] : []),
     'Действия',
   ])
   const spaceHeading = table.getByRole('columnheader', { name: 'Пространство' })
@@ -205,7 +206,8 @@ for (const viewport of [
         name: 'Список моих материалов',
       })
       await expectMaterialColumns(
-        inventory.getByRole('table', { name: 'Мои материалы' })
+        inventory.getByRole('table', { name: 'Мои материалы' }),
+        true
       )
       const edit = inventory.getByRole('button', {
         name: /^Редактировать Лекция 1 —/,
@@ -242,7 +244,7 @@ for (const viewport of [
       await openScreen(
         page,
         '/auth/forgot-password',
-        page.getByRole('heading', { name: 'Восстановление пароля' })
+        page.getByRole('heading', { name: 'Восстановление доступа' })
       )
       await openScreen(page, '/auth/reset-password', page.getByRole('alert'))
     })

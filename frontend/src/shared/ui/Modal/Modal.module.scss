@@ -61,3 +61,10 @@
     font-weight: 700;
   }
 }
+
+.headerActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}

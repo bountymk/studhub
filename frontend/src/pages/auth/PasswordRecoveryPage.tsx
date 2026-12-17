@@ -2,6 +2,7 @@ import { use, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { KeyRound, User } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { ApiError } from '@/shared/api/http'
@@ -21,17 +22,26 @@ import styles from './AuthPage.module.scss'
 
 function RecoveryLayout({
   title,
+  description,
   children,
 }: {
   title: string
+  description?: string
   children: ReactNode
 }) {
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        <h1 className={styles.recoveryTitle}>{title}</h1>
+        <div className={styles.logo} aria-label="STUDHUB">
+          <span>STUD</span>
+          <span>HUB</span>
+        </div>
+        <div className={styles.recoveryHeading}>
+          <h1 className={styles.recoveryTitle}>{title}</h1>
+          {description && <p>{description}</p>}
+        </div>
         {children}
-        <Link className={styles.forgot} to="/auth">
+        <Link className={styles.recoveryBack} to="/auth">
           Вернуться ко входу
         </Link>
       </div>
@@ -62,7 +72,10 @@ export function PasswordResetRequestPage() {
   }
 
   return (
-    <RecoveryLayout title="Восстановление пароля">
+    <RecoveryLayout
+      title="Восстановление доступа"
+      description="Введите адрес электронной почты, указанный при регистрации. Мы отправим туда инструкции по сбросу пароля."
+    >
       <form
         className={styles.form}
         onSubmit={form.handleSubmit(submit)}
@@ -73,6 +86,7 @@ export function PasswordResetRequestPage() {
           autoComplete="email"
           aria-label="Электронная почта"
           placeholder="Электронная почта"
+          iconLeft={<User size={18} aria-hidden="true" />}
           error={form.formState.errors.email?.message}
           {...form.register('email')}
         />
@@ -92,7 +106,7 @@ export function PasswordResetRequestPage() {
           fullWidth
           disabled={form.formState.isSubmitting}
         >
-          Отправить письмо
+          Отправить инструкции
         </Button>
       </form>
     </RecoveryLayout>
@@ -152,6 +166,7 @@ export function PasswordResetConfirmPage() {
             autoComplete="new-password"
             aria-label="Новый пароль"
             placeholder="Новый пароль"
+            iconLeft={<KeyRound size={18} aria-hidden="true" />}
             error={form.formState.errors.password?.message}
             {...form.register('password')}
           />
@@ -160,6 +175,7 @@ export function PasswordResetConfirmPage() {
             autoComplete="new-password"
             aria-label="Повторите пароль"
             placeholder="Повторите пароль"
+            iconLeft={<KeyRound size={18} aria-hidden="true" />}
             error={form.formState.errors.confirmPassword?.message}
             {...form.register('confirmPassword')}
           />
