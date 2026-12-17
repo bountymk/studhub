@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { X, FileText } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { Modal } from '@/shared/ui/Modal'
 import type { MaterialDto } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
@@ -188,26 +188,17 @@ export function TestGenerationModal({
     <Modal
       isOpen={isOpen}
       title="Генерация теста"
+      showClose
+      closeDisabled={isGenerating}
+      closeLabel="Закрыть окно"
       onClose={handleClose}
       className={styles.modalWidth}
     >
       <div className={styles.content}>
-        <div className={styles.heading}>
-          <button
-            type="button"
-            className={styles.closeButton}
-            onClick={handleClose}
-            disabled={isGenerating}
-            aria-label="Закрыть окно"
-          >
-            <X size={20} />
-          </button>
-
-          <p className={styles.description}>
-            Настройте параметры теста по предмету/разделу
-            {spaceName ? ` «${spaceName}»` : ''}.
-          </p>
-        </div>
+        <p className={styles.description}>
+          Настройте параметры теста по предмету/разделу
+          {spaceName ? ` «${spaceName}»` : ''}.
+        </p>
 
         {/* Материалы для теста */}
 
@@ -278,7 +269,11 @@ export function TestGenerationModal({
                   }
                   onClick={() => setQuestionsCount(count)}
                   disabled={isGenerating || count > 15}
-                  title={count > 15 ? 'Сервер поддерживает до 15 вопросов' : undefined}
+                  title={
+                    count > 15
+                      ? 'Сервер поддерживает до 15 вопросов'
+                      : undefined
+                  }
                   aria-pressed={questionsCount === count}
                 >
                   {count}

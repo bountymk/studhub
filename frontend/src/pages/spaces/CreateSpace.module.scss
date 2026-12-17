@@ -19,9 +19,9 @@
   overscroll-behavior: contain;
   padding: 14px;
   color: #f1f1f5;
-  background: #202024;
+  background: $bg-sidebar;
   border: 1px solid #3b3b43;
-  border-radius: 14px;
+  border-radius: 16px;
   box-shadow: 0 24px 70px rgb(0 0 0 / 45%);
   animation: modalAppear 0.18s ease-out;
 }
@@ -38,25 +38,6 @@
     font-size: 18px;
     font-weight: 600;
     line-height: 1.4;
-  }
-}
-
-.closeButton {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: #a5a5af;
-  background: transparent;
-  border: none;
-  border-radius: 7px;
-  cursor: pointer;
-
-  &:hover {
-    color: #fff;
-    background: #34343a;
   }
 }
 
@@ -296,7 +277,6 @@
     animation: none;
   }
 
-  .closeButton,
   .nameInput,
   .cancelButton,
   .createButton,

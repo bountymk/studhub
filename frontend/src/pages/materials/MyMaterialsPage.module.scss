@@ -12,7 +12,7 @@
   flex-direction: column;
   min-width: 0;
   height: 100dvh;
-  padding: 24px clamp(30px, 4vw, 76px) 32px 30px;
+  @include workspace-padding;
 }
 
 .title {
@@ -103,165 +103,24 @@
 }
 
 .list {
-  container-type: inline-size;
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable;
 }
 
-.columns,
-.row {
+.materialActions {
   display: grid;
-  grid-template-columns:
-    60px minmax(200px, 2fr) minmax(125px, 0.9fr) minmax(120px, 1fr)
-    minmax(150px, 1.15fr) minmax(122px, 1fr) 120px;
-  align-items: center;
-  min-width: 1004px;
-  gap: 14px;
-  padding: 10px 15px;
-}
-
-.columns {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  min-height: 42px;
-  border-bottom: 1px solid $input-border;
-  background: $bg-base;
-  color: $text-secondary;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.rows {
-  display: grid;
-  gap: 10px;
-  margin-top: 15px;
-}
-
-.row {
-  min-height: 74px;
-  border: 1px solid $input-border;
-  border-radius: 12px;
-  background: $bg-header;
-  font-size: 14px;
-
-  small {
-    display: block;
-    margin-top: 4px;
-    color: $text-secondary;
-    font-size: 12px;
-  }
-
-  > div {
-    min-width: 0;
-  }
-}
-
-.formatBadge,
-.subjectTag,
-.spaceTag {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  border: 1px solid $input-border;
-  background: $input-bg;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.formatBadge {
-  padding: 4px 7px;
-  border-color: transparent;
-  border-radius: 5px;
-  background: $surface-hover;
-  color: $text-secondary;
-  font-size: 11px;
-  font-weight: 600;
-
-  &[data-format='PDF'] {
-    background: color-mix(in srgb, $subject-english-icon 15%, $surface);
-    color: $subject-english-icon;
-  }
-
-  &[data-format='DOCX'] {
-    background: color-mix(in srgb, $subject-physics-icon 14%, $surface);
-    color: $subject-physics-icon;
-  }
-
-  &[data-format='TXT'] {
-    @include txt-tag-colors;
-  }
-}
-
-.subjectTag,
-.spaceTag {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
-.subjectTag {
-  @include subject-filter-colors;
-  border-radius: 14px;
-}
-
-.spaceTag {
-  border-radius: 7px;
-  background: $surface;
-}
-
-.materialDetails {
-  .materialTitle,
-  small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-}
-
-.materialTitle {
-  display: block;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
+  gap: 5px;
+  justify-items: end;
 }
 
 .privacy {
   display: flex;
   align-items: center;
-  gap: 8px;
-
-  strong {
-    color: $text-secondary;
-    font-size: 13px;
-    white-space: nowrap;
-
-    &[data-public='true'] {
-      color: $subject-physics-icon;
-    }
-  }
-
-  small {
-    margin-top: 0;
-    font-size: 11px;
-    white-space: nowrap;
-  }
-}
-
-.switchGroup {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  color: $text-muted;
+  gap: 4px;
+  color: $text-secondary;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .privacySwitch {
@@ -274,7 +133,7 @@
   border: 0;
   border-radius: 12px;
   background: $danger;
-  cursor: default;
+  cursor: pointer;
 
   &::after {
     width: 13px;
@@ -290,22 +149,14 @@
   }
 }
 
-.additions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 13px;
-}
-
 .actions {
   display: flex;
   gap: 6px;
 
   button {
     display: grid;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     place-items: center;
     border: 1px solid $input-border;
     border-radius: 8px;
@@ -399,36 +250,6 @@
 
 .listEnd {
   height: 1px;
-}
-
-@container (850px <= width <= 1100px) {
-  .columns,
-  .row {
-    grid-template-columns:
-      50px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr)
-      minmax(128px, 1.1fr) minmax(100px, 0.8fr) 120px;
-    min-width: 0;
-    gap: 8px;
-    padding-inline: 12px;
-  }
-
-  .columns {
-    overflow-wrap: anywhere;
-  }
-
-  .privacy {
-    gap: 4px;
-
-    small {
-      white-space: normal;
-    }
-  }
-}
-
-@media (max-width: 1100px) {
-  .main {
-    padding-inline: 20px;
-  }
 }
 
 @media (max-width: 600px) {

@@ -22,8 +22,8 @@
   max-width: 700px;
   max-height: min(90dvh, 100%);
   border: 1px solid $input-border;
-  border-radius: $radius-lg;
-  background: $surface;
+  border-radius: 16px;
+  background: $bg-sidebar;
   box-shadow: 0 10px 40px rgb(0 0 0 / 40%);
   overflow: hidden;
 }
@@ -31,7 +31,6 @@
 .emptyModal {
   max-width: 880px;
   min-height: min(680px, calc(90dvh - 32px));
-  background: #18181e;
 
   .content {
     flex: 1;
@@ -72,21 +71,6 @@
     display: flex;
     align-items: center;
     gap: $sp-2;
-  }
-}
-
-.closeButton {
-  background: transparent;
-  border: none;
-  color: $text-secondary;
-  cursor: pointer;
-  padding: $sp-1;
-  border-radius: $radius-sm;
-  display: flex;
-
-  &:hover {
-    color: $text-primary;
-    background: $surface-hover;
   }
 }
 

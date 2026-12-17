@@ -1,3 +1,4 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
   useInfiniteQuery,
@@ -5,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { toast } from './toasts'
 import { ApiError } from '@/shared/api/http'
 import {
@@ -33,9 +34,7 @@ import { showError } from './errorNoticeEvents'
 const filesPerSlide = 3
 
 type Summary = { id: string; title: string; content: string }
-type CopyItem =
-  | { kind: 'test'; id: string }
-  | ({ kind: 'summary' } & Summary)
+type CopyItem = { kind: 'test'; id: string } | ({ kind: 'summary' } & Summary)
 
 const copyLabels = {
   test: {
@@ -147,8 +146,8 @@ export function SpacePreview({
   function copyButton(item: CopyItem, label: string) {
     const id = `${item.kind}:${item.id}`
     const activeCopy = copy.isPending ? copy.variables : undefined
-    const copyingThis = activeCopy?.item.id === item.id &&
-      activeCopy.item.kind === item.kind
+    const copyingThis =
+      activeCopy?.item.id === item.id && activeCopy.item.kind === item.kind
     return (
       <CopySpaceButton
         label={label}
@@ -258,13 +257,10 @@ export function SpacePreview({
               <ArrowLeft size={15} /> Назад
             </button>
             <h2>Предпросмотр: {details?.title ?? space.title}</h2>
-            <button
-              type="button"
+            <DialogCloseButton
               onClick={onClose}
               aria-label="Закрыть предпросмотр пространства"
-            >
-              <X size={19} />
-            </button>
+            />
           </header>
           <div className={styles.spaceIdentity}>
             <span className={styles.spaceAvatar} data-subject={subjectTheme}>

@@ -1,5 +1,5 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useId, useRef } from 'react'
-import { X } from 'lucide-react'
 import styles from './SignOutDialog.module.scss'
 
 interface SignOutDialogProps {
@@ -72,15 +72,11 @@ export function SignOutDialog({
     >
       <header className={styles.header}>
         <h2 id={titleId}>Выйти из аккаунта?</h2>
-        <button
-          type="button"
-          className={styles.close}
+        <DialogCloseButton
           aria-label="Закрыть подтверждение выхода"
           disabled={isSigningOut}
           onClick={close}
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
+        />
       </header>
       <div className={styles.body} id={descriptionId}>
         <p>Вы уверены, что хотите завершить текущую сессию?</p>

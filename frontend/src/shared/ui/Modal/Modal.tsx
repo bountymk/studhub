@@ -1,6 +1,6 @@
-
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { DialogCloseButton } from './DialogCloseButton'
 import styles from './Modal.module.scss'
 
 interface ModalProps {
@@ -10,6 +10,9 @@ interface ModalProps {
   children: ReactNode
   className?: string
   overlayClassName?: string
+  showClose?: boolean
+  closeDisabled?: boolean
+  closeLabel?: string
 }
 
 export function Modal({
@@ -19,6 +22,9 @@ export function Modal({
   children,
   className,
   overlayClassName,
+  showClose = false,
+  closeDisabled,
+  closeLabel,
 }: ModalProps) {
   const modal = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -26,7 +32,12 @@ export function Modal({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const dialogs = document.querySelectorAll('[data-studyhub-modal]')
-      if (event.key === 'Escape' && onClose && !document.querySelector('dialog:modal') && dialogs[dialogs.length - 1] === modal.current) {
+      if (
+        event.key === 'Escape' &&
+        onClose &&
+        !document.querySelector('dialog:modal') &&
+        dialogs[dialogs.length - 1] === modal.current
+      ) {
         onClose()
       }
     }
@@ -58,7 +69,18 @@ export function Modal({
         aria-label={title}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 className={styles.title}>{title}</h2>
+        {showClose ? (
+          <header className={styles.header}>
+            <h2>{title}</h2>
+            <DialogCloseButton
+              onClick={onClose}
+              disabled={closeDisabled || !onClose}
+              aria-label={closeLabel}
+            />
+          </header>
+        ) : (
+          <h2 className={styles.title}>{title}</h2>
+        )}
         {children}
       </div>
     </div>,

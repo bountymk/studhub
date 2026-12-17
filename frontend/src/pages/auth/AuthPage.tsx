@@ -257,6 +257,7 @@ export function AuthPage() {
       <Modal
         isOpen={isNameModalOpen}
         title="Как вас зовут?"
+        showClose
         onClose={() => setIsNameModalOpen(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

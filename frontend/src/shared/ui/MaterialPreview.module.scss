@@ -115,8 +115,7 @@
 }
 
 .actions > button,
-.spacePicker > button,
-.close {
+.spacePicker > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -138,9 +137,6 @@
 
 .close {
   grid-column: 4;
-  width: 37px;
-  padding: 0;
-  color: $text-secondary;
 }
 
 .spacePicker {

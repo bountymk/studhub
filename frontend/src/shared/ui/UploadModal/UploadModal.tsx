@@ -310,6 +310,7 @@ export function UploadModal({
     <Modal
       isOpen={isOpen}
       title="Загрузка материалов"
+      showClose
       onClose={busy ? undefined : onClose}
       className={styles.uploadModal}
     >

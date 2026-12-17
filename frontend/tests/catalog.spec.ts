@@ -149,13 +149,18 @@ test('catalog keeps the table outline on the header and loads every public page 
   expect(await badges.first().evaluate(badgeColor)).toEqual(color)
   expect(await logo.boundingBox()).toEqual(homeLogoBounds)
 
-  const header = page.getByText('ФОРМАТ', { exact: true }).locator('..')
+  const header = page
+    .getByRole('columnheader', { name: /^формат$/i })
+    .locator('..')
   await expect(header).toHaveCSS('border-top-width', '1px')
   await expect(header).toHaveCSS('border-radius', '9px')
   await expect(header.locator('..')).toHaveCSS('border-top-width', '0px')
   await page.screenshot({ path: testInfo.outputPath('catalog-1920x1080.png') })
 
-  const firstRow = badges.first().locator('..')
+  const firstRow = page
+    .getByRole('table', { name: 'Материалы общего каталога' })
+    .getByRole('row')
+    .nth(1)
   const sortToggle = page.locator('button[aria-expanded]').filter({
     hasText: 'Сортировка:',
   })
@@ -201,7 +206,9 @@ test('catalog keeps the table outline on the header and loads every public page 
       }
 
       const wrapped = await header.evaluate((element) => {
-        const labels = element.querySelectorAll('span:first-child, button')
+        const labels = element.querySelectorAll(
+          '[data-column="format"], button'
+        )
         return Array.from(labels)
           .filter((label) => {
             if (!label.getClientRects().length || !label.firstChild)

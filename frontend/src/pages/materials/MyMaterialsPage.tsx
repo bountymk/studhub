@@ -3,11 +3,14 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Folder, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from '@/shared/ui/toasts'
 import { Header } from '@/components/Header/Header'
+import {
+  MaterialsTable,
+  MaterialRow,
+} from '@/components/MaterialsTable/MaterialsTable'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
   DATA_CHANGED_EVENT,
   getCatalog,
-  materialFormat,
   notifyDataChanged,
   updateMaterialPrivacy,
   type MaterialDto,
@@ -15,6 +18,7 @@ import {
 import { getMySpaces, getSubjects } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
 import { subjectLook } from '@/shared/subjects'
+import { formatSize } from '@/shared/lib/formatSize'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { UploadModal } from '@/shared/ui/UploadModal'
@@ -24,22 +28,12 @@ import { EditMaterialDialog } from './EditMaterialDialog'
 import styles from './MyMaterialsPage.module.scss'
 
 const ROWS_PER_BATCH = 20
-const SIZE_UNITS = ['Б', 'КБ', 'МБ', 'ГБ']
 const sizeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
 const dateLabel = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 })
-
-function formatSize(bytes: number) {
-  const unit = Math.min(
-    Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)),
-    SIZE_UNITS.length - 1
-  )
-  return sizeNumber.format(bytes / 1024 ** unit) + ' ' + SIZE_UNITS[unit]
-}
-
 async function getSpaceAdditions(spaceId: string, signal: AbortSignal) {
   const additions = new Map<string, number>()
   let offset = 0
@@ -328,22 +322,8 @@ export function MyMaterialsPage() {
           aria-label="Список моих материалов"
           tabIndex={0}
         >
-          <div
-            role="table"
-            aria-label="Мои материалы"
-            aria-busy={loading}
-            hidden={noMaterials}
-          >
-            <div className={styles.columns} role="row">
-              <span role="columnheader">Формат</span>
-              <span role="columnheader">Название материала и автор</span>
-              <span role="columnheader">Предмет / раздел</span>
-              <span role="columnheader">Пространство</span>
-              <span role="columnheader">Статус приватности</span>
-              <span role="columnheader">Кол-во добавлений</span>
-              <span role="columnheader">Действия</span>
-            </div>
-            <div className={styles.rows} role="rowgroup">
+          {!noMaterials && (
+            <MaterialsTable label="Мои материалы" inventory busy={loading}>
               {!loading &&
                 !error &&
                 visibleBatch.map((material) => {
@@ -351,128 +331,83 @@ export function MyMaterialsPage() {
                     ? spacesById.get(material.space_id)
                     : undefined
                   const subject = subjectsById.get(material.subject_id)
-                  const format = materialFormat(material.file_type)
                   const isPublic = material.is_public
                   const additions = additionsById.get(material.id)
+                  const PrivacyIcon = isPublic ? LockOpen : Lock
                   return (
-                    <div className={styles.row} role="row" key={material.id}>
-                      <div className={styles.fileFormat} role="cell">
-                        <button
-                          type="button"
-                          className={styles.formatBadge}
-                          data-format={format}
-                          aria-label={`Предпросмотр материала: ${material.title}`}
-                          onClick={() => setPreview(material)}
-                        >
-                          {format}
-                        </button>
-                        {material.file_size_bytes != null && (
-                          <small>{formatSize(material.file_size_bytes)}</small>
-                        )}
-                      </div>
-                      <div className={styles.materialDetails} role="cell">
-                        <button
-                          type="button"
-                          className={styles.materialTitle}
-                          onClick={() => setPreview(material)}
-                        >
-                          {material.title}
-                        </button>
-                        <small>
-                          {material.authors &&
-                            'Автор: ' + material.authors + ' · '}
-                          Добавлено:{' '}
-                          {dateLabel.format(new Date(material.created_at))}
-                        </small>
-                      </div>
-                      <div role="cell">
-                        <span
-                          className={styles.subjectTag}
-                          data-subject={subjectLook(subject).theme}
-                        >
-                          {subject ?? '—'}
-                        </span>
-                      </div>
-                      <div role="cell">
-                        <span className={styles.spaceTag}>
-                          {space?.title ?? '—'}
-                        </span>
-                      </div>
-                      <div
-                        className={styles.privacy}
-                        role="cell"
-                        title="Видимость материала в общем каталоге"
-                      >
-                        <div className={styles.switchGroup}>
-                          <LockOpen size={12} aria-hidden="true" />
-                          <button
-                            className={styles.privacySwitch}
-                            type="button"
-                            role="switch"
-                            aria-label={
-                              'Публичность материала «' + material.title + '»'
+                    <MaterialRow
+                      key={material.id}
+                      material={material}
+                      subject={subject}
+                      spaceTitle={space?.title}
+                      spaceSubject={
+                        space
+                          ? (subjectsById.get(space.subject_id) ?? subject)
+                          : subject
+                      }
+                      additions={
+                        isPublic && additions !== undefined
+                          ? sizeNumber.format(additions)
+                          : undefined
+                      }
+                      onPreview={() => setPreview(material)}
+                      actions={
+                        <div className={styles.materialActions}>
+                          <div
+                            className={styles.privacy}
+                            title={
+                              isPublic ? 'Виден в каталоге' : 'Только для вас'
                             }
-                            aria-checked={isPublic}
-                            disabled={privacyPending.has(material.id)}
-                            aria-busy={privacyPending.has(material.id)}
-                            onClick={() => void handlePrivacyChange(material)}
-                          />
-                          <Lock size={12} aria-hidden="true" />
+                          >
+                            <PrivacyIcon size={12} aria-hidden="true" />
+                            <button
+                              className={styles.privacySwitch}
+                              type="button"
+                              role="switch"
+                              aria-label={
+                                'Публичность материала «' + material.title + '»'
+                              }
+                              aria-checked={isPublic}
+                              disabled={privacyPending.has(material.id)}
+                              aria-busy={privacyPending.has(material.id)}
+                              onClick={() => void handlePrivacyChange(material)}
+                            />
+                            <span>{isPublic ? 'Публичный' : 'Приватный'}</span>
+                          </div>
+                          <div className={styles.actions}>
+                            <button
+                              type="button"
+                              aria-label={'Посмотреть ' + material.title}
+                              title="Предпросмотр"
+                              onClick={() => setPreview(material)}
+                            >
+                              <Eye size={16} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={'Редактировать ' + material.title}
+                              title="Редактировать"
+                              onClick={() => setEditing(material)}
+                            >
+                              <Pencil size={16} aria-hidden="true" />
+                            </button>
+                            <button
+                              className={styles.deleteAction}
+                              type="button"
+                              aria-label={'Удалить ' + material.title}
+                              title="Удалить материал"
+                              onClick={() => setDeleting(material)}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
-                        <div>
-                          <strong data-public={isPublic}>
-                            {isPublic ? 'Публичный' : 'Приватный'}
-                          </strong>
-                          <small>
-                            {isPublic ? 'Виден в каталоге' : 'Только для вас'}
-                          </small>
-                        </div>
-                      </div>
-                      <div className={styles.additions} role="cell">
-                        {isPublic ? (
-                          additions === undefined ? (
-                            '—'
-                          ) : (
-                            sizeNumber.format(additions)
-                          )
-                        ) : (
-                          <>
-                            <Lock size={15} aria-hidden="true" /> Личный контент
-                          </>
-                        )}
-                      </div>
-                      <div className={styles.actions} role="cell">
-                        <button
-                          type="button"
-                          aria-label={'Посмотреть ' + material.title}
-                          title="Предпросмотр"
-                          onClick={() => setPreview(material)}
-                        >
-                          <Eye size={18} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={'Редактировать ' + material.title}
-                          title="Редактировать"
-                          onClick={() => setEditing(material)}
-                        >
-                          <Pencil size={17} aria-hidden="true" />
-                        </button>
-                        <button
-                          className={styles.deleteAction}
-                          type="button"
-                          aria-label={'Удалить ' + material.title}
-                          title="Удалить материал"
-                          onClick={() => setDeleting(material)}
-                        >
-                          <Trash2 size={18} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                      }
+                    />
                   )
                 })}
-            </div>
-          </div>
+            </MaterialsTable>
+          )}
           {loading && (
             <p className={styles.status} role="status">
               Загрузка материалов…

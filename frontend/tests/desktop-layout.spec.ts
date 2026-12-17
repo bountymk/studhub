@@ -133,6 +133,31 @@ async function expectDialogFits(page: Page, dialog: Locator) {
     .toBe('hidden')
 }
 
+async function expectMaterialColumns(table: Locator) {
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Формат',
+    'Название материала',
+    'Автор',
+    'Предмет / раздел',
+    'Пространство',
+    'Дата загрузки',
+    'Объём',
+    'Добавления',
+    'Действия',
+  ])
+  const spaceHeading = table.getByRole('columnheader', { name: 'Пространство' })
+  expect(
+    await spaceHeading.evaluate((element) => {
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      return (
+        text.getBoundingClientRect().right -
+        element.getBoundingClientRect().right
+      )
+    })
+  ).toBeLessThanOrEqual(1)
+}
+
 for (const viewport of [
   { width: 1920, height: 1080 },
   { width: 1440, height: 900 },
@@ -153,6 +178,7 @@ for (const viewport of [
       const table = page.getByRole('table', {
         name: 'Последние учебные материалы',
       })
+      await expectMaterialColumns(table)
       await expectNoHorizontalScroll(table.locator('..'))
       await expectNoHorizontalScroll(root)
       await page.mouse.move(700, 600)
@@ -178,6 +204,9 @@ for (const viewport of [
       const inventory = page.getByRole('region', {
         name: 'Список моих материалов',
       })
+      await expectMaterialColumns(
+        inventory.getByRole('table', { name: 'Мои материалы' })
+      )
       const edit = inventory.getByRole('button', {
         name: /^Редактировать Лекция 1 —/,
       })
@@ -188,9 +217,11 @@ for (const viewport of [
       await edit.click()
       const editDialog = page.getByRole('dialog')
       await expectDialogFits(page, editDialog)
-      await editDialog
-        .getByRole('button', { name: 'Закрыть редактирование' })
-        .click()
+      const closeEdit = editDialog.getByRole('button', {
+        name: 'Закрыть редактирование',
+      })
+      await expect(closeEdit).toHaveCSS('width', '37px')
+      await closeEdit.click()
       const deleteLast = inventory.getByRole('button', {
         name: /^Удалить Лекция 18 —/,
       })
@@ -247,6 +278,9 @@ for (const viewport of [
         page.getByRole('heading', { name: 'Общий каталог' })
       )
       await expectHeader()
+      await expectMaterialColumns(
+        page.getByRole('table', { name: 'Материалы общего каталога' })
+      )
       await openScreen(
         page,
         `/catalog?space_id=${space.id}`,

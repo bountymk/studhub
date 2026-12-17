@@ -1,16 +1,7 @@
 import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import {
-  Plus,
-  Calendar,
-  Users,
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  Check,
-  ListFilter,
-} from 'lucide-react'
+import { ChevronDown, Check, ListFilter } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
@@ -23,7 +14,6 @@ import {
   DATA_CHANGED_EVENT,
   getCatalog,
   linkCatalogMaterial,
-  materialFormat,
   notifyDataChanged,
   type CatalogSort,
   type MaterialDto,
@@ -38,7 +28,11 @@ import {
   type SubjectDto,
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
-import { formatSize } from '@/shared/lib/formatSize'
+import {
+  AddMaterialButton,
+  MaterialRow,
+  MaterialsTable,
+} from '@/components/MaterialsTable/MaterialsTable'
 import { materialSpaceQueryKey } from '@/shared/useMaterialSpaceMembership'
 import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
@@ -82,14 +76,12 @@ const sortOptions = sortGroups.flat()
 const sortableColumns = [
   {
     column: 'date',
-    title: 'Дата загрузки',
     ascending: 'date_asc',
     descending: 'date_desc',
   },
-  { column: 'size', title: 'Объём', ascending: 'size_asc', descending: 'size' },
+  { column: 'size', ascending: 'size_asc', descending: 'size' },
   {
     column: 'additions',
-    title: 'Добавления',
     ascending: 'popular_asc',
     descending: 'popular',
   },
@@ -394,50 +386,16 @@ export function CatalogPage() {
     )
 
     return materials.map((material) => {
-      const author = material.authors || '—'
-
       const space = material.space_id
         ? spaceNames.get(material.space_id)
         : undefined
-
-      // Иконка определяется по предмету пространства,
-      // а не по формату файла и не по фиксированному символу.
-      const spaceSubject = subjectNames.get(
-        space?.subject_id ?? material.subject_id
-      )
-
-      const spaceAppearance = subjectLook(spaceSubject)
-
       return {
-        ...material,
-
-        format: materialFormat(material.file_type),
-
-        author,
-
-        authorInitials: author
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((part) => part[0])
-          .join(''),
-
-        description: material.description || '—',
-
-        subject: subjectNames.get(material.subject_id) || '—',
-
-        spaceName: space?.title || '—',
+        material,
+        subject: subjectNames.get(material.subject_id),
         space,
-
-        spaceLook: spaceAppearance,
-
-        date: new Date(material.created_at).toLocaleDateString('ru-RU'),
-
-        size:
-          material.file_size_bytes == null
-            ? null
-            : formatSize(material.file_size_bytes),
-
-        additions: material.additions_count,
+        spaceSubject: subjectNames.get(
+          space?.subject_id ?? material.subject_id
+        ),
       }
     })
   }, [materials, subjectNames, allSpaces])
@@ -456,7 +414,6 @@ export function CatalogPage() {
           search={search}
           onSearchChange={handleSearchChange}
           showGreeting={false}
-          compactProfile
           searchPlaceholder="Поиск по каталогу публичных материалов..."
         />
 
@@ -549,208 +506,103 @@ export function CatalogPage() {
             </div>
           </div>
 
-          {/* Таблица материалов */}
-          <div
-            className={`${styles.tableWrapper} ${showEmptyResults ? styles.emptyTable : ''}`}
-          >
-            <div className={styles.tableHeader}>
-              <span className={styles.formatHeading}>ФОРМАТ</span>
-              <span>НАЗВАНИЕ МАТЕРИАЛА</span>
-              <span data-catalog-column="author">АВТОР</span>
-              <span data-catalog-column="subject">ПРЕДМЕТ / РАЗДЕЛ</span>
-              <span data-catalog-column="space">ПРОСТРАНСТВО</span>
-              {sortableColumns.map(
-                ({ column, title, ascending, descending }) => {
-                  const isAscending = sortType === ascending
-                  const isDescending = sortType === descending
-                  const SortIcon = isAscending ? ArrowUp : ArrowDown
-                  return (
-                    <span key={column} data-catalog-column={column}>
-                      <button
-                        type="button"
-                        className={styles.columnSortButton}
-                        aria-pressed={isAscending || isDescending}
-                        title={
-                          column === 'size'
-                            ? 'Сортировать по размеру файла'
-                            : undefined
-                        }
-                        onClick={() =>
-                          setSortType(isDescending ? ascending : descending)
-                        }
-                      >
-                        {title}
-                        <SortIcon size={10} aria-hidden="true" />
-                      </button>
-                    </span>
-                  )
-                }
+          <div className={styles.tableWrapper}>
+            <MaterialsTable
+              label="Материалы общего каталога"
+              busy={loading}
+              sorts={Object.fromEntries(
+                sortableColumns.map(({ column, ascending, descending }) => [
+                  column,
+                  {
+                    direction:
+                      sortType === ascending
+                        ? 'ascending'
+                        : sortType === descending
+                          ? 'descending'
+                          : undefined,
+                    onClick: () =>
+                      setSortType(
+                        sortType === descending ? ascending : descending
+                      ),
+                  },
+                ])
               )}
-              <span></span>
-            </div>
-
-            <div className={styles.list}>
-              {catalogItems.map((item) => {
-                const SpaceIcon = item.spaceLook.icon
-
-                return (
-                  <div key={item.id} className={styles.row}>
-                    <button
-                      type="button"
-                      id={`catalog-preview-icon-${item.id}`}
-                      className={styles.format}
-                      data-format={item.format.toLowerCase()}
-                      aria-label={`Предпросмотр материала: ${item.title}`}
-                      onClick={() => setPreview(item)}
-                    >
-                      {item.format}
-                    </button>
-
-                    <div className={styles.titleCol}>
-                      <button
-                        type="button"
-                        id={`catalog-preview-title-${item.id}`}
-                        className={styles.title}
-                        onClick={() => setPreview(item)}
-                      >
-                        {item.title}
-                      </button>
-
-                      <span className={styles.description}>
-                        {item.description}
-                      </span>
-                    </div>
-
-                    <div
-                      className={styles.authorCol}
-                      data-catalog-column="author"
-                    >
-                      <div className={styles.avatar}>{item.authorInitials}</div>
-
-                      <span className={styles.authorName} title={item.author}>
-                        {item.author}
-                      </span>
-                    </div>
-
-                    <div data-catalog-column="subject">
-                      <span
-                        className={styles.subjectTag}
-                        data-subject={subjectLook(item.subject).theme}
-                      >
-                        {item.subject}
-                      </span>
-                    </div>
-
-                    {/* Значок и название пространства */}
-                    <div data-catalog-column="space">
-                      <button
-                        type="button"
-                        disabled={!item.space}
-                        title={item.spaceName}
-                        onClick={() => setSpacePreview(item.space ?? null)}
-                        className={`${styles.spaceBadge} ${
-                          styles[item.spaceLook.theme]
-                        }`}
-                      >
-                        <SpaceIcon
-                          size={14}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-
-                        <span>{item.spaceName}</span>
-                      </button>
-                    </div>
-
-                    <div className={styles.dateCol} data-catalog-column="date">
-                      <Calendar size={14} />
-                      <span>{item.date}</span>
-                    </div>
-
-                    <div
-                      className={styles.metaCol}
-                      data-catalog-column="size"
-                      title={
-                        item.page_count == null
-                          ? undefined
-                          : [`${item.page_count} стр.`, item.size]
-                              .filter(Boolean)
-                              .join(' · ')
-                      }
-                    >
-                      {sortingBySize || item.page_count == null
-                        ? (item.size ?? '—')
-                        : `${item.page_count} стр.`}
-                    </div>
-
-                    <div
-                      className={styles.metaCol}
-                      data-catalog-column="additions"
-                    >
-                      <Users size={14} />
-                      <span>{item.additions}</span>
-                    </div>
-
-                    {/* Добавление в пространство */}
-                    <div
-                      className={`${styles.linkWrapper} ${
-                        linkMenuId === item.id ? styles.linkWrapperOpen : ''
-                      }`}
-                      ref={linkMenuId === item.id ? linkMenuRef : null}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape' && linkMenuId === item.id) {
-                          event.preventDefault()
-                          closeLinkMenu()
-                          event.currentTarget.querySelector('button')?.focus()
-                        }
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className={styles.addButton}
-                        title="Добавить себе"
-                        aria-label="Добавить материал в пространство"
-                        aria-expanded={linkMenuId === item.id}
-                        aria-controls={
-                          linkMenuId === item.id
-                            ? `catalog-link-${item.id}`
-                            : undefined
-                        }
-                        onClick={() => {
-                          if (linkMenuId === item.id) closeLinkMenu()
-                          else setLinkMenuId(item.id)
+            >
+              {catalogItems.map(
+                ({ material, subject, space, spaceSubject }) => (
+                  <MaterialRow
+                    key={material.id}
+                    material={material}
+                    subject={subject}
+                    spaceTitle={space?.title}
+                    spaceSubject={spaceSubject}
+                    additions={material.additions_count}
+                    sizeInBytes={sortingBySize}
+                    previewId={{
+                      icon: 'catalog-preview-icon',
+                      title: 'catalog-preview-title',
+                    }}
+                    onPreview={() => setPreview(material)}
+                    onOpenSpace={
+                      space ? () => setSpacePreview(space) : undefined
+                    }
+                    actions={
+                      <div
+                        className={styles.linkWrapper}
+                        data-open={linkMenuId === material.id || undefined}
+                        ref={linkMenuId === material.id ? linkMenuRef : null}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'Escape' &&
+                            linkMenuId === material.id
+                          ) {
+                            event.preventDefault()
+                            closeLinkMenu()
+                            event.currentTarget.querySelector('button')?.focus()
+                          }
                         }}
                       >
-                        <Plus size={20} aria-hidden="true" />
-                      </button>
-
-                      {linkMenuId === item.id && (
-                        <CatalogMaterialLinkMenu
-                          material={item}
-                          spaces={ownSpaces}
-                          loadingSpaces={ownSpacesQuery.isPending}
-                          spacesError={ownSpacesQuery.error?.message}
-                          retrySpaces={() => void ownSpacesQuery.refetch()}
-                          linking={linking}
-                          onLink={(space) => handleLink(item.id, space)}
+                        <AddMaterialButton
+                          title="Добавить себе"
+                          aria-label="Добавить материал в пространство"
+                          aria-expanded={linkMenuId === material.id}
+                          aria-controls={
+                            linkMenuId === material.id
+                              ? 'catalog-link-' + material.id
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (linkMenuId === material.id) closeLinkMenu()
+                            else setLinkMenuId(material.id)
+                          }}
                         />
-                      )}
-                    </div>
-                  </div>
+                        {linkMenuId === material.id && (
+                          <CatalogMaterialLinkMenu
+                            material={material}
+                            spaces={ownSpaces}
+                            loadingSpaces={ownSpacesQuery.isPending}
+                            spacesError={ownSpacesQuery.error?.message}
+                            retrySpaces={() => void ownSpacesQuery.refetch()}
+                            linking={linking}
+                            onLink={(space) => handleLink(material.id, space)}
+                          />
+                        )}
+                      </div>
+                    }
+                  />
                 )
-              })}
-
-              {showEmptyResults && (
-                <div className={styles.emptyPanel}>
-                  <SearchEmptyState description="Попробуйте изменить поисковый запрос или выбрать другой предмет" />
-                </div>
               )}
-              {statusText && (
-                <p className={styles.empty} role="status">
-                  {statusText}
-                </p>
-              )}
-            </div>
+            </MaterialsTable>
+            {showEmptyResults && (
+              <div className={styles.emptyPanel}>
+                <SearchEmptyState description="Попробуйте изменить поисковый запрос или выбрать другой предмет" />
+              </div>
+            )}
+            {statusText && (
+              <p className={styles.empty} role="status">
+                {statusText}
+              </p>
+            )}
           </div>
           <div ref={catalogEnd} aria-hidden="true" />
         </div>

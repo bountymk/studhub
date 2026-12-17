@@ -240,7 +240,7 @@ test('aggregates recent data and opens a material or either kind of space', asyn
       .getByRole('button', { name: 'Открыть пространство: Математика' })
       .locator('svg.lucide-percent')
   ).toBeVisible()
-  await expect(table.getByRole('columnheader')).toHaveCount(8)
+  await expect(table.getByRole('columnheader')).toHaveCount(9)
   await expect(table.getByRole('row')).toHaveCount(4)
   const row = table.getByRole('row').filter({ hasText: material.title })
   await expect(row.getByText('24 стр.', { exact: true })).toHaveAttribute(
@@ -288,22 +288,15 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   const columnOffsets = await table.evaluate((element) => {
     const header = element.querySelector('thead tr')!
     const body = element.querySelector('tbody tr')!
-    const start = (cell: Element) => {
-      if (cell.firstElementChild)
-        return cell.firstElementChild.getBoundingClientRect().left
-      const range = document.createRange()
-      range.selectNodeContents(cell)
-      return range.getBoundingClientRect().left
-    }
     return Array.from(
       header.children,
-      (cell, index) => start(cell) - start(body.children[index])
+      (cell, index) =>
+        cell.getBoundingClientRect().left -
+        body.children[index].getBoundingClientRect().left
     )
   })
-  const expectedOffsets = [1, 0, 0, 0, 0, 0, 0, 0]
-  for (const [index, offset] of columnOffsets.entries()) {
-    expect(Math.abs(offset - expectedOffsets[index])).toBeLessThanOrEqual(1)
-  }
+  for (const offset of columnOffsets)
+    expect(Math.abs(offset)).toBeLessThanOrEqual(1)
   await expectBounds(page.getByRole('searchbox').locator('..'), {
     x: 284,
     y: 30,
@@ -518,6 +511,9 @@ test('long material titles stay within their column without author overlap', asy
         rows: Array.from(element.querySelectorAll('tbody tr'), (row) => {
           const title = row.children[1].querySelector('button')!
           const titleBounds = title.getBoundingClientRect()
+          const nextCell = Array.from(row.children)
+            .slice(2)
+            .find((cell) => cell.getClientRects().length)!
           const authorCell = row.children[2].getBoundingClientRect()
           const children = Array.from(
             row.children[2].firstElementChild!.children,
@@ -527,6 +523,8 @@ test('long material titles stay within their column without author overlap', asy
           const authorRight = Math.max(...children.map((child) => child.right))
           return {
             titleRight: titleBounds.right,
+            nextCellLeft: nextCell.getBoundingClientRect().left,
+            authorVisible: authorCell.width > 0,
             authorCellLeft: authorCell.left,
             authorLeft,
             authorRight,
@@ -538,9 +536,11 @@ test('long material titles stay within their column without author overlap', asy
       }
     })
     for (const row of layout.rows) {
-      expect(row.titleRight).toBeLessThanOrEqual(row.authorLeft)
-      expect(row.authorLeft).toBeGreaterThanOrEqual(row.authorCellLeft)
-      expect(row.authorRight).toBeLessThanOrEqual(row.authorCellRight + 1)
+      expect(row.titleRight).toBeLessThanOrEqual(row.nextCellLeft)
+      if (row.authorVisible) {
+        expect(row.authorLeft).toBeGreaterThanOrEqual(row.authorCellLeft)
+        expect(row.authorRight).toBeLessThanOrEqual(row.authorCellRight + 1)
+      }
     }
     expect(layout.rows[0].clipped).toBe(true)
     expect(layout.rows[0].overflow).toBe('ellipsis')

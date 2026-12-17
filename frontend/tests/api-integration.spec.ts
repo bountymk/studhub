@@ -99,7 +99,7 @@ test('public preview shows saved content, copies tests and opens subscriptions r
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
     source.title
   )
-  await page.getByRole('link', { name: '← Выйти из теста' }).click()
+  await page.getByRole('link', { name: 'Выйти из теста' }).click()
   await expect(preview).toBeVisible()
 
   const subscribed = page.waitForResponse(

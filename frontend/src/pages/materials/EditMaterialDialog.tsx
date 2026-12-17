@@ -1,6 +1,7 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ChevronDown, Lock, LockOpen, X } from 'lucide-react'
+import { ChevronDown, Lock, LockOpen } from 'lucide-react'
 import {
   materialFormat,
   updateMaterial,
@@ -154,15 +155,11 @@ export function EditMaterialDialog({
                 {originalSpace.is_public ? 'Публичный' : 'Приватный'}
               </span>
             )}
-            <button
-              type="button"
-              className={styles.close}
+            <DialogCloseButton
               aria-label="Закрыть редактирование"
               onClick={close}
               disabled={mutation.isPending}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
+            />
           </div>
         </header>
 

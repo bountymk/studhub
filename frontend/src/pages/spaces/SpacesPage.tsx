@@ -154,7 +154,6 @@ export function SpacesPage() {
           search={search}
           onSearchChange={setSearch}
           searchPlaceholder="Поиск"
-          compactProfile
         />
 
         <div className={styles.content}>

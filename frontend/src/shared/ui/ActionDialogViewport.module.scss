@@ -7,7 +7,7 @@
   padding: 0;
   border: 1px solid $input-border;
   border-radius: 16px;
-  background: $surface;
+  background: $bg-sidebar;
   color: $text-primary;
 
   &::backdrop {
@@ -24,7 +24,7 @@
     }
 
     .header {
-      padding: 21px 31px;
+      padding: 18px 31px;
       border-bottom: 1px solid #202028;
 
       h2 {
@@ -33,10 +33,6 @@
         font-weight: 700;
         line-height: 28px;
       }
-    }
-
-    .close {
-      padding: 0;
     }
 
     .body {
@@ -170,15 +166,6 @@
 .footer {
   justify-content: flex-end;
   flex-wrap: wrap;
-}
-
-.close {
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: $text-secondary;
 }
 
 .field {

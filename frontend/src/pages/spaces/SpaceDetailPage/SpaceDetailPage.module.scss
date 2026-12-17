@@ -15,7 +15,7 @@
     flex-direction: column;
     min-width: 0;
     width: 0;
-    padding: 24px 30px 32px;
+    @include workspace-padding;
 }
 
 .content {
@@ -1005,10 +1005,6 @@
 /* Мобильные устройства */
 
 @media (max-width: 650px) {
-    .main {
-        padding: 18px 14px;
-    }
-
     .content {
         gap: 16px;
         padding-top: 12px;

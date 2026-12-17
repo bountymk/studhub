@@ -36,8 +36,6 @@ export function Sidebar({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const isDashboard =
-    location.pathname === '/' || location.pathname === '/spaces'
   const queryClient = useQueryClient()
 
   // ID открытого пространства из маршрута /spaces/:id
@@ -90,11 +88,7 @@ export function Sidebar({
   }
 
   return (
-    <aside
-      className={styles.sidebar}
-      data-dashboard={isDashboard || undefined}
-      data-catalog={location.pathname === '/catalog' || undefined}
-    >
+    <aside className={styles.sidebar}>
       {/* Логотип */}
       <button
         type="button"

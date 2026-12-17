@@ -1,5 +1,6 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useState, useMemo, useEffect } from 'react'
-import { Globe, Search, X } from 'lucide-react'
+import { Globe, Search } from 'lucide-react'
 import {
   getPublicSpaces,
   type SpaceDto,
@@ -120,14 +121,7 @@ export function AddPublicSpace({
               <Globe size={20} />
               Добавление публичного пространства
             </h2>
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={onClose}
-              aria-label="Закрыть"
-            >
-              <X size={20} />
-            </button>
+            <DialogCloseButton onClick={onClose} aria-label="Закрыть" />
           </header>
 
           <div className={styles.content}>

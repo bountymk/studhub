@@ -33,7 +33,7 @@
   border: 1px solid $input-border;
   border-radius: $radius-lg;
 
-  background: $surface;
+  background: $bg-sidebar;
 
   box-shadow: 0 10px 40px rgb(0 0 0 / 50%);
 }
@@ -45,4 +45,19 @@
 
   font-size: 18px;
   font-weight: 600;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: $sp-4;
+
+  h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 20px;
+    font-weight: 700;
+  }
 }

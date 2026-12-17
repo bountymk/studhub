@@ -58,15 +58,6 @@
   cursor: default;
 }
 
-.header[data-compact-profile] {
-  .profile .avatar {
-    width: 36px;
-    height: 36px;
-    background: #2a2d3a;
-    font-size: 12px;
-  }
-}
-
 .profile[aria-expanded] {
   cursor: pointer;
 }
@@ -184,24 +175,20 @@
 
 .avatar {
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   place-items: center;
   border-radius: 50%;
-  background: $surface;
+  background: #2a2d3a;
   color: $text-primary;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 @media (max-width: 600px) {
   .header {
     gap: 12px;
-  }
-
-  .header[data-greeting] {
-    margin-inline-end: 0;
   }
 
   .search {
@@ -211,10 +198,5 @@
 
   .greeting {
     display: none;
-  }
-
-  .avatar {
-    width: 40px;
-    height: 40px;
   }
 }

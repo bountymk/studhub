@@ -13,7 +13,7 @@
   flex-direction: column;
   min-width: 0;
   width: 0;
-  padding: 24px 24px 32px;
+  @include workspace-padding;
 }
 
 .content {
@@ -160,10 +160,6 @@
 }
 
 @media (max-width: 1000px) {
-  .main {
-    padding: 20px;
-  }
-
   .content {
     gap: 30px;
     padding-top: 26px;
@@ -182,7 +178,6 @@
 
   .main {
     width: 100%;
-    padding: 16px;
   }
 
   .content {
@@ -206,10 +201,6 @@
 }
 
 @media (max-width: 360px) {
-  .main {
-    padding: 12px;
-  }
-
   .subjectGrid {
     grid-template-columns: minmax(0, 1fr);
   }

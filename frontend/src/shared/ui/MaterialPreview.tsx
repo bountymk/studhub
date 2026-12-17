@@ -1,3 +1,4 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
@@ -6,7 +7,6 @@ import {
   LockKeyhole,
   Plus,
   Share2,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -439,15 +439,12 @@ function MaterialPreviewDialog({
               </div>
             </div>
           )}
-          <button
-            type="button"
+          <DialogCloseButton
             className={styles.close}
             ref={closeButton}
             aria-label="Закрыть предпросмотр материала"
             onClick={onClose}
-          >
-            <X size={21} aria-hidden="true" />
-          </button>
+          />
         </header>
 
         <div className={styles.body}>

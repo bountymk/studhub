@@ -1,5 +1,6 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useState, type FormEvent } from 'react'
-import { LockKeyhole, LockKeyholeOpen, X, ChevronDown } from 'lucide-react'
+import { LockKeyhole, LockKeyholeOpen, ChevronDown } from 'lucide-react'
 import type { SpaceCreateDto, SubjectDto } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { toast } from '@/shared/ui/toasts'
@@ -94,14 +95,7 @@ export function CreateSpace({
       >
         <header className={styles.header}>
           <h2 id="create-space-title">Создание пространства</h2>
-          <button
-            type="button"
-            className={styles.closeButton}
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            <X size={19} />
-          </button>
+          <DialogCloseButton onClick={onClose} aria-label="Закрыть" />
         </header>
 
         <form onSubmit={handleSubmit}>

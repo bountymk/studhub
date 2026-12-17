@@ -75,7 +75,17 @@ test('batch uploads report results and share the modal backdrop and page greetin
       case '/spaces/my-space':
         return route.fulfill({
           headers,
-          json: { ...space, tests: [], space_summary: null },
+          json: {
+            ...space,
+            materials: {
+              items: materials,
+              total: materials.length,
+              limit: 50,
+              offset: 0,
+            },
+            tests: [],
+            space_summary: null,
+          },
         })
       case '/api/v1/spaces/my-space/summary/generate':
         expect(request.method()).toBe('POST')
@@ -248,9 +258,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
   await page.getByRole('button', { name: 'Пространства', exact: true }).click()
   await expect(greeting).toHaveCount(0)
   await page.getByRole('button', { name: 'Действия для Лекции' }).click()
-  await page
-    .getByRole('button', { name: 'Удалить пространство', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: 'Удалить пространство?' })
   await expect(confirm).toBeVisible()
   expect(
@@ -339,6 +347,9 @@ test('batch uploads report results and share the modal backdrop and page greetin
     .getByRole('button', { name: '+ Сгенерировать тест', exact: true })
     .click()
   const testDialog = page.getByRole('dialog', { name: 'Генерация теста' })
+  await expect(
+    testDialog.getByRole('button', { name: 'Закрыть окно' })
+  ).toHaveCSS('width', '37px')
   const generateTest = testDialog.getByRole('button', {
     name: 'Сгенерировать тест',
     exact: true,
