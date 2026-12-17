@@ -56,7 +56,7 @@ def list_catalog_materials(
     response: Response,
     subject_id: uuid.UUID | None = Query(default=None, description="UUID предмета"),
     space_id: uuid.UUID | None = Query(default=None, description="Материалы своего или публичного пространства"),
-    search: str | None = Query(default=None, min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
+    search: str | None = Query(default=None, pattern=r"^[^\x00]+$", min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
     sort: CatalogSort = "date_desc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),

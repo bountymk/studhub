@@ -83,6 +83,11 @@ test('catalog keeps the table outline on the header and loads every public page 
             allowed_extensions: ['txt'],
           },
         })
+      case '/materials/duplicates/check':
+        return route.fulfill({
+          headers,
+          json: { is_duplicate: false, material: null },
+        })
       case '/api/v1/materials': {
         expect(url.searchParams.get('space_id')).toBe(space.id)
         const offset = Number(url.searchParams.get('offset'))
@@ -152,6 +157,19 @@ test('catalog keeps the table outline on the header and loads every public page 
   for (let attempt = 0; attempt < 2; attempt++) {
     await openUpload.click()
     await expect(upload.locator('select').first()).toContainText(space.title)
+    const author = upload.getByLabel('Автор(ы)', { exact: true })
+    const title = upload.getByLabel('Название материала', { exact: true })
+    const fileInput = upload.locator('input[type=file]')
+    await expect(author).toHaveValue('Не указан')
+    await expect(title).toHaveValue('')
+    await fileInput.setInputFiles({
+      name: 'lecture.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Synthetic lecture'),
+    })
+    await expect(title).toHaveValue('lecture.txt')
+    await expect(author).toHaveValue('Не указан')
+    await author.fill('Тестовый автор')
     await upload.getByRole('button', { name: 'Отмена', exact: true }).click()
     await expect(upload).toHaveCount(0)
   }
