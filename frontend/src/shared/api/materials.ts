@@ -174,6 +174,7 @@ export const addExistingMaterial = (spaceId: string, materialId: string) =>
 export const linkCatalogMaterial = addExistingMaterial
 
 export interface MaterialUpdateDto {
+  authors?: string
   title?: string
   subject_id?: string
 }
