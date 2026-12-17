@@ -14,6 +14,7 @@ import {
   useMaterialSpaceMembership,
 } from '@/shared/useMaterialSpaceMembership'
 import { notifyMaterialAdded, toast } from './toasts'
+import { useErrorToast } from './errorNoticeEvents'
 import styles from './MaterialPreview.module.scss'
 import menuStyles from './SpaceMenu.module.scss'
 
@@ -39,6 +40,10 @@ export function MaterialSpaceMenu({
     queryFn: ({ signal }) => getMySpaces(signal),
     enabled: open && Boolean(session),
   })
+  useErrorToast(
+    open ? spaces.error : null,
+    'Не удалось загрузить личные пространства'
+  )
   const options = useMaterialSpaceMembership(
     material,
     open ? (spaces.data ?? []) : []

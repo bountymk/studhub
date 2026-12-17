@@ -328,6 +328,13 @@ test('batch uploads report results and share the modal backdrop and page greetin
     exact: true,
   })
   await generateSummary.click()
+  const summaryStarted = page
+    .locator('[data-tone="info"]')
+    .filter({ hasText: 'Генерация ИИ-выжимки запущена' })
+  await expect(summaryStarted).toBeVisible()
+  await summaryStarted
+    .getByRole('button', { name: /Закрыть уведомление/ })
+    .click()
   await expect(
     page
       .locator('[data-tone="error"]')
@@ -344,6 +351,11 @@ test('batch uploads report results and share the modal backdrop and page greetin
     exact: true,
   })
   await generateTest.click()
+  await expect(
+    page
+      .locator('[data-tone="info"]')
+      .filter({ hasText: 'Генерация теста запущена' })
+  ).toBeVisible()
   await expect(
     page
       .locator('[data-tone="error"]')

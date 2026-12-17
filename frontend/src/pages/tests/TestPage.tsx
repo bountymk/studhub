@@ -10,7 +10,8 @@ import {
   type TestReadDto,
 } from '@/shared/api/tests'
 import { MatchingFields } from './MatchingFields'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
+import { dismissToast, toast } from '@/shared/ui/toasts'
 import { TestLayout } from './TestLayout'
 import styles from './TestPage.module.scss'
 
@@ -58,9 +59,15 @@ function TestSession({
   const queryClient = useQueryClient()
   const submission = useMutation({
     mutationFn: (submitted: TestAnswer[]) => submitTest(test.id, submitted),
-    onError: (error) => showError(error.message, 'Не удалось отправить ответы'),
-    onSuccess: (attempt) => {
+    onMutate: () => toast.info('Проверяем ответы'),
+    onError: (error, _, noticeId) => {
+      if (noticeId !== undefined) dismissToast(noticeId)
+      showError(error.message, 'Не удалось отправить ответы')
+    },
+    onSuccess: (attempt, _, noticeId) => {
+      if (noticeId !== undefined) dismissToast(noticeId)
       queryClient.setQueryData(['test-attempt', attempt.id], attempt)
+      toast.success('Тест завершён', { description: 'Результат сохранён.' })
       void navigate(`/test-attempts/${encodeURIComponent(attempt.id)}`, {
         replace: true,
       })
@@ -267,6 +274,7 @@ export function TestPage() {
     queryKey: ['test', testId],
     queryFn: ({ signal }) => getTest(testId, signal),
   })
+  useErrorToast(test.error ?? retry.error, 'Не удалось открыть тест')
   if (!test.data?.questions.length) {
     return (
       <TestLayout>

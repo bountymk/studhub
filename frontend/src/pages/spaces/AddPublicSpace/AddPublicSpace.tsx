@@ -8,6 +8,7 @@ import {
 import { getMaterials } from '@/shared/api/materials'
 import { subjectLook } from '@/shared/subjects'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { SpacePreview } from '@/shared/ui/SpacePreview'
 import styles from './AddPublicSpace.module.scss'
 
@@ -33,6 +34,10 @@ export function AddPublicSpace({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<SpaceDto | null>(null)
+  useErrorToast(
+    isOpen ? error : null,
+    'Не удалось загрузить публичные пространства'
+  )
 
   useEffect(() => {
     if (!isOpen) return

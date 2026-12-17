@@ -33,7 +33,7 @@ import { getVisitedSpaceIds } from '@/shared/spaceVisits'
 import { subjectLook } from '@/shared/subjects'
 import { confirmAction } from '@/shared/ui/actionDialogs'
 import { Button } from '@/shared/ui/Button'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { toast } from '@/shared/ui/toasts'
@@ -107,6 +107,7 @@ export function Home() {
   const loading =
     dashboard.isPending || (dashboard.isError && dashboard.isFetching)
   const error = loading ? null : dashboard.error
+  useErrorToast(error, 'Не удалось загрузить главную страницу')
   const closeDialog = () => setDialog(null)
 
   function handleOpenSubject(subject: Subject) {
@@ -191,7 +192,8 @@ export function Home() {
       await shareMaterial(material.id)
     } catch (reason) {
       showError(
-        reason instanceof Error ? reason.message : 'Не удалось получить ссылку'
+        reason instanceof Error ? reason.message : 'Повторите попытку.',
+        'Не удалось получить ссылку на материал'
       )
     }
   }
@@ -222,7 +224,7 @@ export function Home() {
               </div>
             ) : error ? (
               <div className={styles.spaceEmpty}>
-                <p role="alert">{error.message}</p>
+                <p>{error.message}</p>
                 <Button type="button" onClick={() => void dashboard.refetch()}>
                   Повторить
                 </Button>

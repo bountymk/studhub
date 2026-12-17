@@ -162,11 +162,12 @@ export function CatalogPage() {
       })
       .catch((reason) => {
         if (!signal.aborted) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Не удалось загрузить каталог'
-          )
+          const message =
+            reason instanceof Error ? reason.message : 'Попробуйте ещё раз.'
+          setError(message)
+          toast.error('Не удалось загрузить предметы и пространства каталога', {
+            description: message,
+          })
         }
       })
 

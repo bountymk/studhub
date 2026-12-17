@@ -3,7 +3,7 @@ import { Check, Folder, Plus } from 'lucide-react'
 import type { MaterialDto } from '@/shared/api/materials'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import styles from './CatalogPage.module.scss'
 
@@ -32,6 +32,7 @@ export function CatalogMaterialLinkMenu({
   const [selectedId, setSelectedId] = useState('')
   const titleId = `catalog-link-title-${material.id}`
   const options = useMaterialSpaceMembership(material, spaces)
+  useErrorToast(spacesError, 'Не удалось загрузить личные пространства')
   const target = options.find(
     ({ space, membership, added }) =>
       space.id === selectedId && membership.data && !added

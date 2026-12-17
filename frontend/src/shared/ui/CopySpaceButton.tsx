@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { getMySpaces, type SpaceDto } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
+import { useErrorToast } from './errorNoticeEvents'
 import styles from './Preview.module.scss'
 import menuStyles from './SpaceMenu.module.scss'
 
@@ -73,6 +74,10 @@ function CopySpaceMenu({
     queryKey: ['catalog-own-spaces', session?.user.id],
     queryFn: ({ signal }) => getMySpaces(signal),
   })
+  useErrorToast(
+    spaces.error,
+    'Не удалось загрузить пространства для копирования'
+  )
   const options = spaces.data?.filter((item) => item.id !== sourceId) ?? []
 
   useLayoutEffect(() => {

@@ -15,6 +15,7 @@ import {
 } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { supabase } from '@/shared/api/supabase'
+import { toast } from '@/shared/ui/toasts'
 import { saveUserName } from '@/shared/auth/userName'
 import { playErrorSound } from '@/shared/lib/audio'
 
@@ -78,9 +79,12 @@ export function AuthPage() {
     })
     if (error) {
       playErrorSound()
-      loginForm.setError('root', { message: authErrorMessage(error, 'login') })
+      const message = authErrorMessage(error, 'login')
+      loginForm.setError('root', { message })
+      toast.error('Не удалось войти', { description: message })
       return
     }
+    toast.success('Вы вошли в аккаунт')
     navigate('/')
   }
 
@@ -89,14 +93,19 @@ export function AuthPage() {
     const { data, error } = await supabase.auth.signUp({ email, password })
     if (error) {
       playErrorSound()
+      const message = authErrorMessage(error, 'register')
       registerForm.setError('root', {
-        message: authErrorMessage(error, 'register'),
+        message,
       })
+      toast.error('Не удалось зарегистрироваться', { description: message })
       return
     }
     if (!data.session) {
       // в Supabase включено подтверждение почты: это успех, сессия появится после письма
       setRegisterSuccess('Письмо отправлено. Подтвердите почту, затем войдите.')
+      toast.info('Проверьте почту', {
+        description: 'Подтвердите почту, затем войдите.',
+      })
       return
     }
     // вход выполнен сразу: спрашиваем имя, потом на главную
@@ -108,6 +117,7 @@ export function AuthPage() {
     if (!newName.trim() || !registeredUserId) return
     saveUserName(registeredUserId, newName)
     setIsNameModalOpen(false)
+    toast.success('Аккаунт создан')
     navigate('/')
   }
 
@@ -172,12 +182,12 @@ export function AuthPage() {
             </Link>
 
             {params.get('password') === 'changed' && (
-              <p className={styles.success} role="status">
+              <p className={styles.success}>
                 Пароль изменён. Войдите с новым паролем.
               </p>
             )}
             {loginForm.formState.errors.root && (
-              <p className={styles.formError} role="alert">
+              <p className={styles.formError}>
                 {loginForm.formState.errors.root.message}
               </p>
             )}
@@ -232,13 +242,11 @@ export function AuthPage() {
             />
 
             {registerSuccess && (
-              <p className={styles.success} role="status">
-                {registerSuccess}
-              </p>
+              <p className={styles.success}>{registerSuccess}</p>
             )}
 
             {registerForm.formState.errors.root && (
-              <p className={styles.formError} role="alert">
+              <p className={styles.formError}>
                 {registerForm.formState.errors.root.message}
               </p>
             )}
