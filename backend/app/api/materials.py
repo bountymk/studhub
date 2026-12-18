@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.api.spaces import _get_own_space
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.material_access import accessible_material_query, can_read_material
+from app.core.material_access import accessible_material_query, can_read_material, can_reuse_material
 from app.core.material_deletion import remove_unused_materials
 from app.core.material_structure import DocxTooLarge, InvalidDocx, read_docx
 from app.core.security import CurrentUser, get_current_user
@@ -307,7 +307,7 @@ def check_material_duplicate(
         duplicate = find_duplicate_material(digest.hexdigest(), db)
         accessible = None
         if duplicate is not None:
-            if can_read_material(duplicate, user, db):
+            if can_reuse_material(duplicate, user, db):
                 accessible = MaterialRead.model_validate(duplicate)
         return MaterialDuplicateRead(is_duplicate=duplicate is not None, material=accessible)
     except (OSError, SQLAlchemyError) as exc:
@@ -338,7 +338,7 @@ def add_existing_material(
         material = db.scalar(select(Material).where(Material.id == material_id).with_for_update())
         if material is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
-        if not can_read_material(material, user, db):
+        if not can_reuse_material(material, user, db):
             raise HTTPException(status_code=404, detail="Материал не найден")
         if material.space_id == space_id:
             raise HTTPException(status_code=409, detail="Материал уже есть в пространстве")

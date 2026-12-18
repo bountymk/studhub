@@ -1,8 +1,12 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.models import Space, Subject
+from app.api import subscriptions
+from app.models import Space, SpaceSubscription, Subject
 from tests.conftest import auth_header, make_token
 
 
@@ -69,6 +73,64 @@ def test_repeat_subscription_conflict(db_client, db_session, subject_id, author_
 
     assert db_client.post(f"/spaces/{space_id}/subscription", headers=auth_header(reader)).status_code == 201
     assert db_client.post(f"/spaces/{space_id}/subscription", headers=auth_header(reader)).status_code == 409
+
+
+def test_subscription_unique_constraint_handles_a_racing_request(db_client, db_session, subject_id, author_id, monkeypatch):
+    space_id = _make_space(db_session, subject_id, author_id)
+    user_id = uuid.uuid4()
+    db_session.add(SpaceSubscription(user_id=user_id, space_id=uuid.UUID(space_id)))
+    db_session.commit()
+    # The pre-check misses the other request; the actual PostgreSQL UNIQUE rejects the insert.
+    monkeypatch.setattr(subscriptions, "_get_subscription", lambda *args: None)
+    response = db_client.post(f"/spaces/{space_id}/subscription", headers=auth_header(make_token(user_id)))
+    assert response.status_code == 409
+    rows = db_session.scalars(select(SpaceSubscription).where(
+        SpaceSubscription.space_id == uuid.UUID(space_id), SpaceSubscription.user_id == user_id,
+    )).all()
+    assert len(rows) == 1
+
+
+def test_subscription_deleted_target_is_not_a_duplicate(db_client, db_session, subject_id, author_id, monkeypatch):
+    space_id = _make_space(db_session, subject_id, author_id)
+    db_session.commit()
+
+    def remove_after_access_check(*args):
+        db_session.delete(db_session.get(Space, uuid.UUID(space_id)))
+        db_session.flush()
+        return None
+
+    # Exercise a real FK violation after the endpoint has already checked the target.
+    monkeypatch.setattr(subscriptions, "_get_subscription", remove_after_access_check)
+    response = db_client.post(f"/spaces/{space_id}/subscription", headers=auth_header(make_token()))
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Пространство не найдено"
+    assert db_session.get(Space, uuid.UUID(space_id)) is not None  # rollback restored the test deletion
+    assert db_session.scalar(select(SpaceSubscription.id).where(SpaceSubscription.space_id == uuid.UUID(space_id))) is None
+
+
+@pytest.mark.parametrize("stage", ["get", "flush", "commit"])
+@pytest.mark.parametrize("constraint", [None, "space_subscription_pkey", "unrelated_unique"])
+def test_subscription_database_failures_are_sanitized_and_rolled_back(
+    db_client, db_session, subject_id, author_id, monkeypatch, stage, constraint,
+):
+    space_id = _make_space(db_session, subject_id, author_id)
+    db_session.commit()
+    error = SQLAlchemyError("private-database-details") if constraint is None else IntegrityError(
+        "private-sql", {}, SimpleNamespace(
+            pgcode="23505", diag=SimpleNamespace(constraint_name=constraint),
+        ),
+    )
+
+    def fail(*args, **kwargs):
+        raise error
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, stage, fail)
+        response = db_client.post(f"/spaces/{space_id}/subscription", headers=auth_header(make_token()))
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Не удалось подписаться на пространство"}
+    assert "private-" not in response.text
+    assert db_session.scalar(select(SpaceSubscription.id).where(SpaceSubscription.space_id == uuid.UUID(space_id))) is None
 
 
 def test_unsubscribe(db_client, db_session, subject_id, author_id):

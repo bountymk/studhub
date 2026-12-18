@@ -39,9 +39,23 @@ async function request(
     if (init.signal?.aborted) throw error
     throw new ApiError(0, 'Сервер недоступен, попробуйте позже')
   }
-  if (response.status === 401 && redirectOnUnauthorized) {
-    await supabase.auth.signOut()
-    window.location.assign('/auth')
+  if (
+    response.status === 401 &&
+    redirectOnUnauthorized &&
+    !init.signal?.aborted
+  ) {
+    const { data } = await supabase.auth.getSession()
+    const currentToken = data.session?.access_token
+    const currentAuthorization = currentToken ? `Bearer ${currentToken}` : null
+    // A response from a previous account or token must not invalidate a newer session.
+    if (
+      headers.get('Authorization') === currentAuthorization &&
+      !init.signal?.aborted
+    ) {
+      if (currentToken) await supabase.auth.signOut({ scope: 'local' })
+      const { data: afterSignOut } = await supabase.auth.getSession()
+      if (!afterSignOut.session) window.location.assign('/auth')
+    }
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null)

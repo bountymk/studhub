@@ -116,6 +116,59 @@ def test_saved_material_can_be_used_in_another_own_space(db_client, db_session, 
     assert len(list(data.folder.iterdir())) == 1
 
 
+@pytest.mark.parametrize("operation", ["material", "space"])
+def test_author_can_save_their_retained_original_again(db_client, db_session, data, operation):
+    save(db_session, data)
+    discard(db_client, data, operation)
+    destination = data.space(data.owner, public=True)
+    destination_id = destination.id
+    db_session.commit()
+    count = db_session.scalar(select(func.count()).select_from(Material))
+    original = {key: getattr(db_session.get(Material, data.id), key) for key in (
+        "user_id", "subject_id", "title", "file_url", "file_type", "created_at",
+    )}
+    owner = headers(data.owner)
+    assert db_client.get(f"/materials/{data.id}/file", headers=owner).status_code == 404
+    duplicate = db_client.post(
+        "/materials/duplicates/check", headers=owner,
+        files={"file": ("renamed.txt", data.content, "text/plain")},
+    )
+    assert duplicate.status_code == 200
+    assert duplicate.json()["is_duplicate"] is True
+    assert duplicate.json()["material"]["id"] == str(data.id)
+    assert duplicate.json()["material"]["space_id"] is None
+    stranger = headers(uuid.uuid4())
+    hidden = db_client.post(
+        "/materials/duplicates/check", headers=stranger,
+        files={"file": ("renamed.txt", data.content, "text/plain")},
+    )
+    assert hidden.status_code == 200 and hidden.json()["material"] is None
+    assert db_client.post(f"/spaces/{data.target_id}/materials/{data.id}", headers=owner).status_code == 404
+    path = f"/spaces/{destination_id}/materials/{data.id}"
+    assert db_client.post(path, headers=stranger).status_code == 404
+    assert db_client.post(path, headers=owner).status_code == 201
+    assert db_client.post(path, headers=owner).status_code == 409
+    db_session.expire_all()
+    retained = db_session.get(Material, data.id)
+    assert retained.space_id is None and retained.is_public is False
+    assert all(getattr(retained, key) == value for key, value in original.items())
+    assert db_session.scalar(select(func.count()).select_from(Material)) == count
+    assert db_session.scalar(select(func.count()).select_from(SpaceMaterial).where(SpaceMaterial.material_id == data.id)) == 2
+    assert list(data.folder.iterdir()) == [data.path]
+    assert data.path.read_bytes() == data.content
+    for user in (data.owner, data.reader):
+        result = db_client.get(f"/materials/{data.id}/file", headers=headers(user))
+        assert result.status_code == 200 and result.content == data.content
+    rows = db_client.get(f"/materials?space_id={destination_id}", headers=owner).json()
+    assert [(row["id"], row["space_id"]) for row in rows] == [(str(data.id), None)]
+    assert db_client.get(f"/materials/{data.id}/file", headers=stranger).status_code == 404
+    public = db_client.get(f"/api/v1/spaces/public/{destination_id}/preview", headers=stranger)
+    assert public.status_code == 200 and public.json()["materials"]["total"] == 0
+    catalog = db_client.get("/api/v1/materials", headers=owner).json()
+    assert str(data.id) not in {row["id"] for row in catalog["items"]}
+    assert db_client.patch(f"/api/v1/materials/{data.id}/privacy", json={"is_public": True}, headers=owner).status_code == 404
+
+
 @pytest.mark.parametrize("operation", ["unlink", "space"])
 def test_last_saved_link_cleans_up_original_and_file(db_client, db_session, data, operation):
     save(db_session, data)
