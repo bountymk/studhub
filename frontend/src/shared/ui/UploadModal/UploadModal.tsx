@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef, useId } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../Modal'
 import {
@@ -100,7 +100,6 @@ export function UploadModal({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const replaceOnPick = useRef(false)
   const submittingRef = useRef(false)
-  const duplicateChoiceName = useId()
   const [files, setFiles] = useState<File[]>([])
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const [selectedSpaceId, setSelectedSpaceId] = useState('')
@@ -112,7 +111,6 @@ export function UploadModal({
     allowed_extensions: string[]
   } | null>(null)
   const [duplicate, setDuplicate] = useState<DuplicateResult | null>(null)
-  const [useOwnVersion, setUseOwnVersion] = useState(false)
   const [checkedFile, setCheckedFile] = useState<File | null>(null)
   const [duplicateRetry, setDuplicateRetry] = useState(0)
   const [error, setError] = useState('')
@@ -132,7 +130,6 @@ export function UploadModal({
       setSubjectId('')
       setVisibility(undefined)
       setDuplicate(null)
-      setUseOwnVersion(false)
       setCheckedFile(null)
       setError('')
     }
@@ -179,6 +176,11 @@ export function UploadModal({
       .then((result) => {
         if (controller.signal.aborted) return
         setDuplicate(result)
+        if (result.is_duplicate) {
+          toast.error('Повторный файл загрузить нельзя', {
+            description: `Файл с таким же содержимым, как «${file.name}», уже загружен.`,
+          })
+        }
       })
       .catch((reason) => {
         if (controller.signal.aborted) return
@@ -208,7 +210,6 @@ export function UploadModal({
   function updateFiles(next: File[]) {
     setError('')
     setDuplicate(null)
-    setUseOwnVersion(false)
     setCheckedFile(null)
     setFiles(next)
   }
@@ -260,10 +261,12 @@ export function UploadModal({
 
   const destination = spaces.find((space) => space.id === selectedSpaceId)
   const isPublic = visibility ?? destination?.is_public ?? false
+  const duplicateInDestination =
+    duplicate?.material?.space_id === selectedSpaceId
+  const catalogMaterial =
+    isDuplicate && !duplicateInDestination ? duplicate.material : null
   const selectedSubjectId =
-    (isDuplicate && !useOwnVersion
-      ? duplicate.material?.subject_id
-      : undefined) ||
+    (isDuplicate && duplicate.material?.subject_id) ||
     subjectId ||
     destination?.subject_id ||
     ''
@@ -275,14 +278,10 @@ export function UploadModal({
     destination &&
     !busy &&
     (isBatch ||
-      (file && duplicate && !checking && (!isDuplicate || duplicate.material)))
+      (file && duplicate && !checking && (!isDuplicate || catalogMaterial)))
   )
 
   async function handleSubmit() {
-    if (isDuplicate && useOwnVersion) {
-      openFilePicker(true)
-      return
-    }
     if (!destination || !canSubmit || submittingRef.current) return
     submittingRef.current = true
     setBusy(true)
@@ -298,8 +297,8 @@ export function UploadModal({
         toast.success('Файлы загружены', {
           description: `В пространство «${destination.title}» добавлено файлов: ${uploaded.length}`,
         })
-      } else if (duplicate?.is_duplicate && duplicate.material) {
-        await addExistingMaterial(selectedSpaceId, duplicate.material.id)
+      } else if (catalogMaterial) {
+        await addExistingMaterial(selectedSpaceId, catalogMaterial.id)
         notifyMaterialAdded(destination.title)
       } else if (file) {
         const title =
@@ -332,9 +331,14 @@ export function UploadModal({
             ? `${names.length === 1 ? 'Дубликат файла' : 'Дубликаты файлов'} ${quotedNames}. ${reason.message}`
             : 'Сервер сообщил о дубликате. Не удалось определить имя совпадающего файла.'
         setError(message)
-        toast.warning(file ? 'Файл не добавлен' : 'Файлы не загружены', {
-          description: message,
-        })
+        toast.error(
+          !file
+            ? 'Файлы не загружены'
+            : catalogMaterial
+              ? 'Файл не добавлен'
+              : 'Повторный файл загрузить нельзя',
+          { description: message }
+        )
       } else {
         reportError(
           reason instanceof Error
@@ -342,7 +346,12 @@ export function UploadModal({
             : 'Не удалось загрузить материал'
         )
       }
-      if (file && reason instanceof ApiError && reason.status === 409) {
+      if (
+        file &&
+        !catalogMaterial &&
+        reason instanceof ApiError &&
+        reason.status === 409
+      ) {
         try {
           setDuplicate(await checkDuplicate(file))
         } catch {
@@ -527,7 +536,7 @@ export function UploadModal({
                 id="upload-subject"
                 className={styles.spaceSelect}
                 value={selectedSubjectId}
-                disabled={busy || (isDuplicate && !useOwnVersion)}
+                disabled={busy || isDuplicate}
                 onChange={(event) => setSubjectId(event.target.value)}
               >
                 <option value="" disabled>
@@ -559,7 +568,9 @@ export function UploadModal({
               />
               <p>
                 <span className={styles.duplicateTitle}>
-                  Такой материал уже есть в каталоге:
+                  {duplicateInDestination
+                    ? 'Этот файл уже есть в выбранном пространстве.'
+                    : 'Файл с таким содержимым уже загружен.'}
                 </span>
                 {duplicate.material && (
                   <span>
@@ -569,32 +580,14 @@ export function UploadModal({
                 )}
               </p>
             </div>
-            <div
-              className={styles.duplicateActions}
-              role="group"
-              aria-label="Действие с дубликатом"
+            <button
+              type="button"
+              className={styles.cancelButton}
+              disabled={busy}
+              onClick={() => openFilePicker(true)}
             >
-              <label className={styles.radioLabel}>
-                <input
-                  type="radio"
-                  name={duplicateChoiceName}
-                  disabled={!duplicate.material || busy}
-                  checked={Boolean(duplicate.material) && !useOwnVersion}
-                  onChange={() => setUseOwnVersion(false)}
-                />
-                Использовать из каталога
-              </label>
-              <label className={styles.radioLabel}>
-                <input
-                  type="radio"
-                  name={duplicateChoiceName}
-                  disabled={busy}
-                  checked={useOwnVersion}
-                  onChange={() => setUseOwnVersion(true)}
-                />
-                Всё равно загрузить мою версию
-              </label>
-            </div>
+              Выбрать другой файл
+            </button>
           </div>
         )}
 
@@ -618,14 +611,16 @@ export function UploadModal({
           </button>
           <button
             className={styles.submitButton}
-            disabled={!canSubmit && !(isDuplicate && useOwnVersion && !busy)}
+            disabled={!canSubmit}
             onClick={handleSubmit}
           >
             {busy
               ? 'Сохранение…'
               : isBatch
                 ? `Загрузить файлы (${files.length})`
-                : 'Загрузить материал'}
+                : catalogMaterial
+                  ? 'Добавить из каталога'
+                  : 'Загрузить материал'}
           </button>
         </div>
       </div>
