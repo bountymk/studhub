@@ -114,6 +114,7 @@ export function UploadModal({
   const [duplicate, setDuplicate] = useState<DuplicateResult | null>(null)
   const [useOwnVersion, setUseOwnVersion] = useState(false)
   const [checkedFile, setCheckedFile] = useState<File | null>(null)
+  const [duplicateRetry, setDuplicateRetry] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
@@ -172,7 +173,7 @@ export function UploadModal({
   }, [defaultSpaceId, reportError, queryClient, userId, isOpen])
 
   useEffect(() => {
-    if (!file) return
+    if (!file || !isOpen) return
     const controller = new AbortController()
     checkDuplicate(file, controller.signal)
       .then((result) => {
@@ -180,16 +181,29 @@ export function UploadModal({
         setDuplicate(result)
       })
       .catch((reason) => {
-        if (!controller.signal.aborted)
-          reportError(
-            reason instanceof Error ? reason.message : 'Ошибка проверки дублей'
-          )
+        if (controller.signal.aborted) return
+        const message =
+          reason instanceof Error ? reason.message : 'Ошибка проверки дублей'
+        setError(message)
+        toast.error('Не удалось проверить файл на дубли', {
+          description: message,
+          action: {
+            label: 'Повторить',
+            onClick: () => {
+              if (controller.signal.aborted) return
+              setError('')
+              setDuplicate(null)
+              setCheckedFile(null)
+              setDuplicateRetry((current) => current + 1)
+            },
+          },
+        })
       })
       .finally(() => {
         if (!controller.signal.aborted) setCheckedFile(file)
       })
     return () => controller.abort()
-  }, [file, reportError])
+  }, [file, isOpen, userId, duplicateRetry])
 
   function updateFiles(next: File[]) {
     setError('')

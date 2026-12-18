@@ -25,6 +25,14 @@ def can_read_material(material: Material, user: CurrentUser, db: Session) -> boo
     return bool(db.scalar(select(_saved_by(user)).select_from(Material).where(Material.id == material.id)))
 
 
+def can_reuse_material(material: Material, user: CurrentUser, db: Session) -> bool:
+    # An author may save their retained original again without reactivating it.
+    # Reading an archive still requires one's own saved link.
+    return (
+        material.space_id is None and material.user_id == user.id
+    ) or can_read_material(material, user, db)
+
+
 def accessible_material_query(user: CurrentUser, db: Session, space_id: uuid.UUID | None = None):
     query = (
         select(Material)
