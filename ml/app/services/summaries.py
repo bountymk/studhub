@@ -66,7 +66,7 @@ def _generate(
 
 
 def _fit_note(draft: SummaryDraft, max_words: int, max_chars: int) -> SummaryDraft | None:
-    """Keep whole sentences from a valid but verbose intermediate note."""
+    """Keep complete sentences when possible, and bound an unbroken note by words."""
     sentences = []
     for piece in re.split(r"\n+|(?<=[.!?])\s+", draft.summary):
         sentence = piece.strip()
@@ -75,6 +75,18 @@ def _fit_note(draft: SummaryDraft, max_words: int, max_chars: int) -> SummaryDra
             sentences.append(sentence)
             max_chars -= len(sentence) + 1
             max_words -= words
+    if not sentences:
+        # A long paragraph may have no sentence boundary. It is still useful as
+        # an excerpt for the final synthesis if we stop at a word boundary.
+        words = []
+        size = 0
+        for word in draft.summary.split():
+            size += len(word) + bool(words)
+            if size > max_chars or len(words) >= max_words:
+                break
+            words.append(word)
+        if words:
+            sentences.append(" ".join(words))
     if sentences:
         return SummaryDraft(topic=draft.topic, summary="\n".join(sentences))
     return None
