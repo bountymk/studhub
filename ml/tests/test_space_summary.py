@@ -1,6 +1,9 @@
+from base64 import b64decode
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from docx import Document
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -119,3 +122,29 @@ def test_space_summary_recognizes_pdf_pages_without_text(space_client, provider,
     metadata = response.json()["materials"][0]["source"]
     assert metadata["warnings"] == ["Страницы с распознанным текстом: 1"]
     assert "OCR_MARKER" in provider.calls[0]["text"]
+
+
+def test_space_summary_recognizes_images_in_textless_docx(space_client, provider, monkeypatch):
+    image = b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+        "/x8AAwMCAO+aXV0AAAAASUVORK5CYII="
+    )
+    document = Document()
+    document.add_picture(BytesIO(image))
+    stream = BytesIO()
+    document.save(stream)
+
+    def recognize(images, deadline, *, max_chars):
+        assert list(images) == [image]
+        return ["Текст со скана WORD_OCR"]
+
+    monkeypatch.setattr("app.parsers.docx.recognize_images", recognize)
+    response = space_client.post(
+        f"/v1/spaces/{uuid4()}/summary",
+        files=[("files", ("scan.docx", stream.getvalue()))],
+        data={"material_ids": [str(uuid4())]},
+    )
+    assert response.status_code == 200, response.text
+    metadata = response.json()["materials"][0]["source"]
+    assert metadata["warnings"] == ["Распознан текст на изображениях: 1."]
+    assert "WORD_OCR" in provider.calls[0]["text"]

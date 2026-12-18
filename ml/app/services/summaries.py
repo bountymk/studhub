@@ -37,7 +37,7 @@ def _generate(
     max_words: int,
     max_chars: int,
     language: str,
-) -> SummaryDraft:
+) -> tuple[SummaryDraft, bool]:
     fallback = None
     for attempt in range(2):
         try:
@@ -51,7 +51,7 @@ def _generate(
             # Revalidate injected providers too; never silently cut a sentence or JSON.
             draft = SummaryDraft.model_validate(draft.model_dump())
             if len(draft.summary.split()) <= max_words and len(draft.summary) <= max_chars:
-                return draft
+                return draft, False
             fallback = _fit_note(draft, max_words, max_chars) or fallback
         except ProviderError as exc:
             if exc.code != "invalid_model_response":
@@ -59,14 +59,21 @@ def _generate(
         except ValidationError:
             pass
     if fallback is not None:
-        return fallback
+        return fallback, False
+    # Keep useful source text for this step if the model returned no usable note.
+    # The final synthesis still sees all chunks and generates the student-facing result.
+    if text.strip():
+        topic = "Фрагмент источника" if language.startswith("ru") else "Source excerpt"
+        excerpt = _fit_note(SummaryDraft(topic=topic, summary=text), max_words, max_chars)
+        if excerpt is not None:
+            return excerpt, True
     raise ProviderError(
         "invalid_model_response", "Модель дважды нарушила формат или лимит выжимки."
     )
 
 
 def _fit_note(draft: SummaryDraft, max_words: int, max_chars: int) -> SummaryDraft | None:
-    """Keep whole sentences from a valid but verbose intermediate note."""
+    """Keep complete sentences when possible, and bound an unbroken note by words."""
     sentences = []
     for piece in re.split(r"\n+|(?<=[.!?])\s+", draft.summary):
         sentence = piece.strip()
@@ -75,6 +82,18 @@ def _fit_note(draft: SummaryDraft, max_words: int, max_chars: int) -> SummaryDra
             sentences.append(sentence)
             max_chars -= len(sentence) + 1
             max_words -= words
+    if not sentences:
+        # A long paragraph may have no sentence boundary. It is still useful as
+        # an excerpt for the final synthesis if we stop at a word boundary.
+        words = []
+        size = 0
+        for word in draft.summary.split():
+            size += len(word) + (1 if words else 0)
+            if size > max_chars or len(words) >= max_words:
+                break
+            words.append(word)
+        if words:
+            sentences.append(" ".join(words))
     if sentences:
         return SummaryDraft(topic=draft.topic, summary="\n".join(sentences))
     return None
@@ -87,7 +106,7 @@ def _reduce_text(
     language: str,
     provider: SummaryProvider,
     settings: Settings,
-) -> tuple[str, int, int]:
+) -> tuple[str, int, int, int]:
     if not chunks:
         raise MLServiceError("empty_document", "Документ не содержит текста.")
     chunk_count = len(chunks)
@@ -96,13 +115,14 @@ def _reduce_text(
             "too_many_chunks", "Документ требует слишком много вызовов модели.", 413
         )
     map_calls = 0
+    excerpt_steps = 0
     reduction_rounds = 0
     note_chars = settings.summary_chunk_chars // 3
     # Note bounds guarantee that every reduction level shrinks the input.
     while len(chunks) > 1:
         notes = []
         for chunk in chunks:
-            draft = _generate(
+            draft, used_excerpt = _generate(
                 provider,
                 chunk,
                 max_words=min(150, max_words, max(1, len(chunk.split())), note_chars // 10),
@@ -110,14 +130,17 @@ def _reduce_text(
                 language=language,
             )
             notes.append(f"{draft.topic}\n{draft.summary}")
-            map_calls += 1
+            if used_excerpt:
+                excerpt_steps += 1
+            else:
+                map_calls += 1
         chunks = split_text("\n\n".join(notes), settings.summary_chunk_chars)
         reduction_rounds += 1
         if reduction_rounds > 10:
             raise ProviderError(
                 "reduction_failed", "Не удалось объединить выжимки в пределах лимита."
             )
-    return chunks[0], chunk_count, map_calls
+    return chunks[0], chunk_count, map_calls, excerpt_steps
 
 
 def summarize_structured_chunks(
@@ -125,8 +148,8 @@ def summarize_structured_chunks(
     options: SummaryOptions,
     provider: StructuredSummaryProvider,
     settings: Settings,
-) -> tuple[StructuredSummaryDraft, str, int, int]:
-    reduced, chunks, map_calls = _reduce_text(
+) -> tuple[StructuredSummaryDraft, str, int, int, int]:
+    reduced, chunks, map_calls, excerpt_steps = _reduce_text(
         source_chunks,
         max_words=options.word_limit,
         language=options.language,
@@ -145,7 +168,7 @@ def summarize_structured_chunks(
             draft = StructuredSummaryDraft.model_validate(draft.model_dump())
             content = draft.render(options.language)
             if len(content.split()) <= options.word_limit and len(content) <= MAX_SUMMARY_CHARS:
-                return draft, content, chunks, map_calls + 1
+                return draft, content, chunks, map_calls + 1, excerpt_steps
         except ProviderError as exc:
             if exc.code != "invalid_model_response":
                 raise

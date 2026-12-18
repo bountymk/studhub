@@ -37,6 +37,7 @@ def parse_document(
             data,
             max_chars=settings.max_document_chars,
             max_uncompressed_bytes=settings.max_docx_uncompressed_bytes,
+            ocr_deadline=ocr_deadline,
         )
     else:
         raise MLServiceError("unsupported_format", "Поддерживаются только PDF, DOCX и TXT.", 415)
