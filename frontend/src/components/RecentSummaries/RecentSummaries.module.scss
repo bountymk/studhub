@@ -2,7 +2,8 @@
 @use '@/shared/styles/tag-colors' as *;
 
 .tableWrapper {
-  overflow-x: auto;
+  max-height: min(28rem, 55dvh);
+  overflow: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
@@ -15,8 +16,12 @@
   text-align: left;
 
   th {
+    position: sticky;
+    z-index: 1;
+    top: 0;
     height: 36px;
     padding: 0 15px;
+    background: $bg-base;
     color: $text-secondary;
     font-size: 11px;
     font-weight: 600;
