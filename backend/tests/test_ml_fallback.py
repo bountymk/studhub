@@ -58,3 +58,23 @@ def test_untrusted_failure_body_keeps_generic_error(monkeypatch, body):
         test_ml.request_ml("POST", "/v1/tests/generate/batch")
     assert caught.value.status_code == 503
     assert "private" not in caught.value.detail
+
+
+@pytest.mark.parametrize("code,status,retryable", [
+    ("ocr_required", 422, False),
+    ("ocr_timeout", 504, False),
+    ("ocr_busy", 503, True),
+    ("invalid_model_response", 502, True),
+])
+def test_summary_failure_has_safe_job_message(monkeypatch, code, status, retryable):
+    from app.core.background_jobs import error_from_exception
+
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(status, json={"error": {"code": code, "message": "private"}})
+    )
+    monkeypatch.setattr(summary_ml, "_ml_client", lambda: httpx.Client(transport=transport))
+    with pytest.raises(GenerationUnavailable) as caught:
+        summary_ml.generate_space_summary(uuid4(), [], SummaryGenerate())
+    error = error_from_exception(caught.value)
+    assert (error["code"], error["http_status"], error["retryable"]) == (code, status, retryable)
+    assert "private" not in error["message"]

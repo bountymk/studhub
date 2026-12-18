@@ -24,6 +24,8 @@ RETRYABLE_CODES = {
     "provider_unavailable",
     "provider_rate_limited",
     "queue_unavailable",
+    "ocr_busy",
+    "ocr_unavailable",
 }
 
 

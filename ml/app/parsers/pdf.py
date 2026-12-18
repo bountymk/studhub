@@ -4,9 +4,17 @@ from pypdf import PdfReader
 
 from app.core.errors import MLServiceError
 from app.parsers.base import ParsedText, normalize_text
+from app.parsers.ocr import recognize_pages
 
 
-def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: int) -> ParsedText:
+def parse_pdf(
+    data: bytes,
+    *,
+    max_chars: int,
+    max_pages: int,
+    max_stream_bytes: int,
+    ocr_deadline: float | None = None,
+) -> ParsedText:
     if not data.startswith(b"%PDF-"):
         raise MLServiceError("invalid_document", "Файл не является PDF.")
     try:
@@ -18,7 +26,7 @@ def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: 
         if len(reader.pages) > max_pages:
             raise MLServiceError("too_many_pages", "Превышен лимит страниц PDF.", 413)
         parts = []
-        empty_pages = []
+        scan_pages = []
         extracted_chars = 0
         for number, page in enumerate(reader.pages, start=1):
             stream = page.get_contents()
@@ -32,14 +40,28 @@ def parse_pdf(data: bytes, *, max_chars: int, max_pages: int, max_stream_bytes: 
                 raise MLServiceError(
                     "document_too_long", "Превышен лимит извлечённого текста.", 413
                 )
-            if not text.strip():
-                empty_pages.append(number)
+            # A scanned page can include a page number in an otherwise empty text layer.
+            if (
+                ocr_deadline is not None
+                and stream is not None
+                and not any(character.isalpha() for character in text)
+            ):
+                scan_pages.append(number)
             parts.append(text)
+        warnings = []
+        if scan_pages and ocr_deadline is not None:
+            recognized = recognize_pages(data, scan_pages, ocr_deadline)
+            for number, text in recognized.items():
+                parts[number - 1] = text
+            if recognized:
+                warnings.append(
+                    "Страницы с распознанным текстом: " + ", ".join(map(str, recognized))
+                )
         if not any(part.strip() for part in parts):
             raise MLServiceError(
                 "ocr_required", "В PDF нет текстового слоя. Сначала выполните OCR."
             )
-        warnings = []
+        empty_pages = [number for number, text in enumerate(parts, 1) if not text.strip()]
         if empty_pages:
             warnings.append("Страницы без извлечённого текста: " + ", ".join(map(str, empty_pages)))
         return ParsedText(

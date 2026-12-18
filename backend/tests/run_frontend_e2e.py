@@ -236,12 +236,24 @@ def main() -> int:
                 "E2E_PDF_FIXTURE": str(pdf_fixture),
                 "E2E_RANGE_PDF_FIXTURE": str(range_pdf_fixture),
             }
+            worker = subprocess.Popen(
+                [sys.executable, "-m", "app.job_worker"],
+                cwd=backend,
+                env={
+                    **os.environ,
+                    "DATABASE_URL": settings.DATABASE_URL,
+                    "UPLOAD_DIR": str(settings.UPLOAD_DIR),
+                    "ML_SERVICE_URL": settings.ML_SERVICE_URL,
+                },
+            )
             try:
                 return subprocess.run(
                     ["node", str(repo / "frontend/node_modules/@playwright/test/cli.js"), "test"],
                     cwd=repo / "frontend", env=environment, check=False,
                 ).returncode
             finally:
+                worker.terminate()
+                worker.wait(timeout=10)
                 server.should_exit = True
                 thread.join(timeout=10)
     finally:

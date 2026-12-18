@@ -87,12 +87,24 @@ test('batch uploads report results and share the modal backdrop and page greetin
             space_summary: null,
           },
         })
-      case '/api/v1/spaces/my-space/summary/generate':
+      case '/api/v1/spaces/my-space/summary/jobs':
         expect(request.method()).toBe('POST')
         return route.fulfill({
           headers,
-          status: 502,
-          json: { detail: 'Ошибка генерации в ML-сервисе' },
+          status: 202,
+          json: { id: 'summary-job', status: 'queued' },
+        })
+      case '/api/v1/jobs/summary-job':
+        return route.fulfill({
+          headers,
+          json: {
+            id: 'summary-job',
+            status: 'failed',
+            error: {
+              http_status: 422,
+              message: 'Не удалось извлечь текст. Загрузите более чёткий скан.',
+            },
+          },
         })
       case '/api/v1/spaces/my-space/tests/generate':
         expect(request.method()).toBe('POST')
@@ -411,7 +423,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
     page
       .locator('[data-tone="error"]')
       .filter({ hasText: 'Не удалось сформировать выжимку' })
-  ).toContainText('Ошибка генерации в ML-сервисе')
+  ).toContainText('Не удалось извлечь текст. Загрузите более чёткий скан.')
   await expect(generateSummary).toBeEnabled()
 
   await page

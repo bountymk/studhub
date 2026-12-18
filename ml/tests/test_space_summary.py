@@ -98,3 +98,24 @@ def test_space_summary_reports_combined_chunk_limit_before_model_call(
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "too_many_chunks"
     assert not provider.calls
+
+
+def test_space_summary_recognizes_pdf_pages_without_text(space_client, provider, monkeypatch):
+    source = make_pdf("1")
+
+    def recognize(data, pages, deadline):
+        assert data == source
+        assert pages == [1]
+        return {1: "Распознанный текст OCR_MARKER"}
+
+    monkeypatch.setattr("app.parsers.pdf.recognize_pages", recognize)
+    material_id = str(uuid4())
+    response = space_client.post(
+        f"/v1/spaces/{uuid4()}/summary",
+        files=[("files", ("scan.pdf", source, "application/pdf"))],
+        data={"material_ids": [material_id]},
+    )
+    assert response.status_code == 200, response.text
+    metadata = response.json()["materials"][0]["source"]
+    assert metadata["warnings"] == ["Страницы с распознанным текстом: 1"]
+    assert "OCR_MARKER" in provider.calls[0]["text"]

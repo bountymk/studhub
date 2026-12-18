@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from app.core.config import Settings, get_settings
 from app.core.errors import MLServiceError
 from app.parsers.documents import parse_document
+from app.parsers.ocr import OCR_SECONDS
 from app.providers.deepseek import (
     STRUCTURED_SUMMARY_PROMPT_VERSION,
     SUMMARY_SECONDS,
@@ -54,7 +55,9 @@ def process_document(
             material_id = UUID(str(material_id))
         except ValueError as exc:
             raise MLServiceError("invalid_material_id", "material_id должен быть UUID.") from exc
-    parsed, source = parse_document(data, filename, settings)
+    parsed, source = parse_document(
+        data, filename, settings, ocr_deadline=monotonic() + OCR_SECONDS
+    )
     topic, summary, generation = _build_summary(
         split_text(parsed.text, settings.summary_chunk_chars),
         kind="document_summary",
@@ -92,10 +95,13 @@ def process_space(
 
     chunks: list[str] = []
     sources: list[SpaceSummarySource] = []
+    ocr_deadline = monotonic() + OCR_SECONDS
     for material in materials:
         try:
             data = material.file.read(settings.max_upload_bytes + 1)
-            parsed, source = parse_document(data, material.filename, settings)
+            parsed, source = parse_document(
+                data, material.filename, settings, ocr_deadline=ocr_deadline
+            )
         except MLServiceError as exc:
             raise MLServiceError(
                 exc.code, f"Материал {material.material_id}. {exc.message}", exc.status_code
