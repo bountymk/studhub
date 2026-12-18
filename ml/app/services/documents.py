@@ -148,7 +148,7 @@ def _build_summary(
         owned_provider.summary_deadline = monotonic() + SUMMARY_SECONDS
     selected_provider = owned_provider if owned_provider is not None else provider
     try:
-        draft, content, chunks, calls = summarize_structured_chunks(
+        draft, content, chunks, calls, excerpt_steps = summarize_structured_chunks(
             source_chunks, options, selected_provider, settings
         )
     finally:
@@ -177,6 +177,7 @@ def _build_summary(
                 "chunk_chars": settings.summary_chunk_chars,
                 "source_chunks": chunks,
                 "successful_steps": calls,
+                "source_excerpt_steps": excerpt_steps,
                 "temperature": 0,
                 "thinking": "disabled",
             },

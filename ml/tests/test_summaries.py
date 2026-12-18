@@ -118,6 +118,26 @@ def test_long_unbroken_intermediate_note_does_not_abort_summary(settings):
     assert len(provider.calls[-1]["text"]) <= configured.summary_chunk_chars
 
 
+def test_invalid_intermediate_notes_fall_back_to_source_excerpts(settings):
+    class InvalidNotes(StubProvider):
+        def summarize(self, text, **kwargs):
+            self.calls.append(kwargs)
+            raise ProviderError("invalid_model_response", "Invalid note")
+
+    configured = settings.model_copy(update={"summary_chunk_chars": 2000})
+    provider = InvalidNotes()
+    result = process_document(
+        ("Первый фрагмент. " + "слово " * 330 + " Второй фрагмент. " + "текст " * 160).encode(),
+        "notes.txt",
+        provider=provider,
+        settings=configured,
+    )
+    assert result.generation.parameters["source_excerpt_steps"] == 2
+    assert result.generation.parameters["successful_steps"] == 1
+    assert "Первый фрагмент." in provider.calls[-1]["text"]
+    assert "Второй фрагмент." in provider.calls[-1]["text"]
+
+
 def test_chunk_limit_fails_before_model_call(settings, provider):
     configured = settings.model_copy(update={"summary_chunk_chars": 2000, "summary_max_chunks": 1})
     with pytest.raises(MLServiceError) as caught:
