@@ -1,6 +1,8 @@
 import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
+import { getSubjects } from '@/shared/api/spaces'
+import { SpaceLabel } from './SpaceLabel'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { ownSpacesQueryOptions } from '@/shared/workspaceQueries'
 import { useSession } from '@/shared/auth/useSession'
@@ -73,6 +75,10 @@ function CopySpaceMenu({
   const { session } = useSession()
   const spaces = useQuery({
     ...ownSpacesQueryOptions(session?.user.id),
+  })
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: ({ signal }) => getSubjects(signal),
   })
   useErrorToast(
     spaces.error,
@@ -186,7 +192,13 @@ function CopySpaceMenu({
             onSelect(space)
           }}
         >
-          <span>{space.title}</span>
+          <SpaceLabel
+            title={space.title}
+            subject={
+              subjects.data?.find((subject) => subject.id === space.subject_id)
+                ?.name
+            }
+          />
           {copyingTo === space.id ? (
             <small>Копируем…</small>
           ) : (

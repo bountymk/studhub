@@ -196,7 +196,7 @@ test('public space preview paginates API materials and supports file preview, co
     name: `Предпросмотр: ${space.title}`,
   })
   const add = dialog.getByRole('button', {
-    name: 'Добавить к себе в пространство',
+    name: 'Добавить пространство',
   })
   const next = dialog.getByRole('button', { name: 'Следующие файлы' })
   const previous = dialog.getByRole('button', { name: 'Предыдущие файлы' })
@@ -215,7 +215,7 @@ test('public space preview paginates API materials and supports file preview, co
   expect(await dialog.boundingBox()).toEqual(desktopBounds)
   const subject = '[data-subject="math"]'
   await expect(page.locator(`main span${subject}`).first()).toBeVisible()
-  const subjectTag = dialog.locator(subject).filter({ hasText: 'Математика' })
+  const subjectTag = dialog.locator(subject).filter({ hasText: /^Математика$/ })
   const spaceIcon = dialog.locator(subject).filter({ has: page.locator('svg') })
   await expect(spaceIcon.locator('svg.lucide-percent')).toBeVisible()
   await expect(
@@ -225,6 +225,11 @@ test('public space preview paginates API materials and supports file preview, co
       .locator('svg.lucide-percent')
   ).toBeVisible()
   const subjectColors = await subjectTag.evaluate(tagColors)
+  await expect(subjectTag.locator('svg')).toHaveCount(0)
+  await expect(dialog.getByText(space.title, { exact: true })).toHaveCSS(
+    'color',
+    subjectColors.color
+  )
   expect(subjectColors).toEqual(
     await page.locator(`main span${subject}`).first().evaluate(tagColors)
   )
@@ -351,7 +356,7 @@ test('public space preview paginates API materials and supports file preview, co
     page
       .getByRole('form', { name: 'Добавить в пространство' })
       .locator('label', { hasText: destination.title })
-      .locator('svg.lucide-percent')
+      .locator('[data-subject="math"] svg')
   ).toBeVisible()
   await page.goto('/spaces')
   await page

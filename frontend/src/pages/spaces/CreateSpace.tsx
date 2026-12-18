@@ -1,5 +1,7 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useState, type FormEvent } from 'react'
-import { LockKeyhole, LockKeyholeOpen, X, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import { VisibilitySwitch } from '@/shared/ui/VisibilitySwitch'
 import type { SpaceCreateDto, SubjectDto } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { toast } from '@/shared/ui/toasts'
@@ -46,7 +48,7 @@ export function CreateSpace({
 
   const subject = subjectId || subjects[0]?.id || ''
   const selectedSubject = subjects.find((option) => option.id === subject)
-  const SubjectIcon = subjectLook(selectedSubject?.name).icon
+  const { icon: SubjectIcon, theme } = subjectLook(selectedSubject?.name)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -94,14 +96,7 @@ export function CreateSpace({
       >
         <header className={styles.header}>
           <h2 id="create-space-title">Создание пространства</h2>
-          <button
-            type="button"
-            className={styles.closeButton}
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            <X size={19} />
-          </button>
+          <DialogCloseButton onClick={onClose} aria-label="Закрыть" />
         </header>
 
         <form onSubmit={handleSubmit}>
@@ -138,8 +133,13 @@ export function CreateSpace({
 
             <div className={styles.subjectRow}>
               <div className={styles.selectWrapper}>
-                <span className={styles.subjectIcon}>
-                  <SubjectIcon size={17} />
+                <span
+                  className={styles.subjectIcon}
+                  data-subject={theme}
+                  aria-hidden="true"
+                >
+                  <SubjectIcon size={15} aria-hidden="true" />
+                  <span>{selectedSubject?.name ?? 'Выберите предмет'}</span>
                 </span>
                 <select
                   id="space-subject"
@@ -160,38 +160,14 @@ export function CreateSpace({
                 />
               </div>
 
-              <div className={styles.toggleWrapper}>
-                <LockKeyhole
-                  size={18}
-                  className={
-                    visibility === 'private'
-                      ? styles.lockActive
-                      : styles.lockInactive
-                  }
-                />
-
-                <button
-                  type="button"
-                  className={`${styles.toggle} ${visibility === 'private' ? styles.togglePrivate : styles.togglePublic}`}
-                  onClick={() =>
-                    setVisibility((v) =>
-                      v === 'private' ? 'public' : 'private'
-                    )
-                  }
-                  aria-label="Переключить видимость"
-                >
-                  <span className={styles.toggleThumb} />
-                </button>
-
-                <LockKeyholeOpen
-                  size={18}
-                  className={
-                    visibility === 'public'
-                      ? styles.lockActive
-                      : styles.lockInactive
-                  }
-                />
-              </div>
+              <VisibilitySwitch
+                isPublic={visibility === 'public'}
+                onChange={(value) =>
+                  setVisibility(value ? 'public' : 'private')
+                }
+                label="Переключить видимость"
+                disabled={submitting}
+              />
             </div>
           </div>
 
@@ -203,8 +179,12 @@ export function CreateSpace({
             >
               Отмена
             </button>
-            <button type="submit" className={styles.createButton}>
-              Создать пространство
+            <button
+              type="submit"
+              className={styles.createButton}
+              disabled={submitting}
+            >
+              {submitting ? 'Создание…' : 'Создать пространство'}
             </button>
           </footer>
         </form>

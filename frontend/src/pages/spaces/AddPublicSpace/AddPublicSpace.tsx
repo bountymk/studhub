@@ -1,15 +1,21 @@
-import { Suspense, useState, useMemo } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
-import { Globe, Search, X } from 'lucide-react'
-import { type SpaceDto, type SubjectDto } from '@/shared/api/spaces'
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
+import { Suspense, useState, useMemo, useEffect, useRef } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Globe, Search } from 'lucide-react'
+import {
+  getPublicSpacePreview,
+  type SpaceDto,
+  type SubjectDto,
+} from '@/shared/api/spaces'
+import { spaceFileCount, subjectLook } from '@/shared/subjects'
+import { SubjectFilters } from '@/shared/ui/SubjectFilters'
+import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
+import { SpacePreview } from '@/shared/ui/lazyDialogs'
 import {
   publicSpacesQuery,
   spaceMaterialsQuery,
 } from '@/shared/workspaceQueries'
-import { subjectLook } from '@/shared/subjects'
-import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
-import { SpacePreview } from '@/shared/ui/lazyDialogs'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
@@ -20,32 +26,73 @@ interface AddPublicSpaceProps {
   onClose: () => void
 }
 
+const pluralRules = new Intl.PluralRules('ru')
+
+function countLabel(
+  count: number | undefined,
+  forms: [string, string, string]
+) {
+  if (count === undefined) return '— ' + forms[2]
+  const form = pluralRules.select(count)
+  return count + ' ' + forms[form === 'one' ? 0 : form === 'few' ? 1 : 2]
+}
+
 export function AddPublicSpace({
   isOpen,
   subjects,
   hiddenIds,
   onClose,
 }: AddPublicSpaceProps) {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('Все')
+  const [activeFilter, setActiveFilter] = useState('')
+  const [preview, setPreview] = useState<SpaceDto | null>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
+
   const {
     data: publicSpaces,
     isPending: loading,
     error,
   } = useQuery({
-    ...publicSpacesQuery,
+    queryKey: ['public-space-cards'],
     enabled: isOpen,
+    queryFn: async () => {
+      const spaces = await queryClient.fetchQuery(publicSpacesQuery)
+      return Promise.all(
+        spaces.map(async (space) => {
+          try {
+            const details = await getPublicSpacePreview(space.id)
+            return {
+              ...space,
+              files: details.materials.total,
+              tests: details.tests.length,
+              summaries:
+                (details.summaries?.length ?? 0) +
+                (details.space_summary ? 1 : 0),
+            }
+          } catch {
+            return {
+              ...space,
+              files: (
+                await queryClient.fetchQuery(spaceMaterialsQuery(space.id))
+              ).length,
+              tests: undefined,
+              summaries: undefined,
+            }
+          }
+        })
+      )
+    },
   })
-  const [preview, setPreview] = useState<SpaceDto | null>(null)
   useErrorToast(
     isOpen ? error : null,
     'Не удалось загрузить публичные пространства'
   )
 
-  const filters = useMemo(
-    () => ['Все', ...subjects.map((s) => s.name)],
-    [subjects]
-  )
+  useEffect(() => {
+    resultsRef.current?.scrollTo({ top: 0 })
+  }, [search, activeFilter])
+
   const subjectNames = useMemo(
     () => new Map(subjects.map((s) => [s.id, s.name])),
     [subjects]
@@ -59,11 +106,10 @@ export function AddPublicSpace({
       .filter((space) => !hidden.has(space.id))
       .map((space) => {
         const subject = subjectNames.get(space.subject_id) ?? ''
-        return { ...space, subject, theme: subjectLook(subject).theme }
+        return { ...space, subject, ...subjectLook(subject) }
       })
       .filter((space) => {
-        const matchesFilter =
-          activeFilter === 'Все' || space.subject === activeFilter
+        const matchesFilter = !activeFilter || space.subject_id === activeFilter
 
         const matchesSearch =
           !normalizedSearch ||
@@ -73,12 +119,6 @@ export function AddPublicSpace({
         return matchesFilter && matchesSearch
       })
   }, [search, activeFilter, publicSpaces, hiddenIds, subjectNames])
-  const contents = useQueries({
-    queries: filteredSpaces.map(({ id }) => ({
-      ...spaceMaterialsQuery(id),
-      enabled: isOpen,
-    })),
-  })
 
   function closePreview() {
     setPreview(null)
@@ -98,24 +138,17 @@ export function AddPublicSpace({
         onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       >
         <section
-          className={`${styles.modal} ${showEmptyResults ? styles.emptyModal : ''}`}
+          className={styles.modal}
           role="dialog"
           aria-modal="true"
           aria-labelledby="public-space-title"
         >
           <header className={styles.header}>
             <h2 id="public-space-title">
-              <Globe size={20} />
+              <Globe size={24} aria-hidden="true" />
               Добавление публичного пространства
             </h2>
-            <button
-              type="button"
-              className={styles.closeButton}
-              onClick={onClose}
-              aria-label="Закрыть"
-            >
-              <X size={20} />
-            </button>
+            <DialogCloseButton onClick={onClose} aria-label="Закрыть" />
           </header>
 
           <div className={styles.content}>
@@ -130,75 +163,88 @@ export function AddPublicSpace({
                 />
               </div>
 
-              <div className={styles.filters}>
-                {filters.map((filter) => (
-                  <button
-                    key={filter}
-                    type="button"
-                    data-subject={
-                      filter === 'Все' ? undefined : subjectLook(filter).theme
-                    }
-                    aria-pressed={activeFilter === filter}
-                    className={`${styles.filter} ${activeFilter === filter ? styles.filterActive : ''}`}
-                    onClick={() => setActiveFilter(filter)}
-                  >
-                    {filter}
-                  </button>
-                ))}
+              <div className={styles.tags}>
+                <SubjectFilters
+                  subjects={subjects}
+                  selected={activeFilter}
+                  onChange={setActiveFilter}
+                />
               </div>
             </div>
 
-            {showEmptyResults ? (
-              <div className={styles.emptyList}>
-                <SearchEmptyState description="Публичные пространства по выбранному предмету не найдены" />
-              </div>
-            ) : (
-              <div className={styles.list}>
-                <h3 className={styles.listTitle}>Доступные пространства</h3>
+            <div
+              className={styles.results}
+              ref={resultsRef}
+              role="region"
+              aria-label="Список публичных пространств"
+              tabIndex={0}
+            >
+              {showEmptyResults ? (
+                <div className={styles.emptyList}>
+                  <SearchEmptyState description="Публичные пространства по выбранному предмету не найдены" />
+                </div>
+              ) : (
+                <div className={styles.list}>
+                  <h3 className={styles.listTitle}>Доступные пространства</h3>
 
-                {filteredSpaces.map((space, index) => (
-                  <div
-                    key={space.id}
-                    className={`${styles.card} ${styles[space.theme]}`}
-                  >
-                    <button
-                      type="button"
-                      className={styles.cardPreview}
-                      aria-label={`Предпросмотр пространства ${space.title}`}
-                      onClick={() => setPreview(space)}
-                    />
-                    <div className={styles.cardInfo}>
-                      <p className={styles.cardTitle}>
-                        {space.title}
-                        <span className={styles.subjectTag}>
-                          {space.subject}
-                        </span>
-                      </p>
-                      {/* автора и счётчиков пока нет в API */}
-                      <span className={styles.cardMeta}>Автор: —</span>
-                      <span className={styles.cardDetails}>
-                        {contents[index].data?.length ?? '—'} файла, — тестов, —
-                        выжимки
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className={styles.addButton}
-                      onClick={() => setPreview(space)}
+                  {filteredSpaces.map((space) => (
+                    <div
+                      key={space.id}
+                      className={`${styles.card} ${styles[space.theme]}`}
                     >
-                      Добавить к себе
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        className={styles.cardPreview}
+                        aria-label={`Предпросмотр пространства ${space.title}`}
+                        onClick={() => setPreview(space)}
+                      />
+                      <span className={styles.avatar} aria-hidden="true">
+                        <space.icon size={22} />
+                      </span>
+                      <div className={styles.cardInfo}>
+                        <p
+                          className={styles.cardTitle}
+                          data-subject={space.theme}
+                        >
+                          {space.title}
+                          <span className={styles.subjectTag}>
+                            <space.icon size={14} aria-hidden="true" />
+                            {space.subject}
+                          </span>
+                        </p>
+                        <span className={styles.cardMeta}>
+                          Автор: Не указан
+                        </span>
+                        <span className={styles.cardDetails}>
+                          {spaceFileCount(space.files)},{' '}
+                          {countLabel(space.tests, ['тест', 'теста', 'тестов'])}
+                          ,{' '}
+                          {countLabel(space.summaries, [
+                            'выжимка',
+                            'выжимки',
+                            'выжимок',
+                          ])}
+                        </span>
+                      </div>
 
-                {statusText && (
-                  <p className={styles.empty} role="status">
-                    {statusText}
-                  </p>
-                )}
-              </div>
-            )}
+                      <button
+                        type="button"
+                        className={styles.addButton}
+                        onClick={() => setPreview(space)}
+                      >
+                        Добавить к себе
+                      </button>
+                    </div>
+                  ))}
+
+                  {statusText && (
+                    <p className={styles.empty} role="status">
+                      {statusText}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           <footer className={styles.footer}>

@@ -170,6 +170,18 @@ async function setup(page: Page) {
   return requests
 }
 
+async function shareFromPreview(page: Page, title: string) {
+  await page
+    .getByRole('table')
+    .getByRole('button', { name: title, exact: true })
+    .click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Поделиться', exact: true })
+    .click()
+  await page.keyboard.press('Escape')
+}
+
 for (const height of [1080, 1200]) {
   test(`desktop 1920×${height} shows a three-toast FIFO stack with hover pause`, async ({
     page,
@@ -188,25 +200,21 @@ for (const height of [1080, 1200]) {
       hasText: 'Поддерживаются только PDF, DOCX и TXT',
     })
 
-    await page.getByRole('button', { name: `Поделиться ${file.title}` }).click()
+    await shareFromPreview(page, file.title)
     await expect(info).toHaveAttribute('data-tone', 'info')
-    await page
-      .getByRole('button', { name: 'Поделиться Открытый конспект' })
-      .click()
+    await shareFromPreview(page, 'Открытый конспект')
     await expect(success).toHaveAttribute('data-tone', 'success')
     expect(
       await page.evaluate(() => sessionStorage.getItem('toast-test-clipboard'))
     ).toContain('signature=toast-test')
-    await page
-      .getByRole('button', { name: 'Поделиться Устаревший конспект' })
-      .click()
+    await shareFromPreview(page, 'Устаревший конспект')
     await expect(error).toHaveAttribute('data-tone', 'error')
 
     await page
       .getByRole('complementary')
       .getByRole('button', { name: 'Загрузить материал', exact: true })
       .click()
-    const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
+    const upload = page.getByRole('dialog', { name: 'Загрузка материала' })
     const input = upload.locator('input[type="file"]')
     await expect(input).toBeEnabled()
     await input.setInputFiles({

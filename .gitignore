@@ -16,3 +16,7 @@ backend/uploads/
 node_modules/
 dist/
 package-lock.json
+
+# Локальные результаты браузерных тестов
+frontend/test-results*/
+frontend/playwright-report/

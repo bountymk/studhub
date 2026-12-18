@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { AuthError } from '@supabase/supabase-js'
-import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
+import { User, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { Modal } from '@/shared/ui/Modal'
@@ -46,6 +46,7 @@ export function AuthPage() {
 
   const [tab, setTab] = useState<Tab>('login')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmation, setShowConfirmation] = useState(false)
 
   // успех регистрации показываем отдельно от ошибок (ошибки — красные подписи под полями)
   const [registerSuccess, setRegisterSuccess] = useState<string | null>(null)
@@ -129,6 +130,7 @@ export function AuthPage() {
           <button
             type="button"
             className={`${styles.tab} ${tab === 'login' ? styles.tabActive : ''}`}
+            aria-pressed={tab === 'login'}
             onClick={() => setTab('login')}
           >
             Вход
@@ -136,6 +138,7 @@ export function AuthPage() {
           <button
             type="button"
             className={`${styles.tab} ${tab === 'register' ? styles.tabActive : ''}`}
+            aria-pressed={tab === 'register'}
             onClick={() => setTab('register')}
           >
             Регистрация
@@ -151,7 +154,7 @@ export function AuthPage() {
             <Input
               type="email"
               placeholder="Электронная почта"
-              iconLeft={<Mail size={18} />}
+              iconLeft={<User size={18} aria-hidden="true" />}
               error={loginForm.formState.errors.email?.message}
               {...loginForm.register('email')}
             />
@@ -165,6 +168,9 @@ export function AuthPage() {
                 <button
                   type="button"
                   className={styles.eyeButton}
+                  aria-label={
+                    showPassword ? 'Скрыть пароль' : 'Показать пароль'
+                  }
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -207,7 +213,7 @@ export function AuthPage() {
             <Input
               type="email"
               placeholder="Электронная почта"
-              iconLeft={<Mail size={18} />}
+              iconLeft={<User size={18} aria-hidden="true" />}
               error={registerForm.formState.errors.email?.message}
               {...registerForm.register('email')}
             />
@@ -221,6 +227,9 @@ export function AuthPage() {
                 <button
                   type="button"
                   className={styles.eyeButton}
+                  aria-label={
+                    showPassword ? 'Скрыть пароль' : 'Показать пароль'
+                  }
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -230,9 +239,23 @@ export function AuthPage() {
             />
 
             <Input
-              type="password"
+              type={showConfirmation ? 'text' : 'password'}
               placeholder="Повторите пароль"
               iconLeft={<KeyRound size={18} />}
+              iconRight={
+                <button
+                  type="button"
+                  className={styles.eyeButton}
+                  aria-label={
+                    showConfirmation
+                      ? 'Скрыть повтор пароля'
+                      : 'Показать повтор пароля'
+                  }
+                  onClick={() => setShowConfirmation((value) => !value)}
+                >
+                  {showConfirmation ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              }
               error={registerForm.formState.errors.confirmPassword?.message}
               {...registerForm.register('confirmPassword')}
             />
@@ -261,6 +284,7 @@ export function AuthPage() {
       <Modal
         isOpen={isNameModalOpen}
         title="Как вас зовут?"
+        showClose
         onClose={() => setIsNameModalOpen(false)}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

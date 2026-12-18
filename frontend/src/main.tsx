@@ -42,6 +42,7 @@ const changedQueries: Record<WorkspaceChange, string[]> = {
     ...materialQueries,
     'catalog-own-spaces',
     'public-spaces',
+    'public-space-cards',
     'subscribed-spaces',
   ],
   subscriptions: ['subscribed-spaces'],

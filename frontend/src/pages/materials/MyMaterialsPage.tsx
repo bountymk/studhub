@@ -5,16 +5,21 @@ import { dismissToast, toast } from '@/shared/ui/toasts'
 import { ApiError } from '@/shared/api/http'
 import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { Header } from '@/components/Header/Header'
+import {
+  MaterialsTable,
+  type MaterialSortColumn,
+  MaterialRow,
+} from '@/components/MaterialsTable/MaterialsTable'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
   getCatalog,
-  materialFormat,
   notifyDataChanged,
   updateMaterialPrivacy,
   type MaterialDto,
 } from '@/shared/api/materials'
 import { useSession } from '@/shared/auth/useSession'
-import { subjectLook } from '@/shared/subjects'
+import { SubjectFilters } from '@/shared/ui/SubjectFilters'
+import { formatSize } from '@/shared/lib/formatSize'
 import { MaterialPreview, UploadModal } from '@/shared/ui/lazyDialogs'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
@@ -33,22 +38,12 @@ const EditMaterialDialog = lazy(() =>
 )
 
 const ROWS_PER_BATCH = 20
-const SIZE_UNITS = ['Б', 'КБ', 'МБ', 'ГБ']
 const sizeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
 const dateLabel = new Intl.DateTimeFormat('ru-RU', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 })
-
-function formatSize(bytes: number) {
-  const unit = Math.min(
-    Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)),
-    SIZE_UNITS.length - 1
-  )
-  return sizeNumber.format(bytes / 1024 ** unit) + ' ' + SIZE_UNITS[unit]
-}
-
 async function getSpaceAdditions(spaceId: string, signal: AbortSignal) {
   const additions = new Map<string, number>()
   let offset = 0
@@ -84,12 +79,20 @@ export function MyMaterialsPage() {
   const privacyRequests = useRef(new Set<string>())
   const privacyErrors = useRef(new Map<string, number>())
   const [subjectId, setSubjectId] = useState('')
+  const [sort, setSort] = useState<{
+    key: MaterialSortColumn
+    ascending: boolean
+  }>({ key: 'date', ascending: false })
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
   )
   const [rowLimit, setRowLimit] = useState(ROWS_PER_BATCH)
   const scrollArea = useRef<HTMLDivElement>(null)
   const listEnd = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    scrollArea.current?.scrollTo(0, 0)
+  }, [sort])
 
   const ownMaterials = materialsQuery.data ?? []
   const subjects = subjectList.data ?? []
@@ -121,7 +124,6 @@ export function MyMaterialsPage() {
         ].some((value) => value?.toLocaleLowerCase('ru').includes(needle)))
     )
   })
-  const visibleBatch = visible.slice(0, rowLimit)
   const loading =
     materialsQuery.isPending || spacesQuery.isPending || subjectList.isPending
   const error = materialsQuery.error ?? spacesQuery.error ?? subjectList.error
@@ -130,7 +132,7 @@ export function MyMaterialsPage() {
   const hasMore = !loading && !error && visible.length > rowLimit
   const publicSpacesInView = [
     ...new Set(
-      visibleBatch
+      visible
         .filter((material) => material.is_public)
         .map((material) => material.space_id)
         .filter((spaceId): spaceId is string => spaceId !== null)
@@ -146,6 +148,22 @@ export function MyMaterialsPage() {
   const additionsById = new Map(
     additionsQueries.flatMap((query) => (query.data ? [...query.data] : []))
   )
+  function sortValue(material: MaterialDto) {
+    if (sort.key === 'date') return Date.parse(material.created_at)
+    if (sort.key === 'size') return material.file_size_bytes
+    return material.is_public ? additionsById.get(material.id) : undefined
+  }
+
+  const visibleBatch = [...visible]
+    .sort((a, b) => {
+      const first = sortValue(a)
+      const second = sortValue(b)
+      if (first == null) return second == null ? 0 : 1
+      if (second == null) return -1
+      return sort.ascending ? first - second : second - first
+    })
+    .slice(0, rowLimit)
+  const columns = ['date', 'size', 'additions'] as const
   const visibilityOptions = [
     { value: 'all', name: 'Все', count: ownMaterials.length },
     { value: 'public', name: 'Публичные', count: publicCount },
@@ -187,6 +205,12 @@ export function MyMaterialsPage() {
       )
     )
     notifyDataChanged()
+    void queryClient.invalidateQueries({ queryKey: ['space'] })
+    void queryClient.invalidateQueries({ queryKey: ['space-preview'] })
+    void queryClient.invalidateQueries({ queryKey: ['space-materials'] })
+    void queryClient.invalidateQueries({
+      queryKey: ['catalog-space-material-ids'],
+    })
   }
 
   async function handleMaterialSaved(updated: MaterialDto) {
@@ -283,13 +307,10 @@ export function MyMaterialsPage() {
             resetList()
           }}
           showGreeting={false}
-          searchPlaceholder="Поиск по моим материалам, автору, предмету..."
+          searchPlaceholder="Поиск по моим материалам, автору, тегам..."
           materialsCount={materialsQuery.data?.length}
         />
-        <div className={styles.title}>
-          <h1>Мои материалы</h1>
-          {!noMaterials && uploadButton}
-        </div>
+        <h1 className={styles.title}>Мои материалы</h1>
         <div className={styles.filters}>
           <div
             className={styles.visibilityFilters}
@@ -311,36 +332,14 @@ export function MyMaterialsPage() {
               </button>
             ))}
           </div>
-          <div
-            className={styles.subjectFilters}
-            role="group"
-            aria-label="Предметы"
-          >
-            <button
-              type="button"
-              aria-pressed={!subjectId}
-              onClick={() => {
-                setSubjectId('')
-                resetList()
-              }}
-            >
-              Все предметы
-            </button>
-            {subjects.map((subject) => (
-              <button
-                key={subject.id}
-                type="button"
-                data-subject={subjectLook(subject.name).theme}
-                aria-pressed={subjectId === subject.id}
-                onClick={() => {
-                  setSubjectId(subject.id)
-                  resetList()
-                }}
-              >
-                {subject.name}
-              </button>
-            ))}
-          </div>
+          <SubjectFilters
+            subjects={subjects}
+            selected={subjectId}
+            onChange={(id) => {
+              setSubjectId(id)
+              resetList()
+            }}
+          />
         </div>
         <div
           className={styles.list}
@@ -349,22 +348,35 @@ export function MyMaterialsPage() {
           aria-label="Список моих материалов"
           tabIndex={0}
         >
-          <div
-            role="table"
-            aria-label="Мои материалы"
-            aria-busy={loading}
-            hidden={noMaterials}
-          >
-            <div className={styles.columns} role="row">
-              <span role="columnheader">Формат</span>
-              <span role="columnheader">Название материала и автор</span>
-              <span role="columnheader">Предмет / раздел</span>
-              <span role="columnheader">Пространство</span>
-              <span role="columnheader">Статус приватности</span>
-              <span role="columnheader">Кол-во добавлений</span>
-              <span role="columnheader">Действия</span>
-            </div>
-            <div className={styles.rows} role="rowgroup">
+          {!noMaterials && (
+            <MaterialsTable
+              label="Мои материалы"
+              inventory
+              busy={loading}
+              sorts={Object.fromEntries(
+                columns.map((key) => [
+                  key,
+                  {
+                    direction:
+                      sort.key === key
+                        ? sort.ascending
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined,
+                    disabled:
+                      key === 'additions' &&
+                      additionsQueries.some((query) => query.isPending),
+                    onClick: () => {
+                      setSort({
+                        key,
+                        ascending: sort.key === key && !sort.ascending,
+                      })
+                      setRowLimit(ROWS_PER_BATCH)
+                    },
+                  },
+                ])
+              )}
+            >
               {!loading &&
                 !error &&
                 visibleBatch.map((material) => {
@@ -372,60 +384,35 @@ export function MyMaterialsPage() {
                     ? spacesById.get(material.space_id)
                     : undefined
                   const subject = subjectsById.get(material.subject_id)
-                  const format = materialFormat(material.file_type)
                   const isPublic = material.is_public
                   const additions = additionsById.get(material.id)
                   return (
-                    <div className={styles.row} role="row" key={material.id}>
-                      <div className={styles.fileFormat} role="cell">
-                        <button
-                          type="button"
-                          className={styles.formatBadge}
-                          data-format={format}
-                          aria-label={`Предпросмотр материала: ${material.title}`}
-                          onClick={() => setPreview(material)}
+                    <MaterialRow
+                      key={material.id}
+                      material={material}
+                      subject={subject}
+                      spaceTitle={space?.title}
+                      spaceSubject={
+                        space
+                          ? (subjectsById.get(space.subject_id) ?? subject)
+                          : subject
+                      }
+                      additions={
+                        isPublic && additions !== undefined
+                          ? sizeNumber.format(additions)
+                          : undefined
+                      }
+                      onPreview={() => setPreview(material)}
+                      sizeInBytes={sort.key === 'size'}
+                      access={
+                        <div
+                          className={styles.privacy}
+                          data-public={isPublic}
+                          title={
+                            isPublic ? 'Виден в каталоге' : 'Только для вас'
+                          }
                         >
-                          {format}
-                        </button>
-                        {material.file_size_bytes != null && (
-                          <small>{formatSize(material.file_size_bytes)}</small>
-                        )}
-                      </div>
-                      <div className={styles.materialDetails} role="cell">
-                        <button
-                          type="button"
-                          className={styles.materialTitle}
-                          onClick={() => setPreview(material)}
-                        >
-                          {material.title}
-                        </button>
-                        <small>
-                          {material.authors &&
-                            'Автор: ' + material.authors + ' · '}
-                          Добавлено:{' '}
-                          {dateLabel.format(new Date(material.created_at))}
-                        </small>
-                      </div>
-                      <div role="cell">
-                        <span
-                          className={styles.subjectTag}
-                          data-subject={subjectLook(subject).theme}
-                        >
-                          {subject ?? '—'}
-                        </span>
-                      </div>
-                      <div role="cell">
-                        <span className={styles.spaceTag}>
-                          {space?.title ?? '—'}
-                        </span>
-                      </div>
-                      <div
-                        className={styles.privacy}
-                        role="cell"
-                        title="Видимость материала в общем каталоге"
-                      >
-                        <div className={styles.switchGroup}>
-                          <LockOpen size={12} aria-hidden="true" />
+                          <LockOpen size={13} aria-hidden="true" />
                           <button
                             className={styles.privacySwitch}
                             type="button"
@@ -440,62 +427,44 @@ export function MyMaterialsPage() {
                               void handlePrivacyChange(material.id, !isPublic)
                             }
                           />
-                          <Lock size={12} aria-hidden="true" />
+                          <Lock size={13} aria-hidden="true" />
+                          <span>{isPublic ? 'Публичный' : 'Приватный'}</span>
                         </div>
-                        <div>
-                          <strong data-public={isPublic}>
-                            {isPublic ? 'Публичный' : 'Приватный'}
-                          </strong>
-                          <small>
-                            {isPublic ? 'Виден в каталоге' : 'Только для вас'}
-                          </small>
+                      }
+                      actions={
+                        <div className={styles.actions}>
+                          <button
+                            type="button"
+                            aria-label={'Посмотреть ' + material.title}
+                            title="Предпросмотр"
+                            onClick={() => setPreview(material)}
+                          >
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={'Редактировать ' + material.title}
+                            title="Редактировать"
+                            onClick={() => setEditing(material)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            className={styles.deleteAction}
+                            type="button"
+                            aria-label={'Удалить ' + material.title}
+                            title="Удалить материал"
+                            onClick={() => setDeleting(material)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
                         </div>
-                      </div>
-                      <div className={styles.additions} role="cell">
-                        {isPublic ? (
-                          additions === undefined ? (
-                            '—'
-                          ) : (
-                            sizeNumber.format(additions)
-                          )
-                        ) : (
-                          <>
-                            <Lock size={15} aria-hidden="true" /> Личный контент
-                          </>
-                        )}
-                      </div>
-                      <div className={styles.actions} role="cell">
-                        <button
-                          type="button"
-                          aria-label={'Посмотреть ' + material.title}
-                          title="Предпросмотр"
-                          onClick={() => setPreview(material)}
-                        >
-                          <Eye size={18} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={'Редактировать ' + material.title}
-                          title="Редактировать"
-                          onClick={() => setEditing(material)}
-                        >
-                          <Pencil size={17} aria-hidden="true" />
-                        </button>
-                        <button
-                          className={styles.deleteAction}
-                          type="button"
-                          aria-label={'Удалить ' + material.title}
-                          title="Удалить материал"
-                          onClick={() => setDeleting(material)}
-                        >
-                          <Trash2 size={18} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                      }
+                    />
                   )
                 })}
-            </div>
-          </div>
+            </MaterialsTable>
+          )}
           {loading && (
             <p className={styles.status} role="status">
               Загрузка материалов…
@@ -544,9 +513,10 @@ export function MyMaterialsPage() {
           )}
         </div>
         <Suspense fallback={null}>
-          {isUploadOpen && (
-            <UploadModal onClose={() => setIsUploadOpen(false)} />
-          )}
+          <UploadModal
+            isOpen={isUploadOpen}
+            onClose={() => setIsUploadOpen(false)}
+          />
           {preview && (
             <MaterialPreview
               material={preview}
@@ -557,9 +527,7 @@ export function MyMaterialsPage() {
             <EditMaterialDialog
               material={editing}
               subjects={subjects}
-              originalSpace={
-                editing.space_id ? spacesById.get(editing.space_id) : undefined
-              }
+              spaces={spacesQuery.data ?? []}
               date={dateLabel.format(new Date(editing.created_at))}
               size={
                 editing.file_size_bytes == null

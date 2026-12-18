@@ -10,6 +10,7 @@ import {
   type TestReadDto,
 } from '@/shared/api/tests'
 import { MatchingFields } from './MatchingFields'
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { dismissToast, toast } from '@/shared/ui/toasts'
 import { TestLayout } from './TestLayout'
@@ -233,7 +234,10 @@ function TestSession({
         className={styles.confirmation}
         aria-labelledby="finish-test-title"
       >
-        <h2 id="finish-test-title">Завершить тест?</h2>
+        <header className={styles.confirmationHeader}>
+          <h2 id="finish-test-title">Завершить тест?</h2>
+          <DialogCloseButton onClick={() => confirmation.current?.close()} />
+        </header>
         <p>
           Отвечено на {answeredCount} из {questions.length} вопросов.
         </p>

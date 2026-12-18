@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import { ProfileButton } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { getSpacePreview } from '@/shared/api/spaces'
@@ -34,11 +35,12 @@ export function TestLayout({
 
   return (
     <div className={styles.layout}>
-      <Sidebar showUpload={!isResult} />
+      <Sidebar />
       <main className={styles.main}>
         <header className={styles.toolbar}>
           <Link className={styles.button} to={returnPath}>
-            {isResult ? '← Пространство' : '← Выйти из теста'}
+            <ArrowLeft size={18} aria-hidden="true" />
+            {isResult ? 'Пространство' : 'Выйти из теста'}
           </Link>
           {isResult && title && (
             <span className={styles.breadcrumb}>{title}</span>

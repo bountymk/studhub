@@ -3,6 +3,13 @@ import { expect, test } from '@playwright/test'
 const backend = process.env.E2E_BACKEND_URL ?? 'http://127.0.0.1:8786'
 const userId = '084b2804-5c45-461f-af6d-2dfb6b846247'
 const subject = { id: 'physics', name: 'Физика' }
+const subjects = [
+  { id: 'math', name: 'Математика' },
+  { id: 'programming', name: 'Программирование' },
+  { id: 'biology', name: 'Биология' },
+  subject,
+  { id: 'english', name: 'Английский язык' },
+]
 const date = '2026-12-01T10:00:00Z'
 const space = {
   id: 'physics-space',
@@ -12,6 +19,13 @@ const space = {
   is_public: true,
   created_at: date,
 }
+const destination = { ...space, id: 'my-space', title: 'Математика' }
+const ownSpaces = [
+  destination,
+  ...['Компьютерные науки', 'Физика', 'Биология', 'Английский язык'].map(
+    (title, index) => ({ ...space, id: `my-space-${index}`, title })
+  ),
+]
 const materials = Array.from({ length: 62 }, (_, index) => ({
   id: `file-${index + 1}`,
   space_id: index === 61 ? 'source-space' : space.id,
@@ -19,17 +33,24 @@ const materials = Array.from({ length: 62 }, (_, index) => ({
   subject_name: subject.name,
   user_id: userId,
   title: `Лекция ${index + 1}`,
+  description: 'Введение в квантовую физику и статистическую механику. '.repeat(
+    5
+  ),
+  authors: index === 0 ? 'Александр Александрович '.repeat(5) : null,
   file_type: 'txt',
   is_public: true,
-  created_at: date,
+  created_at: new Date(Date.parse(date) - index * 86_400_000).toISOString(),
   added_at: date,
-  additions_count: 0,
+  file_size_bytes: (62 - index) * 1024,
+  page_count: index + 1,
+  additions_count: index,
 }))
 
 test('catalog keeps the table outline on the header and loads every public page of a space', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
+  test.setTimeout(60_000)
   await page.addInitScript((id) => {
     localStorage.setItem(
       'studyhub-auth-session',
@@ -43,6 +64,8 @@ test('catalog keeps the table outline on the header and loads every public page 
   }, userId)
 
   const offsets: number[] = []
+  let hasOwnSpaces = true
+  let linked = false
   const listRequests: string[] = []
   await page.route(`${backend}/**`, async (route) => {
     const url = new URL(route.request().url())
@@ -65,39 +88,47 @@ test('catalog keeps the table outline on the header and loads every public page 
           },
         })
       case '/spaces':
+        return route.fulfill({
+          headers,
+          json: hasOwnSpaces ? ownSpaces : [],
+        })
       case '/spaces/public':
         listRequests.push(url.pathname)
         return route.fulfill({ headers, json: [space] })
-      case '/subjects':
-        listRequests.push(url.pathname)
-        return route.fulfill({ headers, json: [subject] })
       case '/materials':
-        listRequests.push(url.pathname + url.search)
-        return route.fulfill({ headers, json: materials })
-      case '/materials/upload-options':
-        listRequests.push(url.pathname)
         return route.fulfill({
           headers,
-          json: {
-            max_size_bytes: 20 * 1024 * 1024,
-            allowed_extensions: ['txt'],
-          },
+          json:
+            linked && url.searchParams.get('space_id') === destination.id
+              ? materials.filter((item) => item.id === 'file-1')
+              : [],
         })
-      case '/materials/duplicates/check':
-        return route.fulfill({
-          headers,
-          json: { is_duplicate: false, material: null },
-        })
+      case `/spaces/${destination.id}/materials/file-1`:
+        expect(route.request().method()).toBe('POST')
+        linked = true
+        return route.fulfill({ status: 201, headers, json: {} })
+      case '/subjects':
+        return route.fulfill({ headers, json: subjects })
       case '/api/v1/materials': {
-        expect(url.searchParams.get('space_id')).toBe(space.id)
+        const spaceId = url.searchParams.get('space_id')
+        expect([space.id, null]).toContain(spaceId)
         const offset = Number(url.searchParams.get('offset'))
         const limit = Number(url.searchParams.get('limit'))
+        const sort = url.searchParams.get('sort')
+        const reverse =
+          sort === 'date_asc' || sort === 'size_asc' || sort === 'popular'
+        const catalog = spaceId ? materials : materials.slice(0, 6)
+        const ordered = url.searchParams.has('search')
+          ? []
+          : reverse
+            ? [...catalog].reverse()
+            : catalog
         offsets.push(offset)
         return route.fulfill({
           headers,
           json: {
-            items: materials.slice(offset, offset + limit),
-            total: materials.length,
+            items: ordered.slice(offset, offset + limit),
+            total: ordered.length,
             offset,
             limit,
           },
@@ -128,61 +159,201 @@ test('catalog keeps the table outline on the header and loads every public page 
   expect(await badges.first().evaluate(badgeColor)).toEqual(color)
   expect(await logo.boundingBox()).toEqual(homeLogoBounds)
 
-  const header = page.getByText('ФОРМАТ', { exact: true }).locator('..')
+  const header = page
+    .getByRole('columnheader', { name: /^формат$/i })
+    .locator('..')
   await expect(header).toHaveCSS('border-top-width', '1px')
   await expect(header).toHaveCSS('border-radius', '9px')
   await expect(header.locator('..')).toHaveCSS('border-top-width', '0px')
   await page.screenshot({ path: testInfo.outputPath('catalog-1920x1080.png') })
 
+  const firstRow = page
+    .getByRole('table', { name: 'Материалы общего каталога' })
+    .getByRole('row')
+    .nth(1)
+  const sortToggle = page.locator('button[aria-expanded]').filter({
+    hasText: 'Сортировка:',
+  })
+  await sortToggle.click()
+  const sortOption = page.getByRole('button', {
+    name: 'По популярности',
+    exact: true,
+  })
+  for (const [width, height, visibleColumns] of [
+    [1440, 900, 9],
+    [1280, 800, 9],
+    [1180, 800, 9],
+    [1100, 800, 7],
+    [768, 800, 3],
+    [390, 844, 3],
+    [1920, 1080, 9],
+  ]) {
+    await test.step(`resize to ${width}×${height}`, async () => {
+      await page.setViewportSize({ width, height })
+      await expect(sortOption).toBeInViewport({ ratio: 1 })
+
+      const columns = (element: Element) =>
+        Array.from(element.children, (child, index) => {
+          const { left, right, width } = child.getBoundingClientRect()
+          return { index, left, right, width }
+        }).filter((column) => column.width > 0)
+
+      const headings = await header.evaluate(columns)
+      const cells = await firstRow.evaluate(columns)
+      expect(headings).toHaveLength(visibleColumns)
+      expect(cells.map((cell) => cell.index)).toEqual(
+        headings.map((heading) => heading.index)
+      )
+      for (const [index, cell] of cells.entries()) {
+        expect(Math.abs(cell.left - headings[index].left)).toBeLessThanOrEqual(
+          1
+        )
+        if (cell.index !== 0) {
+          expect(
+            Math.abs(cell.right - headings[index].right)
+          ).toBeLessThanOrEqual(1)
+        }
+      }
+
+      const wrapped = await header.evaluate((element) => {
+        const labels = element.querySelectorAll(
+          '[data-column="format"], button'
+        )
+        return Array.from(labels)
+          .filter((label) => {
+            if (!label.getClientRects().length || !label.firstChild)
+              return false
+            const text = document.createRange()
+            text.selectNodeContents(label.firstChild)
+            const arrow = label.querySelector('svg')
+            return (
+              text.getClientRects().length > 1 ||
+              (arrow !== null &&
+                arrow.getBoundingClientRect().left <
+                  text.getBoundingClientRect().right)
+            )
+          })
+          .map((label) => label.textContent)
+      })
+      expect(wrapped).toEqual([])
+
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const root = document.documentElement
+            return root.scrollWidth - root.clientWidth
+          })
+        )
+        .toBeLessThanOrEqual(1)
+      await expect(
+        firstRow.getByRole('button', {
+          name: 'Добавить материал в пространство',
+        })
+      ).toBeInViewport({ ratio: 1 })
+    })
+  }
+  await sortToggle.click()
+
+  const list = page.getByRole('region', { name: 'Список материалов каталога' })
+  const title = page.getByRole('heading', { level: 1 })
+  const titleBeforeScroll = await title.boundingBox()
   await expect(async () => {
     await badges.last().scrollIntoViewIfNeeded()
     await expect(badges).toHaveCount(62, { timeout: 500 })
   }).toPass({ timeout: 10000 })
+  await expect
+    .poll(() => list.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  expect((await title.boundingBox())?.y).toBe(titleBeforeScroll?.y)
+  await expect(header).toBeInViewport({ ratio: 1 })
   await expect(
     page.getByRole('button', { name: 'Лекция 62', exact: true })
   ).toBeVisible()
   expect(offsets).toEqual([0, 30, 60])
+  const lastRow = page.getByRole('row').filter({ hasText: 'Лекция 62' })
+  await lastRow
+    .getByRole('button', { name: 'Добавить материал в пространство' })
+    .click()
+  await expect(
+    page.getByRole('form', { name: 'Добавить в пространство' })
+  ).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(
+    page.getByRole('form', { name: 'Добавить в пространство' })
+  ).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Пространства', exact: true }).click()
-  const spaceCard = page.getByRole('button', {
-    name: `Открыть пространство: ${space.title}`,
-  })
-  await expect(spaceCard.locator('..')).toContainText('62 файла')
-
-  const openUpload = page.getByRole('button', {
-    name: 'Загрузить материал',
-    exact: true,
-  })
-  const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await openUpload.click()
-    await expect(upload.locator('select').first()).toContainText(space.title)
-    const author = upload.getByLabel('Автор(ы)', { exact: true })
-    const title = upload.getByLabel('Название материала', { exact: true })
-    const fileInput = upload.locator('input[type=file]')
-    await expect(author).toHaveValue('Не указан')
-    await expect(title).toHaveValue('')
-    await fileInput.setInputFiles({
-      name: 'lecture.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('Synthetic lecture'),
-    })
-    await expect(title).toHaveValue('lecture.txt')
-    await expect(author).toHaveValue('Не указан')
-    await author.fill('Тестовый автор')
-    await upload.getByRole('button', { name: 'Отмена', exact: true }).click()
-    await expect(upload).toHaveCount(0)
+  for (const [column, sort, firstTitle] of [
+    [/^Дата загрузки$/i, 'date_asc', 'Лекция 62'],
+    [/^Дата загрузки$/i, 'date_desc', 'Лекция 1'],
+    [/^Объём$/i, 'size', 'Лекция 1'],
+    [/^Объём$/i, 'size_asc', 'Лекция 62'],
+    [/^Добавления$/i, 'popular', 'Лекция 62'],
+    [/^Добавления$/i, 'popular_asc', 'Лекция 1'],
+  ] as const) {
+    const button = header.getByRole('button', { name: column })
+    await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(button.locator('..')).toHaveAttribute(
+      'aria-sort',
+      sort.endsWith('_asc') ? 'ascending' : 'descending'
+    )
+    await expect(
+      firstRow.getByRole('button', { name: firstTitle, exact: true })
+    ).toBeVisible()
   }
-  await page.goBack()
+
+  await page.goto('/catalog')
+  await expect(
+    page.getByRole('heading', { name: 'Общий каталог' })
+  ).toBeVisible()
   await expect(badges.first()).toBeVisible()
-  expect(offsets).toEqual([0, 30, 60])
-  expect(listRequests.sort()).toEqual(
-    [
-      `/materials?space_id=${space.id}`,
-      '/materials/upload-options',
-      '/spaces',
-      '/spaces/public',
-      '/subjects',
-    ].sort()
+  const tableBounds = await header.boundingBox()
+  expect(tableBounds?.x).toBeCloseTo(284, 0)
+  expect(Math.abs((tableBounds?.y ?? 0) - 203)).toBeLessThanOrEqual(2)
+  await page.screenshot({ path: testInfo.outputPath('catalog-default.png') })
+
+  await sortToggle.click()
+  const sortMenu = page.locator('#catalog-sort-options')
+  await expect(sortMenu.getByRole('button')).toHaveCount(6)
+  await expect(sortMenu.getByRole('button').first()).toHaveAttribute(
+    'aria-pressed',
+    'true'
   )
+  await page.screenshot({ path: testInfo.outputPath('catalog-sort-menu.png') })
+  await sortToggle.click()
+
+  const add = firstRow.getByRole('button', {
+    name: 'Добавить материал в пространство',
+  })
+  const chooser = page.getByRole('form', { name: 'Добавить в пространство' })
+  await add.click()
+  await chooser.getByRole('radio', { name: destination.title }).check()
+  await expect(
+    chooser.getByRole('button', { name: `Добавить в «${destination.title}»` })
+  ).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-add-menu.png') })
+  await chooser
+    .getByRole('button', { name: `Добавить в «${destination.title}»` })
+    .click()
+  await expect(chooser.getByText('Добавлено', { exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(chooser).toHaveCount(0)
+
+  hasOwnSpaces = false
+  await page.reload()
+  await add.click()
+  await expect(chooser.getByText('У вас пока нет пространств')).toBeVisible()
+  await expect(
+    chooser.getByText('Создайте пространство для добавления файла')
+  ).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-no-spaces.png') })
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('searchbox').fill('Нет такого материала')
+  await expect(
+    page.getByText('По вашему запросу ничего не найдено')
+  ).toBeVisible()
+  await expect(header).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('catalog-no-results.png') })
 })

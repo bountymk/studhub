@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Folder, Plus } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Check, Plus } from 'lucide-react'
 import type { MaterialDto } from '@/shared/api/materials'
-import type { SpaceDto } from '@/shared/api/spaces'
-import { subjectLook } from '@/shared/subjects'
+import type { SpaceDto, SubjectDto } from '@/shared/api/spaces'
+import { SpaceLabel } from '@/shared/ui/SpaceLabel'
 import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import styles from './CatalogPage.module.scss'
@@ -10,7 +10,7 @@ import styles from './CatalogPage.module.scss'
 interface CatalogMaterialLinkMenuProps {
   material: Pick<MaterialDto, 'id' | 'space_id'>
   spaces: SpaceDto[]
-  subjectNames: ReadonlyMap<string, string>
+  subjects: SubjectDto[]
   loadingSpaces: boolean
   spacesError?: string
   retrySpaces: () => void
@@ -21,7 +21,7 @@ interface CatalogMaterialLinkMenuProps {
 export function CatalogMaterialLinkMenu({
   material,
   spaces,
-  subjectNames,
+  subjects,
   loadingSpaces,
   spacesError,
   retrySpaces,
@@ -30,25 +30,53 @@ export function CatalogMaterialLinkMenu({
 }: CatalogMaterialLinkMenuProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [selectedId, setSelectedId] = useState('')
-  const titleId = `catalog-link-title-${material.id}`
   const options = useMaterialSpaceMembership(material, spaces)
+  const isEmpty = !spaces.length && !loadingSpaces && !spacesError
   useErrorToast(spacesError, 'Не удалось загрузить личные пространства')
-  const target = options.find(
-    ({ space, membership, added }) =>
-      space.id === selectedId && membership.data && !added
-  )
 
   useEffect(() => {
     formRef.current?.focus({ preventScroll: true })
   }, [])
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!target || linking) return
+  useLayoutEffect(() => {
+    const form = formRef.current
+    const anchor = form?.parentElement
+    const list = form?.closest<HTMLElement>('[data-catalog-scroll]')
+    if (!form || !anchor || !list) return
+
+    function placeMenu() {
+      if (!form || !anchor || !list) return
+      const bounds = list.getBoundingClientRect()
+      const trigger = anchor.getBoundingClientRect()
+      const header = list.querySelector('thead')?.getBoundingClientRect()
+      const below = bounds.bottom - trigger.bottom - 4
+      const above =
+        trigger.top - Math.max(bounds.top, header?.bottom ?? bounds.top) - 4
+      const placement =
+        below < form.scrollHeight && above > below ? 'above' : 'below'
+      form.dataset.placement = placement
+      form.style.maxHeight =
+        Math.max(0, placement === 'above' ? above : below) + 'px'
+    }
+
+    placeMenu()
+    const observer = new ResizeObserver(placeMenu)
+    observer.observe(list)
+    observer.observe(form)
+    list.addEventListener('scroll', placeMenu)
+    return () => {
+      observer.disconnect()
+      list.removeEventListener('scroll', placeMenu)
+    }
+  }, [])
+
+  async function add(space: SpaceDto) {
+    if (linking) return
 
     try {
-      await onLink(target.space)
+      await onLink(space)
       setSelectedId('')
+      formRef.current?.focus({ preventScroll: true })
     } catch (reason) {
       showError(
         reason instanceof Error ? reason.message : 'Повторите попытку',
@@ -61,15 +89,12 @@ export function CatalogMaterialLinkMenu({
     <form
       ref={formRef}
       id={`catalog-link-${material.id}`}
-      aria-labelledby={titleId}
+      aria-label="Добавить в пространство"
       aria-busy={linking}
-      className={styles.linkDropdown}
+      className={`${styles.linkDropdown} ${isEmpty ? styles.linkDropdownEmpty : ''}`}
       tabIndex={-1}
-      onSubmit={submit}
+      onSubmit={(event) => event.preventDefault()}
     >
-      <strong id={titleId} className={styles.linkDropdownTitle}>
-        Добавить в пространство
-      </strong>
       {!spaces.length &&
         (loadingSpaces ? (
           <p className={styles.linkMessage} role="status">
@@ -87,44 +112,48 @@ export function CatalogMaterialLinkMenu({
             </button>
           </div>
         ) : (
-          <p className={styles.linkMessage}>
-            Сначала создайте своё пространство
-          </p>
+          <>
+            <strong>У вас пока нет пространств</strong>
+            <p>Создайте пространство для добавления файла</p>
+          </>
         ))}
       {spaces.length > 0 && (
-        <>
-          <fieldset className={styles.linkSpaces} aria-labelledby={titleId}>
-            {options.map(({ space, membership, added }) => {
-              const { icon, theme } = subjectLook(
-                subjectNames.get(space.subject_id)
-              )
-              const SpaceIcon = theme === 'math' ? icon : Folder
-
-              return added || !membership.data ? (
-                <div className={styles.linkSpaceItem} key={space.id}>
-                  <SpaceIcon size={17} aria-hidden="true" />
-                  <span className={styles.linkSpaceName}>{space.title}</span>
-                  {added ? (
-                    <span className={styles.linkAdded}>
-                      <Check size={14} aria-hidden="true" /> Добавлено
-                    </span>
-                  ) : membership.isError ? (
-                    <button
-                      type="button"
-                      className={styles.linkRetry}
-                      aria-label={`Повторить проверку пространства «${space.title}»`}
-                      onClick={() => void membership.refetch()}
-                    >
-                      Повторить
-                    </button>
-                  ) : (
-                    <span className={styles.linkChecking} role="status">
-                      Проверяем…
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <label key={space.id} className={styles.linkSpaceItem}>
+        <fieldset className={styles.linkSpaces} aria-label="Ваши пространства">
+          {options.map(({ space, membership, added }) =>
+            added || !membership.data ? (
+              <div
+                className={`${styles.linkSpaceItem} ${styles.linkSpaceStatus}`}
+                key={space.id}
+              >
+                <SpaceLabel
+                  title={space.title}
+                  subject={
+                    subjects.find((subject) => subject.id === space.subject_id)
+                      ?.name
+                  }
+                />
+                {added ? (
+                  <span className={styles.linkAdded}>
+                    <Check size={14} aria-hidden="true" /> Добавлено
+                  </span>
+                ) : membership.isError ? (
+                  <button
+                    type="button"
+                    className={styles.linkRetry}
+                    aria-label={`Повторить проверку пространства «${space.title}»`}
+                    onClick={() => void membership.refetch()}
+                  >
+                    Повторить
+                  </button>
+                ) : (
+                  <span className={styles.linkChecking} role="status">
+                    Проверяем…
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div key={space.id} className={styles.linkSpaceItem}>
+                <label className={styles.linkSpaceChoice}>
                   <input
                     type="radio"
                     name="space"
@@ -133,27 +162,28 @@ export function CatalogMaterialLinkMenu({
                     disabled={linking}
                     onChange={() => setSelectedId(space.id)}
                   />
-                  <SpaceIcon size={17} aria-hidden="true" />
-                  <span className={styles.linkSpaceName}>{space.title}</span>
-                  <Plus
-                    className={styles.linkSelectIcon}
-                    size={15}
-                    aria-hidden="true"
+                  <SpaceLabel
+                    title={space.title}
+                    subject={
+                      subjects.find(
+                        (subject) => subject.id === space.subject_id
+                      )?.name
+                    }
                   />
                 </label>
-              )
-            })}
-          </fieldset>
-          <div className={styles.linkFooter}>
-            <button
-              type="submit"
-              className={styles.linkSubmit}
-              disabled={!target || linking}
-            >
-              {linking ? 'Добавляем…' : 'Добавить'}
-            </button>
-          </div>
-        </>
+                <button
+                  type="button"
+                  className={styles.linkSubmit}
+                  aria-label={`Добавить в «${space.title}»`}
+                  onClick={() => void add(space)}
+                  disabled={linking}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )
+          )}
+        </fieldset>
       )}
     </form>
   )

@@ -1,4 +1,5 @@
 @use '@/shared/styles/variables' as *;
+@use '@/shared/styles/tag-colors' as *;
 
 .overlay {
   position: fixed;
@@ -13,15 +14,16 @@
 
 .modal {
   width: 100%;
-  max-width: 518px;
-  max-height: calc(100vh - 40px);
+  max-width: 782px;
+  max-height: 100%;
   overflow-y: auto;
-  padding: 14px;
+  overscroll-behavior: contain;
+  padding: 24px clamp(18px, 3vw, 35px) 34px;
   color: #f1f1f5;
-  background: #202024;
-  border: 1px solid #3b3b43;
-  border-radius: 14px;
-  box-shadow: 0 24px 70px rgb(0 0 0 / 45%);
+  background: $bg-sidebar;
+  border: 1px solid $input-border;
+  border-radius: 16px;
+
   animation: modalAppear 0.18s ease-out;
 }
 
@@ -30,32 +32,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 20px;
 
   h2 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 700;
     line-height: 1.4;
-  }
-}
-
-.closeButton {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  color: #a5a5af;
-  background: transparent;
-  border: none;
-  border-radius: 7px;
-  cursor: pointer;
-
-  &:hover {
-    color: #fff;
-    background: #34343a;
   }
 }
 
@@ -63,11 +46,11 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 
 .label {
-  color: #e5e5eb;
+  color: $text-secondary;
   font-size: 13px;
   font-weight: 500;
 }
@@ -75,11 +58,11 @@
 .nameInput {
   box-sizing: border-box;
   width: 100%;
-  height: 37px;
-  padding: 0 11px;
+  height: 46px;
+  padding: 0 16px;
   color: #f5f5fa;
-  background: #19191d;
-  border: 1px solid #626a79;
+  background: $input-bg;
+  border: 1px solid $input-border;
   border-radius: 9px;
   outline: none;
   font: inherit;
@@ -101,7 +84,7 @@
 
 .error {
   color: #ff858d;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .subjectRow {
@@ -109,7 +92,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 40px;
+  padding-bottom: 0;
   padding-top: 0;
   box-sizing: border-box;
 }
@@ -119,9 +102,10 @@
   display: flex;
   align-items: center;
   flex: 1;
-  height: 37px;
-  background: #29292e;
-  border: 1px solid #38383f;
+  min-width: 0;
+  height: 46px;
+  background: $input-bg;
+  border: 1px solid $input-border;
   border-radius: 9px;
 
   &:focus-within {
@@ -131,24 +115,33 @@
 
 .subjectIcon {
   position: absolute;
-  left: 7px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  color: #91c6ff;
-  background: #244a72;
-  border: 1px solid #32689e;
-  border-radius: 50%;
+  left: 13px;
+  max-width: calc(100% - 48px);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border: 1px solid $input-border;
+  border-radius: 20px;
+  font-size: 13px;
   pointer-events: none;
-}
+  @include subject-tag-colors;
 
+  svg {
+    flex: none;
+  }
+  span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
 .subjectSelect {
   width: 100%;
   height: 100%;
-  padding: 0 35px 0 40px;
+  padding: 0 35px 0 14px;
   appearance: none;
-  color: #e5e5eb;
+  color: transparent;
   background: transparent;
   border: none;
   outline: none;
@@ -158,7 +151,7 @@
 
   option {
     color: #f1f1f5;
-    background: #29292e;
+    background: $input-bg;
   }
 }
 
@@ -169,76 +162,21 @@
   pointer-events: none;
 }
 
-/* Тумблер приватности */
-.toggleWrapper {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.lockActive {
-  color: #f1f1f5;
-  transition: color 0.5s ease-in-out 0.1s;
-}
-
-.lockInactive {
-  color: #777984;
-  opacity: 0.5;
-  transition: color 0.5s ease-in-out 0.1s;
-}
-
-.toggle {
-  position: relative;
-  width: 44px;
-  height: 24px;
-  border-radius: 12px;
-  border: none;
-  cursor: pointer;
-  transition: background-color 0.5s cubic-bezier(0.4, 0, 0.2, 1) 0.1s;
-  padding: 0;
-}
-
-.togglePrivate {
-  background-color: #dc2626;
-}
-
-.togglePublic {
-  background-color: #059669;
-}
-
-.toggleThumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  background-color: #fff;
-  border-radius: 50%;
-  /* Плавная анимация движения */
-  transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1) 0.1s;
-  box-shadow: 0 2px 4px rgb(0 0 0 / 20%);
-}
-
-/* Сдвиг кружка вправо, когда включено публичное пространство */
-.togglePublic .toggleThumb {
-  transform: translateX(20px);
-}
-
 .footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 9px;
-  margin-top: 20px;
+  margin-top: 42px;
 }
 
 .cancelButton,
 .createButton {
-  min-height: 32px;
+  min-height: 41px;
   padding: 0 12px;
   border-radius: 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -256,8 +194,10 @@
 
 .createButton {
   color: #fff;
-  background: #1748b5;
-  border: 1px solid #285ac8;
+  background: #2d6be8;
+  border: 0;
+  min-width: 180px;
+  font-weight: 700;
 
   &:hover {
     background: #2058ce;
@@ -295,14 +235,9 @@
     animation: none;
   }
 
-  .closeButton,
   .nameInput,
   .cancelButton,
-  .createButton,
-  .toggle,
-  .toggleThumb,
-  .lockActive,
-  .lockInactive {
+  .createButton {
     transition: none;
   }
 }

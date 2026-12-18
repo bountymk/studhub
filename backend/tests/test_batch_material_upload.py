@@ -173,13 +173,12 @@ def test_batch_enforces_one_to_five_before_saving(
     assert_empty(db_session, data, uploads)
 
 
-def test_batch_ignores_spoofed_author_subject_visibility_and_path(db_client, data):
+def test_batch_ignores_spoofed_owner_and_path_but_accepts_selected_visibility(db_client, data):
     response = db_client.post(
         URL,
         data={
             "space_id": str(data.space_id),
             "user_id": str(uuid.uuid4()),
-            "subject_id": str(uuid.uuid4()),
             "file_url": "../../escape.txt",
             "is_public": "true",
         },
@@ -191,7 +190,7 @@ def test_batch_ignores_spoofed_author_subject_visibility_and_path(db_client, dat
     assert row["user_id"] == str(data.owner) and row["subject_id"] == str(
         data.subject_id
     )
-    assert row["space_id"] == str(data.space_id) and row["is_public"] is False
+    assert row["space_id"] == str(data.space_id) and row["is_public"] is True
     assert (
         row["file_url"] == f"/materials/{row['id']}/file" and row["title"] == "lecture.txt"
     )

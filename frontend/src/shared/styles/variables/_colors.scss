@@ -1,3 +1,6 @@
+@use 'sass:map';
+@use 'sass:list';
+
 $bg-base: #121216;
 $bg-sidebar: #16161c;
 $bg-header: #18181e;
@@ -34,17 +37,89 @@ $subject-physics-icon: #60a5fa;
 $subject-english: #dc2626;
 $subject-english-icon: #f87171;
 
+$extra-subject-colors: (
+  chemistry: (
+    #d97706,
+    #fbbf24,
+  ),
+  engineering: (
+    #0891b2,
+    #67e8f9,
+  ),
+  economics: (
+    #65a30d,
+    #bef264,
+  ),
+  business: (
+    #c2410c,
+    #fdba74,
+  ),
+  law: (
+    #475569,
+    #cbd5e1,
+  ),
+  history: (
+    #92400e,
+    #f5bb82,
+  ),
+  philosophy: (
+    #9333ea,
+    #e879f9,
+  ),
+  psychology: (
+    #db2777,
+    #f9a8d4,
+  ),
+  medicine: (
+    #be123c,
+    #fda4af,
+  ),
+  other: (
+    #6b7280,
+    #d1d5db,
+  ),
+);
+
+$subject-colors: map.merge(
+  (
+    math: (
+      $subject-math,
+      $subject-math-icon,
+    ),
+    computer: (
+      $subject-computer,
+      $subject-computer-icon,
+    ),
+    biology: (
+      $subject-biology,
+      $subject-biology-icon,
+    ),
+    physics: (
+      $subject-physics,
+      $subject-physics-icon,
+    ),
+    english: (
+      $subject-english,
+      $subject-english-icon,
+    ),
+  ),
+  $extra-subject-colors
+);
+
 @mixin subject-filter-colors {
-  @each $subject, $color in (
-    math: $subject-math-icon,
-    computer: $subject-computer-icon,
-    biology: $subject-biology-icon,
-    physics: $subject-physics-icon,
-    english: $subject-english-icon
-  ) {
+  @each $subject, $colors in $subject-colors {
+    $color: list.nth($colors, 2);
     &[data-subject='#{$subject}'] {
       border-color: color-mix(in srgb, #{$color} 55%, transparent);
       color: $color;
+    }
+  }
+}
+
+@mixin subject-text-colors {
+  @each $subject, $colors in $subject-colors {
+    &[data-subject='#{$subject}'] {
+      color: list.nth($colors, 2);
     }
   }
 }

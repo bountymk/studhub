@@ -126,11 +126,12 @@ def test_invalid_material_uuid_returns_422(client):
     {"title": "Two\nlines"}, {"title": "Bad\x00name"},
     {"subject_id": None}, {"subject_id": "invalid"}, {"subject_id": 123},
     {"title": "Name", "user_id": str(uuid.uuid4())},
-    {"title": "Name", "space_id": str(uuid.uuid4())},
+    {"space_id": None}, {"space_id": "invalid"},
     {"title": "Name", "file_url": "../../other-file"},
     {"title": "Name", "file_type": "pdf"},
     {"authors": None}, {"authors": "A" * 501}, {"authors": "A\x00B"},
-    {"title": "Name", "is_public": True}, {"title": "Name", "topics": ["Topic"]},
+    {"is_public": None}, {"is_public": "true"}, {"is_public": 1},
+    {"title": "Name", "topics": ["Topic"]},
 ])
 def test_invalid_or_forbidden_fields_do_not_change_original(db_client, db_session, data, payload):
     before = snapshot(data)
@@ -235,3 +236,99 @@ def test_metadata_patch_is_documented(client):
     assert payload["properties"]["title"]["maxLength"] == 200
     assert payload["properties"]["title"]["type"] == "string"
     assert payload["properties"]["subject_id"]["format"] == "uuid"
+
+
+def own_destination(db_session, data):
+    space = Space(user_id=data.owner, subject_id=data.new_subject_id, title="Destination", is_public=False)
+    db_session.add(space)
+    db_session.flush()
+    return space
+
+
+def test_move_preserves_original_file_author_and_other_users_links(db_client, db_session, data):
+    destination = own_destination(db_session, data)
+    db_session.add(SpaceMaterial(space_id=destination.id, material_id=data.id))
+    db_session.commit()
+    before = snapshot(data)
+    count = db_session.scalar(select(func.count()).select_from(Material))
+    response = update(db_client, data, {"space_id": str(destination.id)})
+    assert response.status_code == 200
+    assert response.json() == {**before, "space_id": str(destination.id)}
+    db_session.expire_all()
+    assert db_session.get(Material, data.id).space_id == destination.id
+    assert db_session.scalar(select(func.count()).select_from(Material)) == count
+    assert db_session.get(SpaceMaterial, data.link_id) is not None
+    assert db_session.scalar(select(SpaceMaterial.id).where(
+        SpaceMaterial.space_id == destination.id, SpaceMaterial.material_id == data.id,
+    )) is None
+    assert data.path.read_bytes() == b"Original data"
+    assert list(data.folder.iterdir()) == [data.path]
+    headers = auth_header(make_token(data.owner))
+    for space_id, present in [(data.source_id, False), (destination.id, True)]:
+        result = db_client.get("/materials", params={"space_id": str(space_id)}, headers=headers)
+        assert result.status_code == 200
+        assert (str(data.id) in [item["id"] for item in result.json()]) is present
+    assert db_client.get(f"/materials/{data.id}/file", headers=auth_header(make_token(data.reader))).content == b"Original data"
+    assert db_client.delete(f"/spaces/{data.source_id}", headers=headers).status_code == 204
+    db_session.expire_all()
+    assert db_session.get(Material, data.id).space_id == destination.id
+    assert data.path.exists()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_move_rejects_foreign_or_missing_destination_identically(db_client, db_session, data, missing):
+    before = snapshot(data)
+    identifier = uuid.uuid4() if missing else data.target_id
+    response = update(db_client, data, {"space_id": str(identifier), "title": "Do not save", "is_public": False})
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Пространство не найдено"
+    assert_unchanged(db_session, data, before)
+
+
+def test_reader_cannot_move_original_into_their_own_space(db_client, db_session, data):
+    before = snapshot(data)
+    assert update(db_client, data, {"space_id": str(data.target_id)}, data.reader).status_code == 403
+    assert_unchanged(db_session, data, before)
+
+
+@pytest.mark.parametrize("failure", ["subject", "commit"])
+def test_move_metadata_and_privacy_roll_back_together(db_client, db_session, data, monkeypatch, failure):
+    destination = own_destination(db_session, data)
+    link = SpaceMaterial(space_id=destination.id, material_id=data.id)
+    db_session.add(link)
+    db_session.commit()
+    link_id = link.id
+    before = snapshot(data)
+    payload = {"space_id": str(destination.id), "title": "Changed", "is_public": False,
+               "subject_id": str(uuid.uuid4() if failure == "subject" else data.new_subject_id)}
+    with monkeypatch.context() as context:
+        if failure == "commit":
+            def fail():
+                raise SQLAlchemyError("private database details")
+            context.setattr(db_session, "commit", fail)
+        response = update(db_client, data, payload)
+    assert response.status_code == (422 if failure == "subject" else 503)
+    assert "private database details" not in response.text
+    assert_unchanged(db_session, data, before)
+    assert db_session.get(SpaceMaterial, link_id) is not None
+
+
+def test_owner_can_save_move_metadata_and_privacy_atomically(db_client, db_session, data):
+    destination = own_destination(db_session, data)
+    db_session.commit()
+    response = update(db_client, data, {"space_id": str(destination.id), "subject_id": str(data.new_subject_id),
+                                       "title": "Moved lecture", "authors": "New author", "is_public": False})
+    assert response.status_code == 200
+    assert response.json()["is_public"] is False
+    assert response.json()["space_id"] == str(destination.id)
+    assert response.json()["subject_id"] == str(data.new_subject_id)
+    assert response.json()["user_id"] == str(data.owner)
+    assert db_session.get(SpaceMaterial, data.link_id) is not None
+    assert data.path.read_bytes() == b"Original data"
+    assert db_client.get(f"/materials/{data.id}/file", headers=auth_header(make_token(data.reader))).status_code == 404
+
+
+def test_move_to_current_space_is_safe(db_client, db_session, data):
+    before = snapshot(data)
+    assert update(db_client, data, {"space_id": str(data.source_id)}).status_code == 200
+    assert_unchanged(db_session, data, before)

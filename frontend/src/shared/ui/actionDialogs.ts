@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 interface ConfirmationDetails {
+  layout?: 'detach-material'
   danger?: boolean
   details?: ReactNode
   confirmDisabled?: boolean
@@ -16,6 +17,7 @@ interface DialogOptions extends ConfirmationDetails {
 
 interface ActionDialog extends DialogOptions {
   id: number
+  previousFocus: HTMLElement | null
   resolve: (value: string | null) => void
 }
 
@@ -35,17 +37,30 @@ export function subscribeToActionDialog(listener: () => void) {
 function showActionDialog(options: DialogOptions) {
   return new Promise<string | null>((resolve) => {
     current?.resolve(null)
-    current = { ...options, id: ++nextId, resolve }
+    const activeElement = document.activeElement
+    current = {
+      ...options,
+      id: ++nextId,
+      previousFocus:
+        current?.previousFocus ??
+        (activeElement instanceof HTMLElement ? activeElement : null),
+      resolve,
+    }
     listeners.forEach((listener) => listener())
   })
 }
 
 export function finishActionDialog(id: number, value: string | null) {
   if (current?.id !== id) return
-  const { resolve } = current
+  const { previousFocus, resolve } = current
   current = null
   listeners.forEach((listener) => listener())
   resolve(value)
+  requestAnimationFrame(() => {
+    if (!current && document.activeElement === document.body) {
+      previousFocus?.focus()
+    }
+  })
 }
 
 export async function confirmAction(

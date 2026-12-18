@@ -1,5 +1,5 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { X } from 'lucide-react'
 import { Button } from './Button'
 import {
   finishActionDialog,
@@ -22,11 +22,14 @@ function ActionDialog({
   const nameInput = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(action.initialValue ?? '')
   const showInput = action.initialValue !== undefined
-  const spaceAction = showInput
-    ? 'rename'
-    : action.danger
-      ? 'delete'
-      : undefined
+  const spaceAction =
+    action.layout === 'detach-material'
+      ? 'detach'
+      : showInput
+        ? 'rename'
+        : action.danger
+          ? 'delete'
+          : undefined
   const titleLength = value.trim().length
   const minLength = action.dashboard ? 2 : 1
   const maxLength = action.dashboard ? 80 : 200
@@ -66,14 +69,7 @@ function ActionDialog({
       >
         <header className={styles.header}>
           <h2>{action.title}</h2>
-          <button
-            type="button"
-            className={styles.close}
-            aria-label="Закрыть"
-            onClick={close}
-          >
-            <X size={action.dashboard ? 22 : 16} aria-hidden="true" />
-          </button>
+          <DialogCloseButton aria-label="Закрыть" onClick={close} />
         </header>
         {(action.description || action.details || showInput) && (
           <div className={styles.body}>

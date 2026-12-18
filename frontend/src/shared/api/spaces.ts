@@ -44,8 +44,35 @@ export interface SubscriptionDto {
   created_at: string
 }
 
-export const getSubjects = (signal?: AbortSignal) =>
-  api<SubjectDto[]>('/subjects', { signal })
+const subjectOrder = [
+  'Математика',
+  'Программирование / ИТ',
+  'Физика',
+  'Биология',
+  'Иностранные языки',
+  'Химия',
+  'Инженерия и электроника',
+  'Экономика и финансы',
+  'Менеджмент и бизнес',
+  'Право и юриспруденция',
+  'История и политология',
+  'Философия и социология',
+  'Психология и педагогика',
+  'Медицина и анатомия',
+  'Другое',
+]
+
+export async function getSubjects(signal?: AbortSignal) {
+  const subjects = await api<SubjectDto[]>('/subjects', { signal })
+  const order = new Map(subjectOrder.map((name, index) => [name, index]))
+  order.set('Программирование', 1)
+  return subjects.sort(
+    (first, second) =>
+      (order.get(first.name) ?? subjectOrder.length) -
+        (order.get(second.name) ?? subjectOrder.length) ||
+      first.name.localeCompare(second.name, 'ru')
+  )
+}
 
 export const getMySpaces = (signal?: AbortSignal) =>
   api<SpaceDto[]>('/spaces', { signal })

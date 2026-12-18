@@ -28,8 +28,8 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 14px;
-  margin-bottom: 20px;
-  padding-bottom: 22px;
+  margin-bottom: 18px;
+  padding-bottom: 24px;
   border-bottom: 1px solid $input-border;
 
   h2 {
@@ -47,38 +47,19 @@
 .headerActions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
+  margin-inline-end: -23px;
 }
 
-.visibility {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 12px;
-}
-
-.close {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: $text-secondary;
-
-  &:hover {
-    background: $surface-hover;
-    color: $text-primary;
-  }
+.required::after {
+  content: ' *';
+  color: #ef4444;
 }
 
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 28px;
+  gap: 18px 30px;
 }
 
 .field,
@@ -124,6 +105,21 @@
   select {
     appearance: none;
     padding-right: 36px;
+    @include subject-text-colors;
+
+    &[data-with-icon] {
+      padding-left: 38px;
+    }
+
+    &[data-subject]:disabled {
+      opacity: 1;
+    }
+
+    option {
+      color: $text-primary;
+      background: $input-bg;
+      @include subject-text-colors;
+    }
   }
 
   svg {
@@ -135,10 +131,26 @@
   }
 }
 
+.subjectIcon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  @include subject-text-colors;
+
+  svg {
+    position: static;
+    transform: none;
+  }
+}
+
 .hint {
-  margin-top: 12px;
-  color: $text-secondary;
-  font-size: 12px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .fileDetails {
@@ -149,7 +161,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 58px;
+  min-height: 74px;
   padding: 10px 14px;
   border: 1px solid $input-border;
   border-radius: 10px;
@@ -170,10 +182,32 @@
   }
 }
 
+.fileInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.replaceFile {
+  flex: none;
+  min-height: 40px;
+  min-width: 166px;
+  padding: 8px 12px;
+  border: 1px solid $subject-physics-icon;
+  border-radius: 9px;
+  background: color-mix(in srgb, $subject-physics 8%, $surface);
+  color: $subject-physics-icon;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+
 .format {
   flex-shrink: 0;
-  padding: 4px 7px;
-  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  min-height: 34px;
+  border-radius: 8px;
   background: $surface-hover;
   font-size: 11px;
 
@@ -205,16 +239,23 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 26px;
+  margin-top: 32px;
 }
 
 .save {
-  min-width: 156px;
+  min-width: 168px;
+  min-height: 44px;
   border-radius: 9px;
-  background: $subject-physics;
+  background: #2d6be8;
 
   &:hover:not(:disabled) {
     background: color-mix(in srgb, $subject-physics 80%, $surface);
+  }
+}
+
+@media (min-height: 1000px) {
+  .dialog {
+    translate: 0 -46px;
   }
 }
 
@@ -227,7 +268,15 @@
     grid-template-columns: 1fr;
   }
 
-  .visibility {
-    display: none;
+  .headerActions {
+    margin-inline-end: -8px;
+  }
+
+  .file {
+    flex-wrap: wrap;
+  }
+
+  .replaceFile {
+    margin-inline-start: auto;
   }
 }

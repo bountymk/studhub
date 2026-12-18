@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 import { resetPasswordPath } from '@/shared/api/passwordRecovery'
 import { ProtectedRoute } from '@/shared/auth/ProtectedRoute'
+import { useModalScrollLock } from '@/shared/ui/Modal/useModalScrollLock'
 
 const AuthPage = lazy(() =>
   import('@/pages/auth/AuthPage').then(({ AuthPage }) => ({
@@ -54,6 +55,8 @@ const TestResultsPage = lazy(() =>
 )
 
 export function App() {
+  useModalScrollLock()
+
   return (
     <BrowserRouter>
       <Suspense fallback={<p role="status">Загрузка страницы…</p>}>

@@ -1,3 +1,5 @@
+@use 'sass:list';
+@use 'sass:color';
 @use '@/shared/styles/variables' as *;
 
 .overlay {
@@ -19,39 +21,23 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 700px;
-  max-height: 90vh;
+  max-width: 882px;
+  height: min(680px, calc(100dvh - 32px));
+  min-height: 0;
   border: 1px solid $input-border;
-  border-radius: $radius-lg;
-  background: $surface;
-  box-shadow: 0 10px 40px rgb(0 0 0 / 40%);
+  border-radius: 16px;
+  background: $bg-sidebar;
   overflow: hidden;
 }
 
-.emptyModal {
-  max-width: 880px;
-  min-height: min(680px, calc(90vh - 32px));
-  background: #18181e;
-
-  .content {
-    flex: 1;
-  }
-
-  .header,
-  .footer {
-    border: 0;
-  }
-}
-
-@media (min-height: 820px) {
-  .emptyModal {
+@media (min-height: 1000px) {
+  .modal {
     translate: 0 -40px;
   }
 }
 
 .emptyList {
-  min-height: 300px;
-  flex: 1;
+  min-height: 100%;
   display: grid;
   align-items: center;
 }
@@ -60,41 +46,38 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: $sp-4 $sp-5;
-  border-bottom: 1px solid $input-border;
+  flex: none;
+  padding: 24px 12px 18px 36px;
+  gap: 12px;
 
   h2 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 22px;
+    font-weight: 700;
     color: $text-primary;
     display: flex;
     align-items: center;
     gap: $sp-2;
+
+    svg {
+      flex: none;
+      color: $text-secondary;
+    }
   }
-}
 
-.closeButton {
-  background: transparent;
-  border: none;
-  color: $text-secondary;
-  cursor: pointer;
-  padding: $sp-1;
-  border-radius: $radius-sm;
-  display: flex;
-
-  &:hover {
-    color: $text-primary;
-    background: $surface-hover;
+  button[aria-label='Закрыть'] {
+    background: transparent;
+    border-color: transparent;
   }
 }
 
 .content {
-  padding: $sp-5;
-  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 0 36px;
   display: flex;
   flex-direction: column;
-  gap: $sp-5;
+  gap: 16px;
 }
 
 /* Поиск и фильтры */
@@ -102,6 +85,20 @@
   display: flex;
   flex-direction: column;
   gap: $sp-4;
+  flex: none;
+}
+
+.tags {
+  max-height: min(194px, 30dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .search {
@@ -132,54 +129,18 @@
   }
 }
 
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $sp-2;
-}
-
-.filter {
-  padding: 6px 14px;
-  border: 1px solid transparent;
-  border-radius: 20px;
-  background: $input-bg;
-  color: $text-secondary;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    border-color 150ms ease;
-
-  &:hover {
-    background: $surface-hover;
-    color: $text-primary;
-  }
-}
-
-.filterActive {
-  border-color: $accent;
-  background: rgb(18 52 153 / 25%);
-  color: $text-primary;
-}
-
-.filter:not(.filterActive) {
-  @include subject-filter-colors;
-}
-
 /* Список пространств */
 .list {
   display: flex;
   flex-direction: column;
-  gap: $sp-3;
+  gap: 14px;
 }
 
 .listTitle {
-  margin: 0 0 $sp-2;
+  margin: 0;
   font-size: 15px;
   color: $text-primary;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .empty {
@@ -193,16 +154,13 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  min-height: 88px;
   gap: $sp-4;
-  padding: $sp-3 $sp-4;
-  border: 1px solid transparent;
+  padding: 12px 18px 12px 20px;
+  border: 0;
+  overflow: hidden;
   border-radius: $radius-md;
-  transition: transform 150ms ease;
-
-  &:hover {
-    transform: translateY(-2px);
-  }
+  flex: none;
 }
 
 .cardPreview {
@@ -221,25 +179,39 @@
 
 .cardInfo {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  min-width: 0;
   gap: 4px;
 }
 
 .cardTitle {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 700;
   color: #fff;
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: $sp-2;
+  overflow-wrap: anywhere;
+  @include subject-text-colors;
 }
 
 .subjectTag {
-  font-size: 12px;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 3px 11px;
   border-radius: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  svg {
+    flex: none;
+  }
 }
 
 .cardMeta {
@@ -249,19 +221,19 @@
 
 .cardDetails {
   font-size: 12px;
-  color: rgb(255 255 255 / 50%);
-  margin-top: 2px;
+  color: rgb(255 255 255 / 70%);
 }
 
 /* Кнопка добавить */
 .addButton {
   flex-shrink: 0;
+  min-height: 38px;
+  min-width: 155px;
   padding: 8px 16px;
-  background: transparent;
   color: $text-primary;
   font-size: 13px;
-  font-weight: 500;
-  border: 1px solid;
+  font-weight: 700;
+  border: 0;
   border-radius: $radius-sm;
   cursor: pointer;
   transition: background-color 150ms ease;
@@ -273,15 +245,17 @@
 
 /* Кнопка отмена внизу */
 .footer {
-  padding: $sp-4 $sp-5;
-  border-top: 1px solid $input-border;
+  flex: none;
+  padding: 24px 36px 29px;
   display: flex;
   justify-content: flex-end;
 }
 
 .cancelButton {
   padding: 8px 16px;
-  background: transparent;
+  min-height: 38px;
+  min-width: 95px;
+  background: $surface;
   color: $text-secondary;
   border: 1px solid $input-border;
   border-radius: $radius-sm;
@@ -293,113 +267,66 @@
   }
 }
 
-/* Градиенты для карточек и стили кнопок */
-.math {
-  background: linear-gradient(
-    160deg,
-    rgb(124 58 237 / 80%),
-    rgb(124 58 237 / 20%)
-  );
-  border-color: rgb(124 58 237 / 40%);
+.avatar {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  place-items: center;
+  background: rgb(18 18 22 / 65%);
+}
 
-  .subjectTag {
-    background: rgb(124 58 237 / 30%);
-    color: $subject-math-icon;
-  }
+@each $theme, $colors in $subject-colors {
+  $base: list.nth($colors, 1);
+  $foreground: list.nth($colors, 2);
 
-  .addButton {
-    border-color: $subject-math;
-    color: $subject-math-icon;
-    &:hover {
-      background: rgb(124 58 237 / 20%);
+  .#{$theme} {
+    background: linear-gradient(
+      155deg,
+      $base,
+      color.mix($base, $bg-base, $weight: 18%)
+    );
+    .avatar {
+      color: $foreground;
+    }
+    .subjectTag {
+      background: rgb(18 18 22 / 30%);
+      color: $foreground;
+    }
+    .addButton {
+      background: color.change($base, $alpha: 0.24);
+      color: #fff;
+      &:hover {
+        background: color.change($base, $alpha: 0.45);
+      }
     }
   }
 }
 
-.computer {
-  background: linear-gradient(
-    160deg,
-    rgb(13 148 136 / 80%),
-    rgb(13 148 136 / 20%)
-  );
-  border-color: rgb(13 148 136 / 40%);
-
-  .subjectTag {
-    background: rgb(13 148 136 / 30%);
-    color: $subject-computer-icon;
+@media (max-width: 600px) {
+  .header {
+    padding: 16px;
   }
-
+  .header h2 {
+    font-size: 18px;
+  }
+  .content {
+    padding-inline: 16px;
+  }
+  .footer {
+    padding: 16px;
+  }
+  .card {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+  }
+  .cardInfo {
+    flex-basis: calc(100% - 50px);
+  }
   .addButton {
-    border-color: $subject-computer;
-    color: $subject-computer-icon;
-    &:hover {
-      background: rgb(13 148 136 / 20%);
-    }
-  }
-}
-
-.biology {
-  background: linear-gradient(
-    160deg,
-    rgb(5 150 105 / 80%),
-    rgb(5 150 105 / 20%)
-  );
-  border-color: rgb(5 150 105 / 40%);
-
-  .subjectTag {
-    background: rgb(5 150 105 / 30%);
-    color: $subject-biology-icon;
-  }
-
-  .addButton {
-    border-color: $subject-biology;
-    color: $subject-biology-icon;
-    &:hover {
-      background: rgb(5 150 105 / 20%);
-    }
-  }
-}
-
-.physics {
-  background: linear-gradient(
-    160deg,
-    rgb(37 99 235 / 80%),
-    rgb(37 99 235 / 20%)
-  );
-  border-color: rgb(37 99 235 / 40%);
-
-  .subjectTag {
-    background: rgb(37 99 235 / 30%);
-    color: $subject-physics-icon;
-  }
-
-  .addButton {
-    border-color: $subject-physics;
-    color: $subject-physics-icon;
-    &:hover {
-      background: rgb(37 99 235 / 20%);
-    }
-  }
-}
-
-.english {
-  background: linear-gradient(
-    160deg,
-    rgb(220 38 38 / 80%),
-    rgb(220 38 38 / 20%)
-  );
-  border-color: rgb(220 38 38 / 40%);
-
-  .subjectTag {
-    background: rgb(220 38 38 / 30%);
-    color: $subject-english-icon;
-  }
-
-  .addButton {
-    border-color: $subject-english;
-    color: $subject-english-icon;
-    &:hover {
-      background: rgb(220 38 38 / 20%);
-    }
+    margin-inline-start: auto;
+    min-width: 0;
   }
 }

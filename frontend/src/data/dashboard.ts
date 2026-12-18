@@ -6,7 +6,22 @@ export interface Subject {
   title: string
   filesCount: number
   icon: LucideIcon
-  theme: 'math' | 'computer' | 'biology' | 'physics' | 'english'
+  theme:
+    | 'math'
+    | 'computer'
+    | 'biology'
+    | 'physics'
+    | 'english'
+    | 'chemistry'
+    | 'engineering'
+    | 'economics'
+    | 'business'
+    | 'law'
+    | 'history'
+    | 'philosophy'
+    | 'psychology'
+    | 'medicine'
+    | 'other'
   isOwn?: boolean
 }
 

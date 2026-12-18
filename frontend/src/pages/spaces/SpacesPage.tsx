@@ -4,6 +4,7 @@ import { Plus, Globe } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
+import { confirmSpaceRemoval } from '@/components/SubjectCard/confirmSpaceRemoval'
 import type { Subject } from '@/data/dashboard'
 import {
   createSpace,
@@ -15,7 +16,6 @@ import {
 import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
-import { confirmAction } from '@/shared/ui/actionDialogs'
 import { toast } from '@/shared/ui/toasts'
 import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { notifyDataChanged } from '@/shared/api/materials'
@@ -100,10 +100,19 @@ export function SpacesPage() {
 
     if (!space) return
 
-    const action = space.isOwn ? 'Удалить пространство' : 'Отписаться'
-    if (!(await confirmAction(`${action}?`, space.title, action))) return
-
     try {
+      const confirmed = await confirmSpaceRemoval(
+        {
+          id,
+          title: space.title,
+          isOwn: space.isOwn,
+          subjectName: subjectNames.get(space.subject_id),
+          materialsCount: space.filesCount,
+        },
+        'spaces'
+      )
+      if (!confirmed) return
+
       await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
 
       notifyDataChanged(space.isOwn ? 'spaces' : 'subscriptions')
@@ -150,7 +159,11 @@ export function SpacesPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header search={search} onSearchChange={setSearch} />
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Поиск"
+        />
 
         <div className={styles.content}>
           <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
@@ -161,12 +174,13 @@ export function SpacesPage() {
               className={styles.actionCard}
               onClick={() => setIsCreateModalOpen(true)}
             >
-              <div className={styles.actionIcon}>
-                <Plus size={24} />
-              </div>
-
+              <span className={styles.actionIcon} aria-hidden="true">
+                <Plus size={18} />
+              </span>
               <span className={styles.actionText}>
-                Создать новое пространство
+                Создать новое
+                <br />
+                пространство
               </span>
             </button>
 
@@ -175,12 +189,13 @@ export function SpacesPage() {
               className={styles.actionCard}
               onClick={() => setIsAddPublicModalOpen(true)}
             >
-              <div className={styles.actionIcon}>
+              <span className={styles.actionIcon} aria-hidden="true">
                 <Globe size={24} />
-              </div>
-
+              </span>
               <span className={styles.actionText}>
-                Добавить публичное пространство
+                Добавить
+                <br />
+                публичное пространство
               </span>
             </button>
 
@@ -188,6 +203,7 @@ export function SpacesPage() {
               <SubjectCard
                 key={subject.id}
                 subject={subject}
+                variant="dashboard"
                 onOpen={handleOpenSubject}
                 onDelete={handleDeleteSpace}
                 onRename={handleRenameSpace}

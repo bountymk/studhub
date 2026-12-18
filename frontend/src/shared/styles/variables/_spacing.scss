@@ -5,3 +5,19 @@ $sp-4: 16px;
 $sp-5: 24px;
 $sp-6: 32px;
 $sp-7: 48px;
+
+@mixin workspace-padding {
+  padding: $sp-5 $sp-5 $sp-6;
+
+  @media (max-width: 1000px) {
+    padding-inline: 20px;
+  }
+
+  @media (max-width: 600px) {
+    padding: $sp-4;
+  }
+
+  @media (max-width: 360px) {
+    padding-inline: $sp-3;
+  }
+}

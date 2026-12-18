@@ -14,23 +14,30 @@
   flex-direction: column;
   min-width: 0;
   width: 0;
-  padding: 24px 30px 32px;
+  height: 100dvh;
+  @include workspace-padding;
 }
 
 .content {
+  container-type: inline-size;
   display: flex;
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
   min-width: 0;
-  padding-top: 24px;
+  padding-top: 12px;
 }
 
 .sectionTitle {
+  flex-shrink: 0;
   margin: 0;
   color: $text-primary;
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 36px;
+  overflow-wrap: anywhere;
 }
 
 /* Панель с фильтрами и сортировкой */
@@ -39,151 +46,91 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 16px;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-/* Базовый стиль для кнопки "Все" */
-.filter {
-  padding: 6px 16px;
-  border: 1px solid transparent;
-  border-radius: 20px;
-  background: $surface;
-  color: $text-secondary;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 150ms ease;
-
-  &:hover {
-    background: $surface-hover;
-    color: $text-primary;
-  }
-}
-
-.filterActive {
-  color: $text-primary;
-  border-color: $text-muted;
-}
-
-/* Цветные плашки фильтров */
-.filter.math {
-  background: rgb(124 58 237 / 20%);
-  color: $subject-math-icon;
-  border-color: rgb(124 58 237 / 30%);
-
-  &.filterActive {
-    background: rgb(124 58 237 / 30%);
-    border-color: $subject-math;
-  }
-}
-
-.filter.computer {
-  background: rgb(13 148 136 / 20%);
-  color: $subject-computer-icon;
-  border-color: rgb(13 148 136 / 30%);
-
-  &.filterActive {
-    background: rgb(13 148 136 / 30%);
-    border-color: $subject-computer;
-  }
-}
-
-.filter.biology {
-  background: rgb(5 150 105 / 20%);
-  color: $subject-biology-icon;
-  border-color: rgb(5 150 105 / 30%);
-
-  &.filterActive {
-    background: rgb(5 150 105 / 30%);
-    border-color: $subject-biology;
-  }
-}
-
-.filter.physics {
-  background: rgb(37 99 235 / 20%);
-  color: $subject-physics-icon;
-  border-color: rgb(37 99 235 / 30%);
-
-  &.filterActive {
-    background: rgb(37 99 235 / 30%);
-    border-color: $subject-physics;
-  }
-}
-
-.filter.english {
-  background: rgb(220 38 38 / 20%);
-  color: $subject-english-icon;
-  border-color: rgb(220 38 38 / 30%);
-
-  &.filterActive {
-    background: rgb(220 38 38 / 30%);
-    border-color: $subject-english;
-  }
 }
 
 /* Кастомный селект сортировки */
 .sortWrapper {
   position: relative;
+  width: min(292px, 100%);
+  margin-inline-start: auto;
 }
 
 .sortButton {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background: $input-bg;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  background: $surface;
   border: 1px solid $input-border;
-  border-radius: $radius-sm;
+  border-radius: 9px;
   color: $text-secondary;
   font-size: 13px;
   cursor: pointer;
   transition: 150ms;
 
   &:hover,
-  &:focus {
+  &:focus-visible,
+  &[aria-expanded='true'] {
     color: $text-primary;
-    border-color: $accent;
+    border-color: $subject-physics-icon;
+  }
+
+  strong {
+    color: $text-primary;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+
+  &[aria-expanded='true'] .sortChevron {
+    color: $subject-physics-icon;
+    transform: rotate(180deg);
   }
 }
 
-.arrowDown {
-  transform: rotate(-90deg);
-  transition: transform 0.2s ease;
-}
-
-.arrowUp {
-  transform: rotate(90deg);
-  transition: transform 0.2s ease;
+.sortChevron {
+  margin-inline-start: auto;
 }
 
 .sortDropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 5px);
   right: 0;
-  width: 320px;
-  background: $surface;
+  width: 100%;
+  max-height: 65dvh;
+  overflow: auto;
+  background: $bg-header;
   border: 1px solid $input-border;
-  border-radius: $radius-md;
+  border-radius: 11px;
   box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
-  padding: 8px;
+  padding: 6px;
   z-index: 50;
+}
+
+.sortGroup {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+.sortGroup + .sortGroup {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid $input-border;
+}
+
 .sortOption {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   width: 100%;
-  padding: 10px 12px;
+  min-height: 34px;
+  padding: 5px 9px;
   background: transparent;
   border: none;
   border-radius: $radius-sm;
@@ -200,183 +147,46 @@
 }
 
 .sortOptionActive {
-  color: $accent;
-  background: rgb(18 52 153 / 10%);
+  color: $subject-physics-icon;
+  background: rgb(37 99 235 / 17%);
+  font-weight: 600;
 
   &:hover {
-    background: rgb(18 52 153 / 15%);
-    color: $accent;
+    background: rgb(37 99 235 / 23%);
+    color: $subject-physics-icon;
   }
 }
 
-.checkIcon {
-  color: $accent;
+.sortGroup:last-child .sortOption {
+  min-height: 32px;
 }
 
-.optionTextHidden {
-  padding-left: 26px;
+.checkIcon {
+  flex-shrink: 0;
+  visibility: hidden;
+}
+
+.sortOptionActive .checkIcon {
+  visibility: visible;
 }
 
 /* Таблица */
 .tableWrapper {
-  display: flex;
-  flex-direction: column;
+  min-height: 0;
   width: 100%;
-}
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 
-.tableHeader {
-  display: grid;
-  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 80px 100px 40px;
-  align-items: center;
-  gap: 16px;
-  min-height: 40px;
-  padding: 0 15px;
-  background: $bg-sidebar;
-  color: $text-secondary;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid $input-border;
-  border-radius: 9px;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 60px 2fr 1fr 1fr 1fr 1fr 80px 100px 40px;
-  align-items: center;
-  gap: 16px;
-  min-height: 72px;
-  padding: 16px;
-  border-bottom: 1px solid $bg-header;
-  transition: background 150ms;
-
-  &:hover {
-    background: $surface-hover;
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
   }
 }
 
-.format {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 700;
-
-  @include format-tag-colors;
-}
-
-.titleCol {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.title {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font-family: inherit;
-  color: $text-primary;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.description {
-  color: $text-muted;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.authorCol {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: $input-border;
-  color: $text-primary;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.authorName {
-  color: $text-primary;
-  font-size: 13px;
-}
-
-/* Теги предметов в таблице */
-.subjectTag {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 500;
-  border: 1px solid transparent;
-
-  @include subject-tag-colors;
-}
-
-.spaceBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: $radius-sm;
-  background: $input-bg;
-  color: $text-primary;
-  font-size: 12px;
-}
-
-.dateCol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 12px;
-}
-
-.metaCol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 12px;
-}
-
-.addButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  background: $accent;
-  border: none;
-  border-radius: 6px;
-  color: #fff;
-  cursor: pointer;
-  transition: 150ms;
-
-  &:hover {
-    background: $accent-hover;
-  }
+.listEnd {
+  height: 1px;
 }
 
 /* Блок линковки (кнопка + и выпадающее меню) */
@@ -388,23 +198,37 @@
 
 .linkDropdown {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 4px);
   right: 0;
   z-index: 500;
   display: flex;
-  width: min(280px, calc(100vw - 32px));
+  width: min(292px, 100cqw);
   flex-direction: column;
-  background: $surface;
+  background: $bg-header;
   border: 1px solid $input-border;
-  border-radius: $radius-md;
+  border-radius: 11px;
   box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
   padding: 6px;
+  overflow: auto;
+
+  &[data-placement='above'] {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
 }
 
-.linkDropdownTitle {
-  padding: 8px 10px;
-  color: $text-primary;
+.linkDropdownEmpty {
+  width: min(346px, 100cqw);
+  gap: 4px;
+  padding: 18px 12px 20px;
+  color: $text-secondary;
   font-size: 13px;
+  text-align: center;
+
+  strong {
+    color: $text-primary;
+    font-size: 14px;
+  }
 }
 
 .linkSpaces {
@@ -422,8 +246,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 43px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 0 6px 0 0;
   border-bottom: 1px solid $input-border;
   border-radius: $radius-sm;
   color: $text-secondary;
@@ -441,9 +265,10 @@
     cursor: pointer;
   }
 
-  &:has(input:not(:disabled)):hover,
+  &:hover,
+  &:focus-within,
   &:has(input:checked) {
-    background: $surface-hover;
+    background: #232331;
     color: $text-primary;
   }
 
@@ -460,15 +285,23 @@
   }
 }
 
-.linkSpaceName {
+.linkSpaceChoice {
+  display: flex;
   flex: 1;
+  align-items: center;
   min-width: 0;
-  color: $text-primary;
-  overflow-wrap: anywhere;
+  min-height: 42px;
+  padding: 6px 10px;
+  gap: 12px;
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
-.linkSelectIcon {
-  color: $subject-math-icon;
+.linkSpaceStatus {
+  padding-left: 10px;
+  gap: 12px;
 }
 
 .linkChecking,
@@ -504,47 +337,43 @@
   margin-left: 6px;
 }
 
-.linkFooter {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 4px;
-  padding: 8px 4px 4px;
-  border-top: 1px solid $input-border;
-}
-
 .linkSubmit {
-  padding: 8px 14px;
+  display: grid;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: $radius-sm;
-  background: $accent;
-  color: $text-primary;
-  font-size: 13px;
-  font-weight: 600;
+  background: transparent;
+  color: $subject-math-icon;
+  opacity: 0;
 
-  &:hover:not(:disabled) {
-    background: $accent-hover;
+  .linkSpaceItem:hover &,
+  .linkSpaceItem:focus-within &,
+  .linkSpaceItem:has(input:checked) & {
+    opacity: 1;
   }
 
   &:disabled {
-    opacity: 0.6;
+    color: $text-muted;
     cursor: not-allowed;
   }
 }
 
-.emptyTable {
-  gap: 8px;
-}
-
 .emptyPanel {
+  margin-top: 8px;
   min-height: min(48.3vh, 522px);
   border: 1px solid $input-border;
   border-radius: 12px;
   background: #141418;
-}
 
-@media (min-width: 1200px) {
-  .main {
-    padding-inline-end: 76px;
+  svg {
+    width: 92px;
+    height: 92px;
+    stroke: $text-muted;
+    translate: 0 6px;
   }
 }
 
@@ -554,61 +383,28 @@
   color: $text-secondary;
 }
 
-/* Адаптив */
-@media (max-width: 1200px) {
-  .tableHeader,
-  .row {
-    grid-template-columns: 60px 2fr 1fr 1fr 80px 100px 40px;
+@media (max-width: 600px) {
+  .dashboard {
+    flex-direction: column;
   }
 
-  .authorCol,
-  .dateCol {
-    display: none;
-  }
-}
-
-@media (max-width: 800px) {
-  .tableHeader,
-  .row {
-    grid-template-columns: 60px 1fr 80px 40px;
+  .main {
+    width: 100%;
+    height: auto;
   }
 
-  .subjectTag,
-  .spaceBadge,
-  .metaCol {
-    display: none;
+  .tableWrapper {
+    max-height: 65dvh;
+  }
+
+  .sortDropdown {
+    top: auto;
+    bottom: calc(100% + 5px);
   }
 }
 
 /* Активный блок добавления материала */
-.linkWrapperOpen {
+.linkWrapper[data-open='true'] {
   position: relative;
   z-index: 300;
-}
-
-/* Значок и название пространства */
-/* Цвета значков */
-.math {
-  color: $subject-math-icon;
-  background: rgb(124 58 237 / 14%);
-}
-
-.computer {
-  color: $subject-computer-icon;
-  background: rgb(13 148 136 / 14%);
-}
-
-.biology {
-  color: $subject-biology-icon;
-  background: rgb(5 150 105 / 14%);
-}
-
-.physics {
-  color: $subject-physics-icon;
-  background: rgb(37 99 235 / 14%);
-}
-
-.english {
-  color: $subject-english-icon;
-  background: rgb(220 38 38 / 14%);
 }

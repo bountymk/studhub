@@ -1,3 +1,4 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import {
   Suspense,
   useEffect,
@@ -7,7 +8,7 @@ import {
 } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronLeft, ChevronRight, FileText, X } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, FileText } from 'lucide-react'
 import { toast } from './toasts'
 import { ApiError } from '@/shared/api/http'
 import {
@@ -259,20 +260,19 @@ export function SpacePreview({
               <ArrowLeft size={15} /> Назад
             </button>
             <h2>Предпросмотр: {details?.title ?? space.title}</h2>
-            <button
-              type="button"
+            <DialogCloseButton
               onClick={onClose}
               aria-label="Закрыть предпросмотр пространства"
-            >
-              <X size={19} />
-            </button>
+            />
           </header>
           <div className={styles.spaceIdentity}>
             <span className={styles.spaceAvatar} data-subject={subjectTheme}>
               <SubjectIcon size={21} aria-hidden="true" />
             </span>
             <div className={styles.identityMetadata}>
-              <strong>{details?.title ?? space.title}</strong>
+              <strong data-subject={subjectTheme}>
+                {details?.title ?? space.title}
+              </strong>
               <div className={styles.identityDetails}>
                 <span>Автор не указан</span>
                 {subject && (
@@ -298,7 +298,7 @@ export function SpacePreview({
               >
                 {subscription.isSuccess
                   ? 'Пространство добавлено'
-                  : 'Добавить к себе в пространство'}
+                  : 'Добавить пространство'}
               </button>
             )}
           </div>

@@ -1,6 +1,7 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Trash2, TriangleAlert, X } from 'lucide-react'
+import { Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from '@/shared/ui/toasts'
 import {
   deleteMaterial,
@@ -102,15 +103,12 @@ export function DeleteMaterialDialog({
               Материал исчезнет у вас и из Общего каталога.
             </p>
           </div>
-          <button
+          <DialogCloseButton
             className={styles.close}
-            type="button"
             aria-label="Закрыть подтверждение удаления"
             disabled={mutation.isPending}
             onClick={close}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
+          />
         </header>
 
         <div className={styles.material}>

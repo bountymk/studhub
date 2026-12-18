@@ -1,0 +1,19 @@
+@use '@/shared/styles/variables' as *;
+
+.label {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  @include subject-text-colors;
+
+  svg {
+    flex: none;
+  }
+  span {
+    min-width: 0;
+  }
+}

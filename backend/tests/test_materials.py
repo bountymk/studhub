@@ -172,13 +172,12 @@ def test_unknown_space_is_not_found(db_client, owner, upload_dir):
     assert not upload_dir.exists()
 
 
-def test_client_cannot_override_owner_subject_or_path(db_client, space, owner, upload_dir, tmp_path):
+def test_client_cannot_override_owner_or_path(db_client, space, owner, upload_dir, tmp_path):
     outside = tmp_path / "outside.txt"
     resp = _upload(
         db_client, space, owner,
         data={
             "user_id": str(uuid.uuid4()),
-            "subject_id": str(uuid.uuid4()),
             "file_url": str(outside),
             "file_type": "exe",
             "UPLOAD_DIR": str(tmp_path),
