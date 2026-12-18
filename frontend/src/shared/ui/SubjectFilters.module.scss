@@ -1,0 +1,51 @@
+@use 'sass:color';
+@use 'sass:list';
+@use '@/shared/styles/variables' as *;
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 10px;
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 7px 17px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: $surface;
+  color: $text-secondary;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+
+  svg {
+    flex: none;
+  }
+
+  &:hover,
+  &[aria-pressed='true'] {
+    color: $text-primary;
+    border-color: $text-muted;
+  }
+
+  @each $theme, $colors in $subject-colors {
+    $base: list.nth($colors, 1);
+    &[data-subject='#{$theme}'] {
+      color: list.nth($colors, 2);
+      background: color.change($base, $alpha: 0.2);
+      border-color: color.change($base, $alpha: 0.3);
+      &:hover,
+      &[aria-pressed='true'] {
+        background: color.change($base, $alpha: 0.3);
+        border-color: $base;
+      }
+    }
+  }
+}

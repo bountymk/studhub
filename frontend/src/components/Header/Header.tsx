@@ -34,19 +34,13 @@ export function Header({
   search,
   onSearchChange,
   showGreeting = false,
-  searchPlaceholder = 'Поиск...',
+  searchPlaceholder = 'Поиск',
   materialsCount,
 }: HeaderProps) {
   return (
-    <header
-      className={styles.header}
-      data-greeting={showGreeting || undefined}
-      data-catalog-search={
-        (!showGreeting && searchPlaceholder !== 'Поиск...') || undefined
-      }
-    >
+    <header className={styles.header}>
       <label className={styles.search}>
-        <Search size={showGreeting ? 18 : 21} aria-hidden="true" />
+        <Search size={18} aria-hidden="true" />
         <input
           type="search"
           placeholder={searchPlaceholder}

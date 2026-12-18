@@ -13,7 +13,7 @@
 
 .card {
   width: 100%;
-  max-width: 420px;
+  max-width: 460px;
   display: flex;
   flex-direction: column;
   gap: $sp-5;
@@ -23,13 +23,17 @@
   @include wordmark;
 
   text-align: center;
+  font-size: 38px;
+  margin-bottom: 10px;
 }
 
 .tabs {
+  position: relative;
   display: flex;
   background-color: $surface;
   border-radius: $radius-pill;
   padding: $sp-1;
+  margin-bottom: 6px;
 }
 
 .tab {
@@ -48,14 +52,51 @@
 }
 
 .tabActive {
-  background-color: $accent;
+  background-color: #2d3343;
   color: #fff;
+  font-weight: 700;
+
+  &::after {
+    position: absolute;
+    inset: auto auto -10px 0;
+    width: 50%;
+    height: 3px;
+    border-radius: 2px;
+    background: #00c8ed;
+    content: '';
+  }
+
+  &:last-child::after {
+    inset-inline-start: 50%;
+  }
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: $sp-4;
+
+  input {
+    height: 54px;
+    padding-inline-start: 49px;
+    border-radius: 12px;
+    background: $bg-sidebar;
+  }
+
+  span:has(+ input) > svg {
+    color: $subject-physics-icon;
+  }
+
+  button[type='submit'] {
+    min-height: 52px;
+    border-radius: 11px;
+    background: #7c3aed;
+    font-weight: 700;
+
+    &:hover:not(:disabled) {
+      background: #6d28d9;
+    }
+  }
 }
 
 .forgot {
@@ -80,6 +121,24 @@
 
 .recoveryTitle {
   font-size: 24px;
+}
+
+.recoveryHeading {
+  text-align: center;
+
+  p {
+    margin-top: 12px;
+    color: $text-secondary;
+  }
+}
+
+.recoveryBack {
+  align-self: center;
+  color: $text-secondary;
+
+  &:hover {
+    color: $text-primary;
+  }
 }
 
 .recoveryLink {

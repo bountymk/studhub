@@ -33,7 +33,14 @@ export interface CatalogMaterialDto extends MaterialDto {
 }
 
 export type CatalogSort =
-  'date_desc' | 'date_asc' | 'title_asc' | 'title_desc' | 'popular' | 'size'
+  | 'date_desc'
+  | 'date_asc'
+  | 'title_asc'
+  | 'title_desc'
+  | 'popular'
+  | 'popular_asc'
+  | 'size'
+  | 'size_asc'
 
 export interface MaterialPage {
   items: CatalogMaterialDto[]
@@ -133,10 +140,17 @@ export function checkDuplicate(file: File, signal?: AbortSignal) {
 
 export const MAX_BATCH_FILES = 5
 
-export function uploadMaterials(spaceId: string, files: File[]) {
+export function uploadMaterials(
+  spaceId: string,
+  files: File[],
+  isPublic?: boolean,
+  subjectId?: string
+) {
   const body = new FormData()
   body.append('space_id', spaceId)
   for (const file of files) body.append('files', file)
+  if (isPublic !== undefined) body.append('is_public', String(isPublic))
+  if (subjectId) body.append('subject_id', subjectId)
 
   return api<MaterialDto[]>('/api/v1/materials/upload', {
     method: 'POST',
@@ -150,12 +164,17 @@ export function uploadMaterial(data: {
   author: string
   description: string
   spaceId: string
+  isPublic?: boolean
+  subjectId?: string
 }) {
   const body = new FormData()
   body.append('file', data.file)
   body.append('title', data.title)
   body.append('authors', data.author)
   body.append('description', data.description)
+  if (data.isPublic !== undefined)
+    body.append('is_public', String(data.isPublic))
+  if (data.subjectId) body.append('subject_id', data.subjectId)
 
   return api<MaterialDto>(`/spaces/${data.spaceId}/materials`, {
     method: 'POST',
@@ -176,6 +195,9 @@ export const linkCatalogMaterial = addExistingMaterial
 export interface MaterialUpdateDto {
   title?: string
   subject_id?: string
+  space_id?: string
+  authors?: string
+  is_public?: boolean
 }
 
 export function updateMaterial(id: string, changes: MaterialUpdateDto) {

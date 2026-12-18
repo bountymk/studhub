@@ -12,21 +12,17 @@
   flex-direction: column;
   min-width: 0;
   height: 100dvh;
-  padding: 24px 76px 32px 30px;
+  @include workspace-padding;
 }
 
 .title {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin: 24px 0 18px;
-
-  h1 {
-    margin: 0;
-    font-size: 28px;
-  }
+  flex-shrink: 0;
+  margin: 12px 0 16px;
+  color: $text-primary;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 36px;
+  overflow-wrap: anywhere;
 }
 
 .uploadButton {
@@ -54,7 +50,7 @@
   gap: 12px 20px;
   margin-bottom: 12px;
 
-  button {
+  .visibilityFilters button {
     min-height: 36px;
     padding: 7px 12px;
     border: 1px solid $input-border;
@@ -69,8 +65,7 @@
   }
 }
 
-.visibilityFilters,
-.subjectFilters {
+.visibilityFilters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -89,191 +84,54 @@
   }
 }
 
-.subjectFilters button {
-  min-height: 42px;
-  border-radius: 24px;
-
-  &:not([aria-pressed='true']) {
-    @include subject-filter-colors;
-  }
-
-  &[aria-pressed='true'] {
-    border-color: $subject-physics-icon;
-  }
-}
-
 .list {
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable;
 }
 
-.columns,
-.row {
-  display: grid;
-  grid-template-columns:
-    60px minmax(200px, 2fr) minmax(125px, 0.9fr) minmax(120px, 1fr)
-    minmax(150px, 1.15fr) minmax(122px, 1fr) 120px;
-  align-items: center;
-  min-width: 1004px;
-  gap: 14px;
-  padding: 10px 15px;
-}
-
-.columns {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  min-height: 42px;
-  border-bottom: 1px solid $input-border;
-  background: $bg-base;
-  color: $text-secondary;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.rows {
-  display: grid;
-  gap: 10px;
-  margin-top: 15px;
-}
-
-.row {
-  min-height: 74px;
-  border: 1px solid $input-border;
-  border-radius: 12px;
-  background: $bg-header;
-  font-size: 14px;
-
-  small {
-    display: block;
-    margin-top: 4px;
-    color: $text-secondary;
-    font-size: 12px;
-  }
-
-  > div {
-    min-width: 0;
-  }
-}
-
-.formatBadge,
-.subjectTag,
-.spaceTag {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  border: 1px solid $input-border;
-  background: $input-bg;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-
-.formatBadge {
-  padding: 4px 7px;
-  border-color: transparent;
-  border-radius: 5px;
-  background: $surface-hover;
-  color: $text-secondary;
-  font-size: 11px;
-  font-weight: 600;
-
-  &[data-format='PDF'] {
-    background: color-mix(in srgb, $subject-english-icon 15%, $surface);
-    color: $subject-english-icon;
-  }
-
-  &[data-format='DOCX'] {
-    background: color-mix(in srgb, $subject-physics-icon 14%, $surface);
-    color: $subject-physics-icon;
-  }
-
-  &[data-format='TXT'] {
-    @include txt-tag-colors;
-  }
-}
-
-.subjectTag,
-.spaceTag {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
-.subjectTag {
-  @include subject-filter-colors;
-  border-radius: 14px;
-}
-
-.spaceTag {
-  border-radius: 7px;
-  background: $surface;
-}
-
-.materialDetails {
-  .materialTitle,
-  small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-}
-
-.materialTitle {
-  display: block;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-}
-
 .privacy {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  color: $text-secondary;
+  font-size: 12px;
+  white-space: nowrap;
 
-  strong {
-    color: $text-secondary;
-    font-size: 13px;
-    white-space: nowrap;
-
-    &[data-public='true'] {
-      color: $subject-physics-icon;
-    }
+  span,
+  svg:last-of-type {
+    color: #f87171;
   }
 
-  small {
-    margin-top: 0;
-    font-size: 11px;
-    white-space: nowrap;
+  &[data-public='true'] {
+    span,
+    svg:first-of-type {
+      color: #34d399;
+    }
+
+    svg:last-of-type {
+      color: $text-muted;
+    }
   }
 }
 
-.switchGroup {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  color: $text-muted;
+@container (max-width: 1100px) {
+  .privacy :is(svg, span) {
+    display: none;
+  }
 }
 
 .privacySwitch {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  width: 30px;
-  height: 17px;
+  width: 38px;
+  height: 20px;
   padding: 2px;
   border: 0;
   border-radius: 12px;
   background: $danger;
-  cursor: default;
+  cursor: pointer;
 
   &::after {
     width: 13px;
@@ -289,22 +147,15 @@
   }
 }
 
-.additions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: $text-secondary;
-  font-size: 13px;
-}
-
 .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
 
   button {
     display: grid;
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     place-items: center;
     border: 1px solid $input-border;
     border-radius: 8px;
@@ -329,6 +180,10 @@
       color: $subject-english-icon;
     }
   }
+
+  button:nth-child(2) {
+    color: $subject-physics-icon;
+  }
 }
 
 .status {
@@ -350,6 +205,7 @@
 
 .empty {
   min-height: min(52vh, 560px);
+  margin-top: 8px;
   border: 1px solid $input-border;
   border-radius: 12px;
   background: $input-bg;
@@ -361,7 +217,7 @@
   align-content: center;
   justify-items: center;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 4px;
   padding: 32px 20px;
   border: 1px solid $input-border;
   border-radius: 16px;
@@ -398,12 +254,6 @@
 
 .listEnd {
   height: 1px;
-}
-
-@media (max-width: 1100px) {
-  .main {
-    padding-inline: 20px;
-  }
 }
 
 @media (max-width: 600px) {

@@ -1,3 +1,4 @@
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
@@ -5,7 +6,7 @@ import {
   ArrowRight,
   LockKeyhole,
   Plus,
-  X,
+  Share2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -39,6 +40,8 @@ interface MaterialPreviewProps {
   material: MaterialDto
   onClose: () => void
   onAdd?: (space: SpaceDto) => Promise<void>
+  onShare?: () => void
+  initiallyShowSpaces?: boolean
   linking?: boolean
 }
 
@@ -137,6 +140,8 @@ function MaterialPreviewDialog({
   material,
   onClose,
   onAdd,
+  onShare,
+  initiallyShowSpaces = false,
   linking,
 }: MaterialPreviewProps) {
   const [preview, setPreview] = useState<Preview>()
@@ -145,7 +150,7 @@ function MaterialPreviewDialog({
   const [requestedPage, setPage] = useState(1)
   const [pageInput, setPageInput] = useState<string>()
   const [zoom, setZoom] = useState(100)
-  const [showSpaces, setShowSpaces] = useState(false)
+  const [showSpaces, setShowSpaces] = useState(initiallyShowSpaces)
   const [downloading, setDownloading] = useState(false)
   const textViewer = useRef<HTMLPreElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -195,14 +200,8 @@ function MaterialPreviewDialog({
 
     function reportError(reason: unknown) {
       if (signal.aborted) return
-      const error = previewError(reason)
-      setPreview(error)
-      showError(
-        error.message,
-        error.status === 403 || error.status === 404
-          ? `Нет доступа к материалу (${error.status})`
-          : 'Не удалось открыть материал'
-      )
+      setShowSpaces(false)
+      setPreview(previewError(reason))
     }
 
     async function load() {
@@ -326,6 +325,13 @@ function MaterialPreviewDialog({
     setPageInput(undefined)
   }
 
+  function changeZoom(step: number) {
+    setZoom((level) => {
+      const index = zoomLevels.indexOf(level) + step
+      return zoomLevels[Math.max(0, Math.min(zoomLevels.length - 1, index))]
+    })
+  }
+
   async function download() {
     const controller = new AbortController()
     downloadRequest.current = controller
@@ -406,6 +412,11 @@ function MaterialPreviewDialog({
                 <ArrowDown size={15} aria-hidden="true" />
                 {downloading ? 'Скачиваем…' : 'Скачать'}
               </button>
+              {onShare && (
+                <button type="button" onClick={onShare} aria-label="Поделиться">
+                  <Share2 size={15} aria-hidden="true" />
+                </button>
+              )}
               <div ref={spacePicker} className={styles.spacePicker}>
                 <button
                   type="button"
@@ -428,20 +439,18 @@ function MaterialPreviewDialog({
               </div>
             </div>
           )}
-          <button
-            type="button"
+          <DialogCloseButton
+            boxed
             className={styles.close}
             ref={closeButton}
             aria-label="Закрыть предпросмотр материала"
             onClick={onClose}
-          >
-            <X size={21} aria-hidden="true" />
-          </button>
+          />
         </header>
 
         <div className={styles.body}>
           {total > 0 && (
-            <div className={styles.controls}>
+            <div className={styles.controls} data-format={format}>
               {preview?.kind === 'pdf' || total > 1 ? (
                 <div className={styles.pagination}>
                   <button
@@ -507,7 +516,7 @@ function MaterialPreviewDialog({
                       : 'Уменьшить шрифт'
                   }
                   disabled={zoomIndex === 0}
-                  onClick={() => setZoom(zoomLevels[zoomIndex - 1])}
+                  onClick={() => changeZoom(-1)}
                 >
                   {preview?.kind === 'pdf' ? (
                     <ZoomOut size={16} aria-hidden="true" />
@@ -523,7 +532,7 @@ function MaterialPreviewDialog({
                       : 'Увеличить шрифт'
                   }
                   disabled={zoomIndex === zoomLevels.length - 1}
-                  onClick={() => setZoom(zoomLevels[zoomIndex + 1])}
+                  onClick={() => changeZoom(1)}
                 >
                   {preview?.kind === 'pdf' ? (
                     <ZoomIn size={16} aria-hidden="true" />
@@ -600,7 +609,7 @@ function MaterialPreviewDialog({
               </h3>
               {restricted && (
                 <p>
-                  Автор ограничил доступ к этому файлу или удалил его из общего
+                  Автор ограничил доступ к этому файлу или удалил его из Общего
                   каталога
                 </p>
               )}

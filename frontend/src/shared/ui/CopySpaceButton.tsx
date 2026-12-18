@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { getMySpaces, type SpaceDto } from '@/shared/api/spaces'
+import { getMySpaces, getSubjects, type SpaceDto } from '@/shared/api/spaces'
+import { SpaceLabel } from './SpaceLabel'
 import { useSession } from '@/shared/auth/useSession'
 import styles from './Preview.module.scss'
 import menuStyles from './SpaceMenu.module.scss'
@@ -72,6 +73,10 @@ function CopySpaceMenu({
   const spaces = useQuery({
     queryKey: ['catalog-own-spaces', session?.user.id],
     queryFn: ({ signal }) => getMySpaces(signal),
+  })
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: ({ signal }) => getSubjects(signal),
   })
   const options = spaces.data?.filter((item) => item.id !== sourceId) ?? []
 
@@ -181,7 +186,13 @@ function CopySpaceMenu({
             onSelect(space)
           }}
         >
-          <span>{space.title}</span>
+          <SpaceLabel
+            title={space.title}
+            subject={
+              subjects.data?.find((subject) => subject.id === space.subject_id)
+                ?.name
+            }
+          />
           {copyingTo === space.id ? (
             <small>Копируем…</small>
           ) : (

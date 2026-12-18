@@ -22,10 +22,14 @@ export function MaterialPdfPage({
     if (!element) return
 
     const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setSize({ width, height })
+      const { inlineSize: width, blockSize: height } = entry.borderBoxSize[0]
+      setSize((previous) =>
+        previous.width === width && previous.height === height
+          ? previous
+          : { width, height }
+      )
     })
-    observer.observe(element)
+    observer.observe(element, { box: 'border-box' })
     return () => observer.disconnect()
   }, [])
 

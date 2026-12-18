@@ -7,7 +7,7 @@
   padding: 0;
   border: 1px solid $input-border;
   border-radius: 16px;
-  background: $surface;
+  background: $bg-sidebar;
   color: $text-primary;
 
   &::backdrop {
@@ -24,7 +24,7 @@
     }
 
     .header {
-      padding: 21px 31px;
+      padding: 18px 31px;
       border-bottom: 1px solid #202028;
 
       h2 {
@@ -33,10 +33,6 @@
         font-weight: 700;
         line-height: 28px;
       }
-    }
-
-    .close {
-      padding: 0;
     }
 
     .body {
@@ -107,7 +103,10 @@
     width: min(522px, calc(100vw - 32px));
   }
 
-  &[data-dashboard-dialog][data-space-action='delete'] {
+  &[data-dashboard-dialog]:is(
+      [data-space-action='delete'],
+      [data-space-action='detach']
+    ) {
     width: min(570px, calc(100vw - 32px));
 
     .header {
@@ -123,14 +122,26 @@
       padding-inline: 30px;
     }
   }
+
+  &[data-space-action='detach'] {
+    .footer .danger {
+      min-width: min(200px, 100%);
+      padding-inline: 14px;
+    }
+  }
 }
 
-@media (min-width: 1001px) and (min-height: 750px) {
+@media (min-width: 1001px) and (min-height: 1000px) {
   .dialog[data-dashboard-dialog][data-space-action='rename'] {
+    max-height: calc(100dvh - 136px);
     translate: 0 -52px;
   }
 
-  .dialog[data-dashboard-dialog][data-space-action='delete'] {
+  .dialog[data-dashboard-dialog]:is(
+      [data-space-action='delete'],
+      [data-space-action='detach']
+    ) {
+    max-height: calc(100dvh - 94px);
     translate: 0 -31px;
   }
 }
@@ -168,15 +179,6 @@
 .footer {
   justify-content: flex-end;
   flex-wrap: wrap;
-}
-
-.close {
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: $text-secondary;
 }
 
 .field {

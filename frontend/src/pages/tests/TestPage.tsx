@@ -11,6 +11,7 @@ import {
 } from '@/shared/api/tests'
 import { MatchingFields } from './MatchingFields'
 import { showError } from '@/shared/ui/errorNoticeEvents'
+import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
 import { TestLayout } from './TestLayout'
 import styles from './TestPage.module.scss'
 
@@ -226,7 +227,10 @@ function TestSession({
         className={styles.confirmation}
         aria-labelledby="finish-test-title"
       >
-        <h2 id="finish-test-title">Завершить тест?</h2>
+        <header className={styles.confirmationHeader}>
+          <h2 id="finish-test-title">Завершить тест?</h2>
+          <DialogCloseButton onClick={() => confirmation.current?.close()} />
+        </header>
         <p>
           Отвечено на {answeredCount} из {questions.length} вопросов.
         </p>

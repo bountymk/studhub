@@ -78,13 +78,6 @@
   > button:first-child {
     min-width: 91px;
   }
-
-  > button:last-child {
-    border-color: transparent;
-    background: transparent;
-    color: $text-secondary;
-    padding: 3px;
-  }
 }
 
 .spaceIdentity {
@@ -109,6 +102,7 @@
 
   > strong {
     font-size: 18px;
+    @include subject-text-colors;
   }
 }
 

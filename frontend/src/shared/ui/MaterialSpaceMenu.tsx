@@ -7,7 +7,8 @@ import {
   notifyDataChanged,
   type MaterialDto,
 } from '@/shared/api/materials'
-import { getMySpaces, type SpaceDto } from '@/shared/api/spaces'
+import { getMySpaces, getSubjects, type SpaceDto } from '@/shared/api/spaces'
+import { SpaceLabel } from './SpaceLabel'
 import { useSession } from '@/shared/auth/useSession'
 import {
   materialSpaceQueryKey,
@@ -37,6 +38,11 @@ export function MaterialSpaceMenu({
   const spaces = useQuery({
     queryKey: ['catalog-own-spaces', session?.user.id],
     queryFn: ({ signal }) => getMySpaces(signal),
+    enabled: open && Boolean(session),
+  })
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: ({ signal }) => getSubjects(signal),
     enabled: open && Boolean(session),
   })
   const options = useMaterialSpaceMembership(
@@ -117,7 +123,14 @@ export function MaterialSpaceMenu({
               else if (!checking) void add(space)
             }}
           >
-            <span>{space.title}</span>
+            <SpaceLabel
+              title={space.title}
+              subject={
+                subjects.data?.find(
+                  (subject) => subject.id === space.subject_id
+                )?.name
+              }
+            />
             {added ? (
               <span className={menuStyles.added} aria-label="Добавлено">
                 <Check size={17} aria-hidden="true" />

@@ -1,28 +1,23 @@
 import { useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, File, LoaderCircle, Plus } from 'lucide-react'
+import { File, LoaderCircle, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { Header } from '@/components/Header/Header'
 import { RecentSummaries } from '@/components/RecentSummaries/RecentSummaries'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { SubjectCard } from '@/components/SubjectCard/SubjectCard'
+import { confirmSpaceRemoval } from '@/components/SubjectCard/confirmSpaceRemoval'
 import type { Subject } from '@/data/dashboard'
 import {
   dashboardSpacesLimit,
   getDashboard,
   getDashboardMaterialAdditions,
   type DashboardMaterialDto,
-  type DashboardSpaceDto,
 } from '@/shared/api/dashboard'
-import {
-  getMaterials,
-  notifyDataChanged,
-  shareMaterial,
-} from '@/shared/api/materials'
+import { notifyDataChanged, shareMaterial } from '@/shared/api/materials'
 import {
   createSpace,
   deleteSpace,
-  getSpace,
   getSubjects,
   unsubscribe,
   updateSpace,
@@ -31,7 +26,6 @@ import {
 import { useSession } from '@/shared/auth/useSession'
 import { getVisitedSpaceIds } from '@/shared/spaceVisits'
 import { subjectLook } from '@/shared/subjects'
-import { confirmAction } from '@/shared/ui/actionDialogs'
 import { Button } from '@/shared/ui/Button'
 import { showError } from '@/shared/ui/errorNoticeEvents'
 import { MaterialPreview } from '@/shared/ui/MaterialPreview'
@@ -48,6 +42,7 @@ export function Home() {
   const userId = session?.user.id
   const [search, setSearch] = useState('')
   const [preview, setPreview] = useState<DashboardMaterialDto | null>(null)
+  const [addingMaterial, setAddingMaterial] = useState(false)
   const [dialog, setDialog] = useState<'create' | 'public' | 'upload' | null>(
     null
   )
@@ -124,31 +119,18 @@ export function Home() {
     const space = spaces.find((item) => item.id === id)
     if (!space) return
 
-    const action = space.is_own ? 'Удалить пространство' : 'Отписаться'
     try {
-      const blocked = space.is_own && (await hasOriginalMaterials(id))
-      const confirmed = await confirmAction(
-        `${action}?`,
-        space.is_own ? undefined : space.title,
-        action,
-        space.is_own
-          ? {
-              danger: true,
-              dashboard: true,
-              confirmDisabled: blocked,
-              details: <SpaceDeletionDetails space={space} blocked={blocked} />,
-            }
-          : undefined
+      const confirmed = await confirmSpaceRemoval(
+        {
+          id,
+          title: space.title,
+          isOwn: space.is_own,
+          subjectName: space.subject_name ?? undefined,
+          materialsCount: space.materials_count,
+        },
+        'home'
       )
       if (!confirmed) return
-
-      if (space.is_own && (await hasOriginalMaterials(id))) {
-        showError(
-          'В пространстве появились загруженные файлы. Удаление недоступно, чтобы сохранить их.',
-          'Не удалось удалить пространство'
-        )
-        return
-      }
 
       await (space.is_own ? deleteSpace(id) : unsubscribe(id))
       notifyDataChanged()
@@ -329,9 +311,15 @@ export function Home() {
               <RecentSummaries
                 items={visibleMaterials}
                 spaceTitles={spaceTitles}
+                spaceSubjects={
+                  new Map(spaces.map((space) => [space.id, space.subject_name]))
+                }
                 additionsById={additionsById}
                 onPreview={setPreview}
-                onShare={handleShare}
+                onAdd={(material) => {
+                  setAddingMaterial(true)
+                  setPreview(material)
+                }}
               />
             )}
           </section>
@@ -339,7 +327,15 @@ export function Home() {
       </main>
 
       {preview && (
-        <MaterialPreview material={preview} onClose={() => setPreview(null)} />
+        <MaterialPreview
+          material={preview}
+          initiallyShowSpaces={addingMaterial}
+          onShare={() => void handleShare(preview)}
+          onClose={() => {
+            setAddingMaterial(false)
+            setPreview(null)
+          }}
+        />
       )}
       {dialog === 'upload' && <UploadModal isOpen onClose={closeDialog} />}
       {dialog === 'create' && (
@@ -359,75 +355,5 @@ export function Home() {
         />
       )}
     </div>
-  )
-}
-
-const russianPlural = new Intl.PluralRules('ru')
-
-async function hasOriginalMaterials(spaceId: string) {
-  const files = await getMaterials(spaceId)
-  return files.some((file) => file.space_id === spaceId)
-}
-
-function quantity(count: number, one: string, few: string, many: string) {
-  const plural = russianPlural.select(count)
-  return `${count} ${plural === 'one' ? one : plural === 'few' ? few : many}`
-}
-
-function SpaceDeletionDetails({
-  space,
-  blocked,
-}: {
-  space: DashboardSpaceDto
-  blocked: boolean
-}) {
-  const { icon: Icon, theme } = subjectLook(space.subject_name)
-  const details = useQuery({
-    queryKey: ['space', space.id],
-    queryFn: ({ signal }) => getSpace(space.id, signal),
-    retry: false,
-  })
-  const materialsCount = details.data?.materials.total ?? space.materials_count
-  const testCount = details.data?.tests.length
-
-  return (
-    <>
-      <div className={styles.deleteSpace}>
-        <span
-          className={styles.deleteIcon}
-          data-subject={theme}
-          aria-hidden="true"
-        >
-          {theme === 'math' ? (
-            <Icon size={18} strokeWidth={1.9} />
-          ) : (
-            space.title.slice(0, 1).toLocaleUpperCase('ru')
-          )}
-        </span>
-        <div>
-          <strong>{space.title}</strong>
-          <small>
-            {quantity(materialsCount, 'материал', 'материала', 'материалов')}
-            {testCount != null &&
-              ` • ${quantity(testCount, 'тест', 'теста', 'тестов')}`}
-          </small>
-        </div>
-      </div>
-      <div className={styles.deleteWarning}>
-        <strong>
-          <AlertTriangle size={20} aria-hidden="true" />
-          Последствия удаления:
-        </strong>
-        <ul>
-          <li>Пространство и все созданные в нём тесты будут удалены</li>
-          <li>Привязки материалов внутри пространства будут разорваны</li>
-          <li>
-            {blocked
-              ? 'Удаление недоступно: в пространстве есть исходные файлы, которые сервер удалит вместе с ним.'
-              : 'Загруженные вами файлы сохранятся в разделе «Мои материалы»'}
-          </li>
-        </ul>
-      </div>
-    </>
   )
 }

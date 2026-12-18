@@ -75,7 +75,17 @@ test('batch uploads report results and share the modal backdrop and page greetin
       case '/spaces/my-space':
         return route.fulfill({
           headers,
-          json: { ...space, tests: [], space_summary: null },
+          json: {
+            ...space,
+            materials: {
+              items: materials,
+              total: materials.length,
+              limit: 50,
+              offset: 0,
+            },
+            tests: [],
+            space_summary: null,
+          },
         })
       case '/api/v1/spaces/my-space/summary/generate':
         expect(request.method()).toBe('POST')
@@ -98,7 +108,10 @@ test('batch uploads report results and share the modal backdrop and page greetin
       case '/subjects':
         return route.fulfill({
           headers,
-          json: [{ id: 'math', name: 'Математика' }],
+          json: [
+            { id: 'math', name: 'Математика' },
+            { id: 'chemistry', name: 'Химия' },
+          ],
         })
       case '/materials':
         return route.fulfill({ headers, json: materials })
@@ -110,21 +123,28 @@ test('batch uploads report results and share the modal backdrop and page greetin
             allowed_extensions: ['pdf', 'docx', 'txt'],
           },
         })
-      case '/materials/duplicates/check':
+      case '/materials/duplicates/check': {
         duplicateChecks++
+        const isDuplicate =
+          request.postData()?.includes('filename="practice.txt"') ?? false
         return route.fulfill({
           headers,
           json: {
-            is_duplicate:
-              request.postData()?.includes('filename="practice.txt"') ?? false,
-            material: null,
+            is_duplicate: isDuplicate,
+            material: isDuplicate
+              ? { id: 'existing-material', title: 'Практика', authors: null }
+              : null,
           },
         })
+      }
       case '/spaces/my-space/materials': {
         const multipart = request.postData() ?? ''
         expect(request.method()).toBe('POST')
         expect(multipart).toContain('filename="practice-revised.txt"')
         expect(multipart).not.toContain('filename="practice.txt"')
+        expect(multipart).toMatch(/name="title"\r?\n\r?\npractice-revised/)
+        expect(multipart).toMatch(/name="authors"\r?\n\r?\nНе указан/)
+        expect(multipart).toMatch(/name="subject_id"\r?\n\r?\nchemistry/)
         return route.fulfill({
           headers,
           status: 201,
@@ -141,6 +161,8 @@ test('batch uploads report results and share the modal backdrop and page greetin
         expect(await request.headerValue('authorization')).toBe(
           'Bearer batch-test-token'
         )
+        if (attempts === 0)
+          expect(multipart).toMatch(/name="is_public"\r?\n\r?\ntrue/)
         attempts++
         if (attempts === 1)
           return route.fulfill({
@@ -184,7 +206,9 @@ test('batch uploads report results and share the modal backdrop and page greetin
     .getByRole('complementary')
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
-  const upload = page.getByRole('dialog', { name: 'Загрузка материалов' })
+  const upload = page.getByRole('dialog', { name: 'Загрузка материала' })
+  await expect(upload.getByLabel('Название материала')).toHaveCount(0)
+  await expect(upload.getByLabel('Автор(ы)')).toHaveCount(0)
   await expect(upload.locator('..')).toHaveCSS(
     'background-color',
     'rgba(0, 0, 0, 0.6)'
@@ -213,6 +237,12 @@ test('batch uploads report results and share the modal backdrop and page greetin
   ])
   await upload.getByRole('button', { name: 'Убрать файл extra.txt' }).click()
   await upload.getByLabel('Целевое пространство').selectOption(space.id)
+  const visibility = upload.getByRole('switch', {
+    name: 'Публичность загружаемых файлов',
+  })
+  await expect(visibility).not.toBeChecked()
+  await visibility.click()
+  await expect(visibility).toBeChecked()
   const submit = upload.getByRole('button', {
     name: 'Загрузить файлы (2)',
     exact: true,
@@ -248,9 +278,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
   await page.getByRole('button', { name: 'Пространства', exact: true }).click()
   await expect(greeting).toHaveCount(0)
   await page.getByRole('button', { name: 'Действия для Лекции' }).click()
-  await page
-    .getByRole('button', { name: 'Удалить пространство', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: 'Удалить пространство?' })
   await expect(confirm).toBeVisible()
   expect(
@@ -299,19 +327,63 @@ test('batch uploads report results and share the modal backdrop and page greetin
     .click()
   await expect(picker).toBeEnabled()
   await picker.setInputFiles(file('practice.txt'))
-  const replacement = upload.getByRole('button', {
-    name: 'Загрузить мою версию',
+  const replacement = upload.getByRole('radio', {
+    name: 'Всё равно загрузить мою версию',
   })
   await expect(replacement).toBeEnabled()
+  await expect(
+    upload.getByRole('radio', { name: 'Использовать из каталога' })
+  ).toBeChecked()
+  await expect(upload.getByText('«Практика» (Автор: Не указан)')).toBeVisible()
+  await expect(upload.getByLabel('Название материала')).toHaveCount(0)
+  await expect(upload.getByLabel('Автор(ы)')).toHaveCount(0)
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const box = await upload.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.y + box!.height).toBeLessThan(height)
+    await page.screenshot({ path: testInfo.outputPath(`upload-${width}.png`) })
+  }
+  await replacement.check()
   const chooser = page.waitForEvent('filechooser')
-  await replacement.click()
+  await upload
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
   const pickerForReplacement = await chooser
   expect(pickerForReplacement.isMultiple()).toBe(false)
   await pickerForReplacement.setFiles(file('practice-revised.txt'))
   await expect(upload.getByText('practice.txt', { exact: true })).toHaveCount(0)
-  await expect(upload.getByLabel('Название материала')).toHaveValue(
-    'practice-revised'
-  )
+  await expect(
+    upload.getByText('practice-revised.txt', { exact: true })
+  ).toBeVisible()
+  await expect(upload.getByLabel('Название материала')).toHaveCount(0)
+  await expect(upload.getByLabel('Автор(ы)')).toHaveCount(0)
+  await expect(upload.getByLabel('Предмет / Раздел')).toHaveValue('math')
+  const targetSpace = upload.getByLabel('Целевое пространство')
+  await expect(targetSpace).toHaveCSS('color', 'rgb(196, 162, 255)')
+  await expect(targetSpace.locator('..').locator('svg')).toHaveCount(2)
+  await expect(
+    upload.getByLabel('Предмет / Раздел').locator('..').locator('svg')
+  ).toHaveCount(1)
+  await upload.getByLabel('Предмет / Раздел').selectOption('chemistry')
+  await expect(
+    upload.getByRole('button', { name: 'Загрузить материал', exact: true })
+  ).toBeEnabled()
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(upload).toBeInViewport({ ratio: 0.99 })
+    await page.screenshot({
+      path: testInfo.outputPath(`upload-single-${width}.png`),
+    })
+  }
   await upload
     .getByRole('button', { name: 'Загрузить материал', exact: true })
     .click()
@@ -339,6 +411,9 @@ test('batch uploads report results and share the modal backdrop and page greetin
     .getByRole('button', { name: '+ Сгенерировать тест', exact: true })
     .click()
   const testDialog = page.getByRole('dialog', { name: 'Генерация теста' })
+  await expect(
+    testDialog.getByRole('button', { name: 'Закрыть окно' })
+  ).toHaveCSS('width', '37px')
   const generateTest = testDialog.getByRole('button', {
     name: 'Сгенерировать тест',
     exact: true,
