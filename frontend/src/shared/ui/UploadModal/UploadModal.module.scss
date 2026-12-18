@@ -294,49 +294,6 @@ $upload-accent: #2d6be8;
   margin-top: 2px;
 }
 
-.duplicateActions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.radioLabel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: $text-secondary;
-  font-size: 13px;
-  cursor: pointer;
-
-  &:has(input:checked) {
-    color: $text-primary;
-  }
-
-  input[type='radio'] {
-    appearance: none;
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border: 2px solid $text-muted;
-    border-radius: 50%;
-    background: transparent;
-
-    &:checked {
-      border-color: $upload-accent;
-      background: radial-gradient(
-        circle,
-        $upload-accent 0 3px,
-        transparent 3.5px
-      );
-    }
-
-    &:focus-visible {
-      outline: 2px solid $subject-physics-icon;
-      outline-offset: 3px;
-    }
-  }
-}
-
 /* Кнопки внизу */
 .footer {
   display: flex;
