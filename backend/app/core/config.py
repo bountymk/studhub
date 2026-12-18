@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     MATERIAL_LINK_SECRET: SecretStr = SecretStr("")
     ML_SERVICE_URL: str = "http://127.0.0.1:8001"
     ML_TIMEOUT_SECONDS: float = Field(default=180, gt=0, le=600)
+    ML_SUMMARY_TIMEOUT_SECONDS: float = Field(default=330, gt=0, le=600)
     SUMMARY_MAX_MATERIALS: int = Field(default=32, ge=1, le=100)
     SUMMARY_MAX_TOTAL_SIZE_MB: int = Field(default=50, ge=1)
     PUBLIC_API_URL: str = "http://127.0.0.1:8000"

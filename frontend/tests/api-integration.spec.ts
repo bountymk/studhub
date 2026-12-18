@@ -1354,12 +1354,12 @@ test('space details persist summary and tests with real API contracts', async ({
     .getByRole('button', { name: 'Закрыть предпросмотр материала' })
     .click()
   const generatedSummary = page.waitForResponse((response) =>
-    response.url().endsWith(`/spaces/${space.id}/summary/generate`)
+    response.url().endsWith(`/spaces/${space.id}/summary/jobs`)
   )
   await page
     .getByRole('button', { name: 'Сгенерировать выжимку', exact: true })
     .click()
-  expect((await generatedSummary).status()).toBe(200)
+  expect((await generatedSummary).status()).toBe(202)
   await expect(page.locator('[class*="summaryText"]')).toContainText(
     'Важный тезис.'
   )

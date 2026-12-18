@@ -1,4 +1,4 @@
-import { api, apiBlob } from './http'
+import { api, apiBlob, ApiError } from './http'
 import { uploadMaterial } from './materials'
 
 export interface SpaceSummaryDto {
@@ -9,13 +9,33 @@ export interface SpaceSummaryDto {
   summary: { content: string; word_count: number }
 }
 
-export const generateSpaceSummary = (spaceId: string) =>
-  api<SpaceSummaryDto>(
-    `/api/v1/spaces/${encodeURIComponent(spaceId)}/summary/generate`,
-    {
-      method: 'POST',
+type SummaryJob =
+  | { id: string; status: 'queued' | 'running' | 'succeeded' }
+  | {
+      id: string
+      status: 'failed'
+      error: { http_status: number; message: string }
     }
+
+export async function generateSpaceSummary(spaceId: string) {
+  const { id } = await api<SummaryJob>(
+    `/api/v1/spaces/${encodeURIComponent(spaceId)}/summary/jobs`,
+    { method: 'POST' }
   )
+  const jobPath = `/api/v1/jobs/${encodeURIComponent(id)}`
+  const deadline = Date.now() + 10 * 60 * 1000
+  while (Date.now() < deadline) {
+    const job = await api<SummaryJob>(jobPath)
+    if (job.status === 'succeeded') {
+      return api<SpaceSummaryDto>(`${jobPath}/result`)
+    }
+    if (job.status === 'failed') {
+      throw new ApiError(job.error.http_status, job.error.message)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+  }
+  throw new ApiError(504, 'Выжимка ещё обрабатывается. Проверьте пространство позже.')
+}
 
 export const exportSpaceSummary = (spaceId: string) =>
   apiBlob(`/api/v1/spaces/${encodeURIComponent(spaceId)}/summary/export-pdf`)

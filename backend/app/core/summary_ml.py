@@ -48,6 +48,7 @@ def generate_space_summary(
             with client.stream(
                 "POST", str(base).rstrip("/") + f"/v1/spaces/{space_id}/summary",
                 data=fields, files=files,
+                timeout=httpx.Timeout(settings.ML_SUMMARY_TIMEOUT_SECONDS, connect=5),
             ) as response:
                 if response.status_code != 200:
                     check_generation_failure(response)

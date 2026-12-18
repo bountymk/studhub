@@ -11,7 +11,7 @@ from app.schemas.documents import SourceDocument
 
 
 def parse_document(
-    data: bytes, filename: str, settings: Settings
+    data: bytes, filename: str, settings: Settings, *, ocr_deadline: float | None = None
 ) -> tuple[ParsedText, SourceDocument]:
     if not isinstance(data, bytes) or not data:
         raise MLServiceError("empty_document", "Передайте непустой файл как bytes.")
@@ -30,6 +30,7 @@ def parse_document(
             max_chars=settings.max_document_chars,
             max_pages=settings.max_pdf_pages,
             max_stream_bytes=settings.max_pdf_stream_bytes,
+            ocr_deadline=ocr_deadline,
         )
     elif extension == ".docx":
         parsed = parse_docx(

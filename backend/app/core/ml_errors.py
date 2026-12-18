@@ -14,6 +14,12 @@ MESSAGES = {
     "provider_unavailable": (503, "ИИ временно недоступен. Повторите попытку позже."),
     "ml_timeout": (504, "Время ожидания истекло. Повторите попытку позже."),
     "ml_unavailable": (503, "Сервис генерации временно недоступен. Попробуйте позже."),
+    "ocr_required": (422, "Не удалось извлечь текст. Загрузите более чёткий скан или PDF с текстовым слоем."),
+    "ocr_failed": (422, "Не удалось прочитать одну из страниц PDF. Проверьте файл."),
+    "ocr_timeout": (504, "Не удалось распознать PDF вовремя. Разделите скан на части."),
+    "ocr_busy": (503, "Распознавание PDF занято. Попробуйте позже."),
+    "ocr_unavailable": (503, "Распознавание PDF временно недоступно."),
+    "invalid_model_response": (502, "ИИ вернул неполную выжимку. Попробуйте сформировать её ещё раз."),
 }
 
 
@@ -21,12 +27,12 @@ class GenerationUnavailable(HTTPException):
     def __init__(self, code: str):
         status, message = MESSAGES[code]
         self.code = code
-        self.retryable = code != "provider_model_unavailable"
+        self.retryable = code not in ("provider_model_unavailable", "ocr_required", "ocr_failed", "ocr_timeout")
         super().__init__(status_code=status, detail=message)
 
 
 def check_generation_failure(response: httpx.Response) -> None:
-    if response.status_code not in (503, 504):
+    if response.status_code not in (422, 502, 503, 504):
         return
     body = bytearray()
     for chunk in response.iter_bytes(chunk_size=4096):
