@@ -1,7 +1,6 @@
 import { use, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { ApiError } from '@/shared/api/http'
@@ -13,12 +12,7 @@ import {
   requestPasswordReset,
 } from '@/shared/api/passwordRecovery'
 import { signOutToAuth } from '@/shared/api/supabase'
-import {
-  resetPasswordSchema,
-  resetRequestSchema,
-  type ResetPasswordForm,
-  type ResetRequestForm,
-} from './authSchema'
+import type { ResetPasswordForm, ResetRequestForm } from './authSchema'
 import styles from './AuthPage.module.scss'
 
 function RecoveryLayout({
@@ -44,7 +38,8 @@ function RecoveryLayout({
 export function PasswordResetRequestPage() {
   const [message, setMessage] = useState('')
   const form = useForm<ResetRequestForm>({
-    resolver: zodResolver(resetRequestSchema),
+    resolver: async (...args) =>
+      (await import('./authSchema')).resolveResetRequest(...args),
     defaultValues: { email: '' },
   })
 
@@ -105,7 +100,8 @@ export function PasswordResetConfirmPage() {
     'Ссылка восстановления недоступна'
   )
   const form = useForm<ResetPasswordForm>({
-    resolver: zodResolver(resetPasswordSchema),
+    resolver: async (...args) =>
+      (await import('./authSchema')).resolveResetPassword(...args),
     defaultValues: { password: '', confirmPassword: '' },
   })
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, File, LoaderCircle, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -23,24 +23,32 @@ import {
   createSpace,
   deleteSpace,
   getSpace,
-  getSubjects,
   unsubscribe,
   updateSpace,
   type SpaceCreateDto,
 } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
 import { getVisitedSpaceIds } from '@/shared/spaceVisits'
+import { subjectsQuery } from '@/shared/workspaceQueries'
 import { subjectLook } from '@/shared/subjects'
 import { confirmAction } from '@/shared/ui/actionDialogs'
 import { Button } from '@/shared/ui/Button'
 import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { MaterialPreview, UploadModal } from '@/shared/ui/lazyDialogs'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { toast } from '@/shared/ui/toasts'
-import { UploadModal } from '@/shared/ui/UploadModal'
-import { AddPublicSpace } from '@/pages/spaces/AddPublicSpace/AddPublicSpace'
-import { CreateSpace } from '@/pages/spaces/CreateSpace'
 import styles from './Home.module.scss'
+
+const AddPublicSpace = lazy(() =>
+  import('@/pages/spaces/AddPublicSpace/AddPublicSpace').then(
+    ({ AddPublicSpace }) => ({ default: AddPublicSpace })
+  )
+)
+const CreateSpace = lazy(() =>
+  import('@/pages/spaces/CreateSpace').then(({ CreateSpace }) => ({
+    default: CreateSpace,
+  }))
+)
 
 export function Home() {
   const navigate = useNavigate()
@@ -56,12 +64,10 @@ export function Home() {
     queryKey: ['dashboard', userId],
     queryFn: ({ signal }) => getDashboard(signal),
     enabled: Boolean(userId),
-    staleTime: 0,
     retry: false,
   })
   const subjects = useQuery({
-    queryKey: ['subjects'],
-    queryFn: ({ signal }) => getSubjects(signal),
+    ...subjectsQuery,
     enabled: dialog === 'create' || dialog === 'public',
   })
 
@@ -117,7 +123,7 @@ export function Home() {
 
   async function handleCreateSpace(data: SpaceCreateDto) {
     await createSpace(data)
-    notifyDataChanged()
+    notifyDataChanged('spaces')
     toast.success('Пространство создано', { description: data.title })
   }
 
@@ -152,7 +158,7 @@ export function Home() {
       }
 
       await (space.is_own ? deleteSpace(id) : unsubscribe(id))
-      notifyDataChanged()
+      notifyDataChanged(space.is_own ? 'spaces' : 'subscriptions')
       toast.success(
         space.is_own ? 'Пространство удалено' : 'Вы отписались от пространства',
         { description: space.title }
@@ -170,7 +176,7 @@ export function Home() {
   async function handleRenameSpace(id: string, title: string) {
     try {
       await updateSpace(id, { title })
-      notifyDataChanged()
+      notifyDataChanged('spaces')
       toast.success('Название пространства изменено', { description: title })
     } catch (reason) {
       showError(
@@ -340,26 +346,31 @@ export function Home() {
         </div>
       </main>
 
-      {preview && (
-        <MaterialPreview material={preview} onClose={() => setPreview(null)} />
-      )}
-      {dialog === 'upload' && <UploadModal isOpen onClose={closeDialog} />}
-      {dialog === 'create' && (
-        <CreateSpace
-          isOpen
-          subjects={subjects.data ?? []}
-          onClose={closeDialog}
-          onCreate={handleCreateSpace}
-        />
-      )}
-      {dialog === 'public' && (
-        <AddPublicSpace
-          isOpen
-          subjects={subjects.data ?? []}
-          hiddenIds={spaces.map((space) => space.id)}
-          onClose={closeDialog}
-        />
-      )}
+      <Suspense fallback={null}>
+        {preview && (
+          <MaterialPreview
+            material={preview}
+            onClose={() => setPreview(null)}
+          />
+        )}
+        {dialog === 'upload' && <UploadModal onClose={closeDialog} />}
+        {dialog === 'create' && (
+          <CreateSpace
+            isOpen
+            subjects={subjects.data ?? []}
+            onClose={closeDialog}
+            onCreate={handleCreateSpace}
+          />
+        )}
+        {dialog === 'public' && (
+          <AddPublicSpace
+            isOpen
+            subjects={subjects.data ?? []}
+            hiddenIds={spaces.map((space) => space.id)}
+            onClose={closeDialog}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Modal } from '../Modal'
 import { UploadCloud, Trash2, AlertCircle, ChevronDown } from 'lucide-react'
 import { ApiError } from '@/shared/api/http'
+import type { SpaceDto, SubjectDto } from '@/shared/api/spaces'
+import { useSession } from '@/shared/auth/useSession'
 import {
-  getMySpaces,
-  getSubjects,
-  type SpaceDto,
-  type SubjectDto,
-} from '@/shared/api/spaces'
+  ownSpacesQueryOptions,
+  subjectsQuery,
+  uploadOptionsQuery,
+} from '@/shared/workspaceQueries'
 import { showError } from '../errorNoticeEvents'
 import { notifyMaterialAdded, toast } from '../toasts'
 import {
   addExistingMaterial,
   checkDuplicate,
-  getUploadOptions,
   MAX_BATCH_FILES,
   materialFormat,
   notifyDataChanged,
@@ -24,12 +25,11 @@ import {
 import styles from './UploadModal.module.scss'
 
 interface UploadModalProps {
-  isOpen: boolean
   onClose: () => void
   defaultSpaceId?: string
 }
 
-const fileTitle = (file: File) => file.name.replace(/\.[^/.]+$/, '').trim()
+const fileTitle = (file: File) => file.name.trim()
 const fileExtension = (file: File) =>
   file.name.split('.').pop()?.toLowerCase() ?? ''
 
@@ -78,16 +78,18 @@ async function findConflictingFiles(files: File[]) {
 }
 
 export function UploadModal({
-  isOpen,
   onClose,
   defaultSpaceId = '',
 }: UploadModalProps) {
+  const { session } = useSession()
+  const userId = session?.user.id
+  const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const replaceOnPick = useRef(false)
   const submittingRef = useRef(false)
   const [files, setFiles] = useState<File[]>([])
   const [title, setTitle] = useState('')
-  const [author, setAuthor] = useState('')
+  const [author, setAuthor] = useState('Не указан')
   const [subjects, setSubjects] = useState<SubjectDto[]>([])
   const [selectedSpaceId, setSelectedSpaceId] = useState('')
   const [spaces, setSpaces] = useState<SpaceDto[]>([])
@@ -99,34 +101,24 @@ export function UploadModal({
   const [checkedFile, setCheckedFile] = useState<File | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [previousIsOpen, setPreviousIsOpen] = useState(isOpen)
   const reportError = useCallback((message: string) => {
     setError(message)
     showError(message, 'Ошибка загрузки материала')
   }, [])
 
-  // The sidebar keeps the modal mounted; start each opening with a clean form.
-  if (isOpen !== previousIsOpen) {
-    setPreviousIsOpen(isOpen)
-    if (isOpen) {
-      setFiles([])
-      setTitle('')
-      setAuthor('')
-      setSelectedSpaceId(defaultSpaceId)
-      setDuplicate(null)
-      setCheckedFile(null)
-      setError('')
-    }
-  }
   const file = files.length === 1 ? files[0] : null
   const isBatch = files.length > 1
   const checking = file !== null && file !== checkedFile
   const isDuplicate = duplicate?.is_duplicate === true
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!userId) return
     let active = true
-    Promise.all([getMySpaces(), getUploadOptions(), getSubjects()])
+    Promise.all([
+      queryClient.fetchQuery(ownSpacesQueryOptions(userId)),
+      queryClient.fetchQuery(uploadOptionsQuery),
+      queryClient.fetchQuery(subjectsQuery),
+    ])
       .then(([own, limits, subjectList]) => {
         if (!active) return
         setSpaces(own)
@@ -147,7 +139,7 @@ export function UploadModal({
     return () => {
       active = false
     }
-  }, [isOpen, defaultSpaceId, reportError])
+  }, [defaultSpaceId, reportError, queryClient, userId])
 
   useEffect(() => {
     if (!file) return
@@ -186,7 +178,7 @@ export function UploadModal({
     setCheckedFile(null)
     setFiles(next)
     setTitle(next.length === 1 ? fileTitle(next[0]) : '')
-    setAuthor('')
+    setAuthor('Не указан')
   }
 
   function openFilePicker(replace = false) {
@@ -222,7 +214,8 @@ export function UploadModal({
       }
       if (
         next.length > 1 &&
-        (!fileTitle(item) || Array.from(fileTitle(item)).length > 200)
+        (!item.name.replace(/\.[^/.]+$/, '').trim() ||
+          Array.from(fileTitle(item)).length > 200)
       ) {
         toast.warning('Название файла должно содержать от 1 до 200 символов', {
           description: item.name,
@@ -304,11 +297,9 @@ export function UploadModal({
     }
   }
 
-  if (!isOpen) return null
-
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       title="Загрузка материалов"
       onClose={busy ? undefined : onClose}
       className={styles.uploadModal}

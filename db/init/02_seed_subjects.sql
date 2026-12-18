@@ -25,11 +25,19 @@ SET row_security = off;
 
 INSERT INTO public.subject VALUES ('2085453f-512e-4dd0-9c4e-a183c4f24e8f', 'Математика');
 INSERT INTO public.subject VALUES ('b0e37b63-332f-43d2-8e2f-4163f6a8bd35', 'Физика');
-INSERT INTO public.subject VALUES ('e17d7ee0-204c-4369-b2f3-4605b58907b6', 'Программирование');
+INSERT INTO public.subject VALUES ('e17d7ee0-204c-4369-b2f3-4605b58907b6', 'Программирование / ИТ');
 
-
---
--- PostgreSQL database dump complete
---
-
-
+INSERT INTO public.subject (name) VALUES
+    ('Биология'),
+    ('Иностранные языки'),
+    ('Химия'),
+    ('Инженерия и электроника'),
+    ('Экономика и финансы'),
+    ('Менеджмент и бизнес'),
+    ('Право и юриспруденция'),
+    ('История и политология'),
+    ('Философия и социология'),
+    ('Психология и педагогика'),
+    ('Медицина и анатомия'),
+    ('Другое')
+ON CONFLICT (name) DO NOTHING;

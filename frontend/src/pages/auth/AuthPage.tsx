@@ -1,18 +1,12 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import type { AuthError } from '@supabase/supabase-js'
 import { Mail, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { Modal } from '@/shared/ui/Modal'
-import {
-  loginSchema,
-  registerSchema,
-  type LoginForm,
-  type RegisterForm,
-} from './authSchema'
+import type { LoginForm, RegisterForm } from './authSchema'
 import styles from './AuthPage.module.scss'
 import { supabase } from '@/shared/api/supabase'
 import { toast } from '@/shared/ui/toasts'
@@ -62,12 +56,14 @@ export function AuthPage() {
   const [registeredUserId, setRegisteredUserId] = useState<string | null>(null)
 
   const loginForm = useForm<LoginForm>({
-    resolver: zodResolver(loginSchema),
+    resolver: async (...args) =>
+      (await import('./authSchema')).resolveLogin(...args),
     defaultValues: { email: '', password: '' },
   })
 
   const registerForm = useForm<RegisterForm>({
-    resolver: zodResolver(registerSchema),
+    resolver: async (...args) =>
+      (await import('./authSchema')).resolveRegistration(...args),
     defaultValues: { email: '', password: '', confirmPassword: '' },
   })
 

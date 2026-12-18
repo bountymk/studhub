@@ -310,7 +310,7 @@ test('batch uploads report results and share the modal backdrop and page greetin
   await pickerForReplacement.setFiles(file('practice-revised.txt'))
   await expect(upload.getByText('practice.txt', { exact: true })).toHaveCount(0)
   await expect(upload.getByLabel('Название материала')).toHaveValue(
-    'practice-revised'
+    'practice-revised.txt'
   )
   await upload
     .getByRole('button', { name: 'Загрузить материал', exact: true })

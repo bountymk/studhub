@@ -7,12 +7,13 @@ import {
   notifyDataChanged,
   type MaterialDto,
 } from '@/shared/api/materials'
-import { getMySpaces, type SpaceDto } from '@/shared/api/spaces'
+import type { SpaceDto } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
+import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import {
-  materialSpaceQueryKey,
-  useMaterialSpaceMembership,
-} from '@/shared/useMaterialSpaceMembership'
+  ownSpacesQueryOptions,
+  spaceMaterialsQuery,
+} from '@/shared/workspaceQueries'
 import { notifyMaterialAdded, toast } from './toasts'
 import { useErrorToast } from './errorNoticeEvents'
 import styles from './MaterialPreview.module.scss'
@@ -36,8 +37,7 @@ export function MaterialSpaceMenu({
   const [addingId, setAddingId] = useState<string>()
   const [error, setError] = useState('')
   const spaces = useQuery({
-    queryKey: ['catalog-own-spaces', session?.user.id],
-    queryFn: ({ signal }) => getMySpaces(signal),
+    ...ownSpacesQueryOptions(session?.user.id),
     enabled: open && Boolean(session),
   })
   useErrorToast(
@@ -68,10 +68,12 @@ export function MaterialSpaceMenu({
         })
       }
 
-      const key = materialSpaceQueryKey(space.id)
-      await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData<string[]>(key, (ids) =>
-        ids && !ids.includes(material.id) ? [...ids, material.id] : ids
+      const { queryKey } = spaceMaterialsQuery(space.id)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(queryKey, (current) =>
+        current && !current.some(({ id }) => id === material.id)
+          ? [...current, material]
+          : current
       )
       notifyDataChanged()
     } catch (reason) {

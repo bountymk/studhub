@@ -129,7 +129,7 @@ def test_invalid_material_uuid_returns_422(client):
     {"title": "Name", "space_id": str(uuid.uuid4())},
     {"title": "Name", "file_url": "../../other-file"},
     {"title": "Name", "file_type": "pdf"},
-    {"title": "Name", "authors": "Other author"},
+    {"authors": None}, {"authors": "A" * 501}, {"authors": "A\x00B"},
     {"title": "Name", "is_public": True}, {"title": "Name", "topics": ["Topic"]},
 ])
 def test_invalid_or_forbidden_fields_do_not_change_original(db_client, db_session, data, payload):
@@ -215,6 +215,12 @@ def test_sql_like_title_is_stored_as_data(db_client, db_session, data):
     db_session.expire_all()
     assert db_session.get(Material, data.id).title == title
     assert db_session.get(Subject, data.new_subject_id) is not None
+
+
+def test_owner_can_edit_and_clear_author(db_client, data):
+    assert update(db_client, data, {"authors": "Другой"}, data.reader).status_code == 403
+    assert update(db_client, data, {"authors": " А. Иванов "}).json()["authors"] == "А. Иванов"
+    assert update(db_client, data, {"authors": " "}).json()["authors"] == "Не указан"
 
 
 def test_metadata_patch_is_documented(client):

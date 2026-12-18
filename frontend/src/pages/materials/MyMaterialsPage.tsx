@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Folder, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { dismissToast, toast } from '@/shared/ui/toasts'
@@ -7,23 +7,30 @@ import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { Header } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
-  DATA_CHANGED_EVENT,
   getCatalog,
   materialFormat,
   notifyDataChanged,
   updateMaterialPrivacy,
   type MaterialDto,
 } from '@/shared/api/materials'
-import { getMySpaces, getSubjects } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
 import { subjectLook } from '@/shared/subjects'
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { MaterialPreview, UploadModal } from '@/shared/ui/lazyDialogs'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { UploadModal } from '@/shared/ui/UploadModal'
 import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
-import { DeleteMaterialDialog } from './DeleteMaterialDialog'
-import { EditMaterialDialog } from './EditMaterialDialog'
+import { ownSpacesQueryOptions, subjectsQuery } from '@/shared/workspaceQueries'
 import styles from './MyMaterialsPage.module.scss'
+
+const DeleteMaterialDialog = lazy(() =>
+  import('./DeleteMaterialDialog').then(({ DeleteMaterialDialog }) => ({
+    default: DeleteMaterialDialog,
+  }))
+)
+const EditMaterialDialog = lazy(() =>
+  import('./EditMaterialDialog').then(({ EditMaterialDialog }) => ({
+    default: EditMaterialDialog,
+  }))
+)
 
 const ROWS_PER_BATCH = 20
 const SIZE_UNITS = ['Б', 'КБ', 'МБ', 'ГБ']
@@ -65,17 +72,8 @@ export function MyMaterialsPage() {
   const userId = session?.user.id
   const queryClient = useQueryClient()
   const materialsQuery = useOwnMaterials(userId)
-  const contextQuery = useQuery({
-    queryKey: ['my-materials-context', userId],
-    enabled: Boolean(userId),
-    queryFn: async ({ signal }) => {
-      const [spaces, subjects] = await Promise.all([
-        getMySpaces(signal),
-        getSubjects(signal),
-      ])
-      return { spaces, subjects }
-    },
-  })
+  const spacesQuery = useQuery(ownSpacesQueryOptions(userId))
+  const subjectList = useQuery(subjectsQuery)
 
   const [search, setSearch] = useState('')
   const [isUploadOpen, setIsUploadOpen] = useState(false)
@@ -94,9 +92,9 @@ export function MyMaterialsPage() {
   const listEnd = useRef<HTMLDivElement>(null)
 
   const ownMaterials = materialsQuery.data ?? []
-  const subjects = contextQuery.data?.subjects ?? []
+  const subjects = subjectList.data ?? []
   const spacesById = new Map(
-    contextQuery.data?.spaces.map((space) => [space.id, space])
+    spacesQuery.data?.map((space) => [space.id, space])
   )
   const subjectsById = new Map(
     subjects.map((subject) => [subject.id, subject.name])
@@ -124,8 +122,9 @@ export function MyMaterialsPage() {
     )
   })
   const visibleBatch = visible.slice(0, rowLimit)
-  const loading = materialsQuery.isPending || contextQuery.isPending
-  const error = materialsQuery.error ?? contextQuery.error
+  const loading =
+    materialsQuery.isPending || spacesQuery.isPending || subjectList.isPending
+  const error = materialsQuery.error ?? spacesQuery.error ?? subjectList.error
   useErrorToast(error, 'Не удалось загрузить мои материалы')
   const noMaterials = !loading && !error && ownMaterials.length === 0
   const hasMore = !loading && !error && visible.length > rowLimit
@@ -158,19 +157,6 @@ export function MyMaterialsPage() {
   ] as const
 
   useEffect(() => {
-    function refresh() {
-      void queryClient.invalidateQueries({
-        queryKey: ['my-materials-context', userId],
-      })
-      void queryClient.invalidateQueries({
-        queryKey: ['my-material-additions', userId],
-      })
-    }
-    window.addEventListener(DATA_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, refresh)
-  }, [queryClient, userId])
-
-  useEffect(() => {
     const end = listEnd.current
     if (!hasMore || !end) return
 
@@ -201,9 +187,6 @@ export function MyMaterialsPage() {
       )
     )
     notifyDataChanged()
-    void queryClient.invalidateQueries({ queryKey: ['space'] })
-    void queryClient.invalidateQueries({ queryKey: ['space-preview'] })
-    void queryClient.invalidateQueries({ queryKey: ['space-materials'] })
   }
 
   async function handleMaterialSaved(updated: MaterialDto) {
@@ -524,8 +507,9 @@ export function MyMaterialsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  void materialsQuery.refetch()
-                  void contextQuery.refetch()
+                  if (materialsQuery.isError) void materialsQuery.refetch()
+                  if (spacesQuery.isError) void spacesQuery.refetch()
+                  if (subjectList.isError) void subjectList.refetch()
                 }}
               >
                 Повторить
@@ -559,47 +543,48 @@ export function MyMaterialsPage() {
             <div ref={listEnd} className={styles.listEnd} aria-hidden="true" />
           )}
         </div>
-        <UploadModal
-          isOpen={isUploadOpen}
-          onClose={() => setIsUploadOpen(false)}
-        />
-        {preview && (
-          <MaterialPreview
-            material={preview}
-            onClose={() => setPreview(null)}
-          />
-        )}
-        {editing && (
-          <EditMaterialDialog
-            material={editing}
-            subjects={subjects}
-            originalSpace={
-              editing.space_id ? spacesById.get(editing.space_id) : undefined
-            }
-            date={dateLabel.format(new Date(editing.created_at))}
-            size={
-              editing.file_size_bytes == null
-                ? undefined
-                : formatSize(editing.file_size_bytes)
-            }
-            onClose={() => setEditing(null)}
-            onSaved={handleMaterialSaved}
-          />
-        )}
-        {deleting && (
-          <DeleteMaterialDialog
-            material={deleting}
-            subject={subjectsById.get(deleting.subject_id)}
-            additions={additionsById.get(deleting.id)}
-            size={
-              deleting.file_size_bytes == null
-                ? undefined
-                : formatSize(deleting.file_size_bytes)
-            }
-            onClose={() => setDeleting(null)}
-            onDeleted={handleMaterialDeleted}
-          />
-        )}
+        <Suspense fallback={null}>
+          {isUploadOpen && (
+            <UploadModal onClose={() => setIsUploadOpen(false)} />
+          )}
+          {preview && (
+            <MaterialPreview
+              material={preview}
+              onClose={() => setPreview(null)}
+            />
+          )}
+          {editing && (
+            <EditMaterialDialog
+              material={editing}
+              subjects={subjects}
+              originalSpace={
+                editing.space_id ? spacesById.get(editing.space_id) : undefined
+              }
+              date={dateLabel.format(new Date(editing.created_at))}
+              size={
+                editing.file_size_bytes == null
+                  ? undefined
+                  : formatSize(editing.file_size_bytes)
+              }
+              onClose={() => setEditing(null)}
+              onSaved={handleMaterialSaved}
+            />
+          )}
+          {deleting && (
+            <DeleteMaterialDialog
+              material={deleting}
+              subject={subjectsById.get(deleting.subject_id)}
+              additions={additionsById.get(deleting.id)}
+              size={
+                deleting.file_size_bytes == null
+                  ? undefined
+                  : formatSize(deleting.file_size_bytes)
+              }
+              onClose={() => setDeleting(null)}
+              onDeleted={handleMaterialDeleted}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   )
