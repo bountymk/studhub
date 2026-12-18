@@ -88,12 +88,6 @@
   flex: none;
 }
 
-.tags {
-  max-height: min(194px, 30dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
 .results {
   flex: 1;
   min-height: 0;

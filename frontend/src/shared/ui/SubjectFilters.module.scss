@@ -4,9 +4,42 @@
 
 .filters {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
   min-width: 0;
+  max-width: 100%;
   gap: 10px;
+
+  > button {
+    flex-shrink: 0;
+  }
+}
+
+.viewport {
+  min-width: 0;
+  max-width: min(100%, var(--subject-filter-width, 100%));
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.fill {
+  flex: 1 1 15rem;
+
+  .viewport {
+    flex: 1;
+    max-width: 100%;
+  }
+}
+
+.row {
+  display: flex;
+  width: max-content;
+  gap: 10px;
+  white-space: nowrap;
 }
 
 .filter {
@@ -47,5 +80,13 @@
         border-color: $base;
       }
     }
+  }
+}
+
+.row .filter {
+  padding-inline: 12px;
+
+  &:focus-visible {
+    outline-offset: -2px;
   }
 }

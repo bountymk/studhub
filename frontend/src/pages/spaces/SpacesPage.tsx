@@ -82,11 +82,8 @@ export function SpacesPage() {
 
   // Не делаем дополнительный GET /spaces/:id перед переходом.
   function handleOpenSubject(subject: Subject) {
-    navigate(
-      subject.isOwn
-        ? `/spaces/${encodeURIComponent(subject.id)}`
-        : `/catalog?space_id=${encodeURIComponent(subject.id)}&preview=space`
-    )
+    const path = `/spaces/${encodeURIComponent(subject.id)}`
+    navigate(subject.isOwn ? path : `${path}?view=public`)
   }
 
   async function handleCreateSpace(data: SpaceCreateDto) {

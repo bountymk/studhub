@@ -163,13 +163,11 @@ export function AddPublicSpace({
                 />
               </div>
 
-              <div className={styles.tags}>
-                <SubjectFilters
-                  subjects={subjects}
-                  selected={activeFilter}
-                  onChange={setActiveFilter}
-                />
-              </div>
+              <SubjectFilters
+                subjects={subjects}
+                selected={activeFilter}
+                onChange={setActiveFilter}
+              />
             </div>
 
             <div
