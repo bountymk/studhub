@@ -87,7 +87,12 @@ export function RecentSummaries({
   })
 
   return (
-    <div className={styles.tableWrapper}>
+    <div
+      className={styles.tableWrapper}
+      role="region"
+      aria-label="Список последних учебных материалов"
+      tabIndex={0}
+    >
       <table className={styles.table} aria-labelledby="dashboard-materials">
         <thead>
           <tr>

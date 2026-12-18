@@ -22,11 +22,15 @@ interface DashboardDto {
 // Макет показывает один ряд из пяти карточек на широком экране.
 export const dashboardSpacesLimit = 5
 const availableSpacesLimit = 100
+const recentMaterialsLimit = 20
 
-export const getDashboard = (signal?: AbortSignal) =>
-  api<DashboardDto>(`/api/v1/dashboard?spaces_limit=${availableSpacesLimit}`, {
-    signal,
+export const getDashboard = (signal?: AbortSignal) => {
+  const params = new URLSearchParams({
+    spaces_limit: String(availableSpacesLimit),
+    materials_limit: String(recentMaterialsLimit),
   })
+  return api<DashboardDto>(`/api/v1/dashboard?${params}`, { signal })
+}
 
 export async function getDashboardMaterialAdditions(
   material: Pick<MaterialDto, 'id' | 'subject_id' | 'title'>,

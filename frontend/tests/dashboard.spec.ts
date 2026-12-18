@@ -464,6 +464,51 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   expect(deleted).toBe(true)
 })
 
+test('recent materials scroll inside the table and keep the columns visible', async ({
+  page,
+}) => {
+  const entries = Array.from({ length: 20 }, (_, index) => ({
+    ...material,
+    id: `notes-${index}`,
+    title: `Конспект ${index + 1}`,
+    is_public: false,
+  }))
+  await page.route(`${backend}/**`, async (route) => {
+    if (route.request().method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers })
+    const url = new URL(route.request().url())
+    if (url.pathname !== '/api/v1/dashboard')
+      return route.fulfill({ headers, json: [] })
+
+    const limit = Number(url.searchParams.get('materials_limit') ?? 5)
+    return route.fulfill({
+      headers,
+      json: { spaces, recent_materials: entries.slice(0, limit) },
+    })
+  })
+
+  await page.goto('/')
+  const list = page.getByRole('region', {
+    name: 'Список последних учебных материалов',
+  })
+  const first = list.getByRole('button', { name: 'Конспект 1', exact: true })
+  const last = list.getByRole('button', { name: 'Конспект 20', exact: true })
+  const column = list.getByRole('columnheader', { name: 'Формат' })
+  const spaceHeading = page.getByRole('heading', {
+    name: 'Ваши предметные пространства',
+  })
+  await expect(first).toBeInViewport()
+  await expect(last).not.toBeInViewport()
+  const initialColumn = await column.boundingBox()
+  const initialSpaceHeading = await spaceHeading.boundingBox()
+  await list.focus()
+  await page.keyboard.press('End')
+  await expect(last).toBeInViewport()
+  await expect(first).not.toBeInViewport()
+  expect((await column.boundingBox())?.y).toBe(initialColumn?.y)
+  expect((await spaceHeading.boundingBox())?.y).toBe(initialSpaceHeading?.y)
+})
+
 test('author values stay centered under the unchanged heading without title overlap', async ({
   page,
 }) => {
