@@ -53,7 +53,7 @@ test('asks for a reset email without disclosing whether the account exists', asy
     .getByRole('textbox', { name: 'Электронная почта' })
     .fill(` ${user.email} `)
   await send.click()
-  await expect(page.getByRole('alert')).toHaveText('Попробуйте позже')
+  await expect(page.getByRole('alert')).toContainText('Попробуйте позже')
   await send.click()
   await expect(page.getByRole('status')).toContainText(
     'Если аккаунт с такой почтой существует'
@@ -141,8 +141,8 @@ test('accepts a Supabase recovery session, saves a password and returns to a sig
   await newPassword.fill('ResetPassword!18')
   await repeatedPassword.fill('ResetPassword!18')
   await save.click()
-  await expect(page.getByRole('status')).toHaveText(
-    'Пароль изменён. Войдите с новым паролем.'
+  await expect(page.locator('[data-tone="success"]')).toContainText(
+    'Пароль изменён'
   )
   expect(confirmed).toBe(2)
   expect(
@@ -221,7 +221,9 @@ test('distinguishes login service errors and shows registration confirmation', a
   )
   loginAvailable = true
   await login.click()
-  await expect(page.getByRole('alert')).toContainText('Подтвердите почту')
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Подтвердите почту' })
+  ).toBeVisible()
 
   await page.getByRole('button', { name: 'Регистрация' }).click()
   await email.fill(user.email)

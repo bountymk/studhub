@@ -1,9 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
-import { getMaterials, type MaterialDto } from './api/materials'
+import type { MaterialDto } from './api/materials'
 import type { SpaceDto } from './api/spaces'
-
-export const materialSpaceQueryKey = (spaceId: string) =>
-  ['catalog-space-material-ids', spaceId] as const
+import { spaceMaterialsQuery } from './workspaceQueries'
 
 export function useMaterialSpaceMembership(
   material: Pick<MaterialDto, 'id' | 'space_id'>,
@@ -11,11 +9,7 @@ export function useMaterialSpaceMembership(
 ) {
   const memberships = useQueries({
     queries: spaces.map((space) => ({
-      queryKey: materialSpaceQueryKey(space.id),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        const materials = await getMaterials(space.id, signal)
-        return materials.map(({ id }) => id)
-      },
+      ...spaceMaterialsQuery(space.id),
       enabled: space.id !== material.space_id,
     })),
   })
@@ -27,7 +21,7 @@ export function useMaterialSpaceMembership(
       membership,
       added:
         space.id === material.space_id ||
-        Boolean(membership.data?.includes(material.id)),
+        Boolean(membership.data?.some(({ id }) => id === material.id)),
     }
   })
 }

@@ -4,13 +4,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api import auth, catalog, materials, spaces, subjects, subscriptions, summaries, tests
-from app.api import dashboard, my_materials, password_recovery
+from app.api import dashboard, jobs, my_materials, password_recovery
 from app.api import material_preview, public_spaces
 from app.core import database
 from app.core.config import settings
 from app.core.ml_errors import GenerationUnavailable
+from app.observability import RequestLoggingMiddleware, lifespan
 
-app = FastAPI(title="StudyHub API")
+app = FastAPI(title="StudyHub API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -31,8 +32,10 @@ app.include_router(materials.router)
 app.include_router(my_materials.router)
 app.include_router(catalog.router)
 app.include_router(material_preview.router)
+app.include_router(jobs.router)
 app.include_router(summaries.router)
 app.include_router(tests.router)
+app.add_middleware(RequestLoggingMiddleware)
 
 
 @app.exception_handler(GenerationUnavailable)
@@ -45,11 +48,13 @@ async def generation_unavailable(request: Request, exc: GenerationUnavailable):
 
 @app.get("/health")
 def health():
+    """Liveness: the HTTP process is accepting requests."""
     return {"status": "ok"}
 
 
-@app.get("/health/db")
+@app.get("/health/db", responses={503: {"description": "База данных недоступна"}})
 def health_db():
+    """Readiness: PostgreSQL can execute a request."""
     if database.engine is None:
         raise HTTPException(status_code=503, detail="DATABASE_URL не задан")
     try:

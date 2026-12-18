@@ -29,19 +29,20 @@ function update(nextItems: ToastItem[]) {
 }
 
 function enqueue(tone: ToastTone, title: string, options?: ToastOptions) {
-  if (
-    !options?.action &&
-    items.some(
+  if (!options?.action) {
+    const duplicate = items.find(
       (item) =>
         item.tone === tone &&
         !item.action &&
         item.title === title &&
         item.description === options?.description
     )
-  )
-    return
+    if (duplicate) return duplicate.id
+  }
 
-  update([...items, { ...options, id: ++nextId, tone, title }])
+  const id = ++nextId
+  update([...items, { ...options, id, tone, title }])
+  return id
 }
 
 export const toast = {
@@ -65,7 +66,8 @@ export function notifyMaterialAdded(
 }
 
 export function dismissToast(id: number) {
-  update(items.filter((item) => item.id !== id))
+  const remaining = items.filter((item) => item.id !== id)
+  if (remaining.length !== items.length) update(remaining)
 }
 
 export function subscribeToToasts(listener: () => void) {

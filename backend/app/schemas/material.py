@@ -28,7 +28,18 @@ class MaterialUpdate(BaseModel):
         json_schema_extra=lambda schema: schema.pop("default", None),
     )
 
-    @field_validator("title", "subject_id")
+    authors: Annotated[str, StringConstraints(
+        strip_whitespace=True, max_length=500, pattern=r"^[^\x00-\x1f\x7f]*$",
+    )] | SkipJsonSchema[None] = Field(default=None, description="Пустая строка сбрасывает автора на «Не указан»")
+
+    space_id: uuid.UUID | SkipJsonSchema[None] = Field(
+        default=None, description="Перенести оригинал в другое своё пространство; null запрещён",
+    )
+    is_public: StrictBool | SkipJsonSchema[None] = Field(
+        default=None, description="Публичность материала независимо от пространства",
+    )
+
+    @field_validator("title", "subject_id", "authors", "space_id", "is_public")
     @classmethod
     def reject_null(cls, value):
         if value is None:
@@ -38,7 +49,7 @@ class MaterialUpdate(BaseModel):
     @model_validator(mode="after")
     def require_changes(self):
         if not self.model_fields_set:
-            raise ValueError("Передайте title или subject_id")
+            raise ValueError("Передайте title, authors, subject_id, space_id или is_public")
         return self
 
 

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { lazy, Suspense, useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Globe } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -17,10 +17,18 @@ import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { toast } from '@/shared/ui/toasts'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { notifyDataChanged } from '@/shared/api/materials'
-import { CreateSpace } from './CreateSpace'
-import { AddPublicSpace } from './AddPublicSpace/AddPublicSpace'
 import styles from './SpacesPage.module.scss'
+
+const CreateSpace = lazy(() =>
+  import('./CreateSpace').then(({ CreateSpace }) => ({ default: CreateSpace }))
+)
+const AddPublicSpace = lazy(() =>
+  import('./AddPublicSpace/AddPublicSpace').then(({ AddPublicSpace }) => ({
+    default: AddPublicSpace,
+  }))
+)
 
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Что-то пошло не так'
@@ -34,6 +42,7 @@ export function SpacesPage() {
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
   const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
+  useErrorToast(loadError, 'Не удалось загрузить пространства')
 
   const subjectNames = useMemo(
     () => new Map(subjects.map((subject) => [subject.id, subject.name])),
@@ -82,7 +91,7 @@ export function SpacesPage() {
 
   async function handleCreateSpace(data: SpaceCreateDto) {
     await createSpace(data)
-    notifyDataChanged()
+    notifyDataChanged('spaces')
     toast.success('Пространство создано', { description: data.title })
   }
 
@@ -106,7 +115,7 @@ export function SpacesPage() {
 
       await (space.isOwn ? deleteSpace(id) : unsubscribe(id))
 
-      notifyDataChanged()
+      notifyDataChanged(space.isOwn ? 'spaces' : 'subscriptions')
       toast.success(
         space.isOwn ? 'Пространство удалено' : 'Вы отписались от пространства',
         { description: space.title }
@@ -136,7 +145,7 @@ export function SpacesPage() {
         title: newTitle,
       })
 
-      notifyDataChanged()
+      notifyDataChanged('spaces')
       toast.success('Название пространства изменено', { description: newTitle })
     } catch (error) {
       toast.error('Не удалось переименовать пространство', {
@@ -211,21 +220,25 @@ export function SpacesPage() {
         </div>
       </main>
 
-      <CreateSpace
-        key={String(isCreateModalOpen)}
-        isOpen={isCreateModalOpen}
-        subjects={subjects}
-        onClose={() => setIsCreateModalOpen(false)}
-        onCreate={handleCreateSpace}
-      />
+      <Suspense fallback={null}>
+        {isCreateModalOpen && (
+          <CreateSpace
+            isOpen
+            subjects={subjects}
+            onClose={() => setIsCreateModalOpen(false)}
+            onCreate={handleCreateSpace}
+          />
+        )}
 
-      <AddPublicSpace
-        key={`public-${isAddPublicModalOpen}`}
-        isOpen={isAddPublicModalOpen}
-        subjects={subjects}
-        hiddenIds={spaces.map((space) => space.id)}
-        onClose={() => setIsAddPublicModalOpen(false)}
-      />
+        {isAddPublicModalOpen && (
+          <AddPublicSpace
+            isOpen
+            subjects={subjects}
+            hiddenIds={spaces.map((space) => space.id)}
+            onClose={() => setIsAddPublicModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }

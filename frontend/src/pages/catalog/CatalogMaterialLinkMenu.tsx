@@ -3,7 +3,7 @@ import { Check, Plus } from 'lucide-react'
 import type { MaterialDto } from '@/shared/api/materials'
 import type { SpaceDto, SubjectDto } from '@/shared/api/spaces'
 import { SpaceLabel } from '@/shared/ui/SpaceLabel'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { useMaterialSpaceMembership } from '@/shared/useMaterialSpaceMembership'
 import styles from './CatalogPage.module.scss'
 
@@ -32,6 +32,7 @@ export function CatalogMaterialLinkMenu({
   const [selectedId, setSelectedId] = useState('')
   const options = useMaterialSpaceMembership(material, spaces)
   const isEmpty = !spaces.length && !loadingSpaces && !spacesError
+  useErrorToast(spacesError, 'Не удалось загрузить личные пространства')
 
   useEffect(() => {
     formRef.current?.focus({ preventScroll: true })

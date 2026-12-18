@@ -1,17 +1,21 @@
 import { DialogCloseButton } from '@/shared/ui/Modal/DialogCloseButton'
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { Suspense, useState, useMemo, useEffect, useRef } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Globe, Search } from 'lucide-react'
 import {
-  getPublicSpaces,
   getPublicSpacePreview,
   type SpaceDto,
   type SubjectDto,
 } from '@/shared/api/spaces'
-import { getMaterials } from '@/shared/api/materials'
 import { spaceFileCount, subjectLook } from '@/shared/subjects'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { SpacePreview } from '@/shared/ui/SpacePreview'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
+import { SpacePreview } from '@/shared/ui/lazyDialogs'
+import {
+  publicSpacesQuery,
+  spaceMaterialsQuery,
+} from '@/shared/workspaceQueries'
 import styles from './AddPublicSpace.module.scss'
 
 interface AddPublicSpaceProps {
@@ -39,52 +43,51 @@ export function AddPublicSpace({
   hiddenIds,
   onClose,
 }: AddPublicSpaceProps) {
+  const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
-  const [publicSpaces, setPublicSpaces] = useState<
-    (SpaceDto & { files: number; tests?: number; summaries?: number })[]
-  >([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [preview, setPreview] = useState<SpaceDto | null>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!isOpen) return
-    let active = true
-    getPublicSpaces()
-      .then((spaces) =>
-        Promise.all(
-          spaces.map(async (space) => {
-            try {
-              const details = await getPublicSpacePreview(space.id)
-              return {
-                ...space,
-                files: details.materials.total,
-                tests: details.tests.length,
-                summaries:
-                  (details.summaries?.length ?? 0) +
-                  (details.space_summary ? 1 : 0),
-              }
-            } catch {
-              return { ...space, files: (await getMaterials(space.id)).length }
+  const {
+    data: publicSpaces,
+    isPending: loading,
+    error,
+  } = useQuery({
+    queryKey: ['public-space-cards'],
+    enabled: isOpen,
+    queryFn: async () => {
+      const spaces = await queryClient.fetchQuery(publicSpacesQuery)
+      return Promise.all(
+        spaces.map(async (space) => {
+          try {
+            const details = await getPublicSpacePreview(space.id)
+            return {
+              ...space,
+              files: details.materials.total,
+              tests: details.tests.length,
+              summaries:
+                (details.summaries?.length ?? 0) +
+                (details.space_summary ? 1 : 0),
             }
-          })
-        )
+          } catch {
+            return {
+              ...space,
+              files: (
+                await queryClient.fetchQuery(spaceMaterialsQuery(space.id))
+              ).length,
+              tests: undefined,
+              summaries: undefined,
+            }
+          }
+        })
       )
-      .then((spaces) => {
-        if (active) setPublicSpaces(spaces)
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Ошибка')
-      })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [isOpen])
+    },
+  })
+  useErrorToast(
+    isOpen ? error : null,
+    'Не удалось загрузить публичные пространства'
+  )
 
   useEffect(() => {
     resultsRef.current?.scrollTo({ top: 0 })
@@ -99,7 +102,7 @@ export function AddPublicSpace({
     const normalizedSearch = search.trim().toLocaleLowerCase('ru')
     const hidden = new Set(hiddenIds)
 
-    return publicSpaces
+    return (publicSpaces ?? [])
       .filter((space) => !hidden.has(space.id))
       .map((space) => {
         const subject = subjectNames.get(space.subject_id) ?? ''
@@ -123,7 +126,7 @@ export function AddPublicSpace({
   }
 
   const showEmptyResults = !loading && !error && filteredSpaces.length === 0
-  const statusText = loading ? 'Загрузка…' : error
+  const statusText = loading ? 'Загрузка…' : error?.message
 
   if (!isOpen) return null
 
@@ -255,17 +258,19 @@ export function AddPublicSpace({
           </footer>
         </section>
       </div>
-      {preview && (
-        <SpacePreview
-          key={preview.id}
-          space={preview}
-          subject={subjectNames.get(preview.subject_id)}
-          canSubscribe
-          onBack={() => setPreview(null)}
-          onClose={closePreview}
-          onSubscribed={closePreview}
-        />
-      )}
+      <Suspense fallback={null}>
+        {preview && (
+          <SpacePreview
+            key={preview.id}
+            space={preview}
+            subject={subjectNames.get(preview.subject_id)}
+            canSubscribe
+            onBack={() => setPreview(null)}
+            onClose={closePreview}
+            onSubscribed={closePreview}
+          />
+        )}
+      </Suspense>
     </>
   )
 }

@@ -172,13 +172,12 @@ def test_unknown_space_is_not_found(db_client, owner, upload_dir):
     assert not upload_dir.exists()
 
 
-def test_client_cannot_override_owner_subject_or_path(db_client, space, owner, upload_dir, tmp_path):
+def test_client_cannot_override_owner_or_path(db_client, space, owner, upload_dir, tmp_path):
     outside = tmp_path / "outside.txt"
     resp = _upload(
         db_client, space, owner,
         data={
             "user_id": str(uuid.uuid4()),
-            "subject_id": str(uuid.uuid4()),
             "file_url": str(outside),
             "file_type": "exe",
             "UPLOAD_DIR": str(tmp_path),
@@ -216,7 +215,10 @@ def test_missing_file_and_invalid_space_id(db_client, space, owner):
 def test_original_paths_and_duplicate_names_are_safe(db_client, space, owner, upload_dir):
     first = _upload(db_client, space, owner, "../../lecture.txt", b"First").json()
     second = _upload(db_client, space, owner, "..\\..\\lecture.txt", b"Second").json()
-    assert first["title"] == second["title"] == "lecture"
+    assert first["title"] == second["title"] == "lecture.txt"
+    assert first["authors"] == second["authors"] == "Не указан"
+    download = db_client.get(first["file_url"], headers=auth_header(make_token(owner)))
+    assert download.headers["content-disposition"].endswith('filename="lecture.txt"')
     assert first["id"] != second["id"]
     assert (upload_dir / f"{first['id']}.txt").read_bytes() == b"First"
     assert (upload_dir / f"{second['id']}.txt").read_bytes() == b"Second"
@@ -582,3 +584,12 @@ def test_duplicate_check_validation(db_client, owner, monkeypatch, filename, con
 def test_duplicate_check_requires_auth(client):
     response = client.post('/materials/duplicates/check', files={'file': ('lecture.txt', b'Notes')})
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("data", [
+    {"title": "Bad\x00title"},
+    {"authors": "Bad\x00author"},
+    {"description": "Bad\x00description"},
+])
+def test_multipart_metadata_rejects_nul(db_client, space, owner, data):
+    assert _upload(db_client, space, owner, data=data).status_code == 422

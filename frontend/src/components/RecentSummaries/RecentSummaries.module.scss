@@ -1,3 +1,15 @@
+@use '@/shared/styles/variables' as *;
+
 .materials {
   margin-top: -4px;
+  max-height: min(28rem, 55dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: $bg-base;
+  }
 }

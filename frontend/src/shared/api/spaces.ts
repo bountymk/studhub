@@ -46,7 +46,7 @@ export interface SubscriptionDto {
 
 const subjectOrder = [
   'Математика',
-  'Программирование',
+  'Программирование / ИТ',
   'Физика',
   'Биология',
   'Иностранные языки',
@@ -65,6 +65,7 @@ const subjectOrder = [
 export async function getSubjects(signal?: AbortSignal) {
   const subjects = await api<SubjectDto[]>('/subjects', { signal })
   const order = new Map(subjectOrder.map((name, index) => [name, index]))
+  order.set('Программирование', 1)
   return subjects.sort(
     (first, second) =>
       (order.get(first.name) ?? subjectOrder.length) -

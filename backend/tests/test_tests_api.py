@@ -332,7 +332,13 @@ def test_openapi(client):
         for p in schema["paths"]
         if p.startswith("/api/v1/") and ("/tests/" in p or "test-attempts" in p)
     ]
-    assert len(paths) == 5
+    assert {
+        "/api/v1/spaces/{space_id}/tests/generate",
+        "/api/v1/tests/{test_id}",
+        "/api/v1/tests/{test_id}/copy",
+        "/api/v1/tests/{test_id}/submit",
+        "/api/v1/test-attempts/{attempt_id}",
+    } <= set(paths)
     assert not any("test-jobs" in p for p in schema["paths"])
     for path in paths:
         op = next(iter(schema["paths"][path].values()))

@@ -206,9 +206,12 @@ async function createSpace(
   isPublic = false
 ) {
   const subjects = await (await request.get(`${backend}/subjects`)).json()
+  const subject =
+    subjects.find((item: { name: string }) => item.name === 'Математика') ??
+    subjects[0]
   const response = await request.post(`${backend}/spaces`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { subject_id: subjects[0].id, title, is_public: isPublic },
+    data: { subject_id: subject.id, title, is_public: isPublic },
   })
   expect(response.status()).toBe(201)
   return response.json()
@@ -269,7 +272,11 @@ test('auth guard and real dashboard data', async ({ page, request }) => {
     if (request.url().endsWith(`/materials/${material.id}/download-link`))
       privateLinkRequests++
   })
-  await row.getByRole('button', { name: /^Поделиться / }).click()
+  await row.getByRole('button', { name: material.title, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Поделиться', exact: true })
+    .click()
   await expect(
     page.getByText('Материал приватный', { exact: true })
   ).toBeVisible()
@@ -289,7 +296,11 @@ test('auth guard and real dashboard data', async ({ page, request }) => {
   const shared = page.waitForResponse((response) =>
     response.url().endsWith('/download-link')
   )
-  await row.getByRole('button', { name: /^Поделиться / }).click()
+  await row.getByRole('button', { name: material.title, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Поделиться', exact: true })
+    .click()
   expect((await shared).status()).toBe(200)
 })
 
@@ -341,14 +352,9 @@ test('dashboard refreshes real uploads, renames, catalog links and privacy chang
   const saved = await request.get(`${backend}/spaces/${target.id}`, { headers })
   expect((await saved.json()).title).toBe(title)
 
-  const uploadTitle = 'Главная загрузка E2E'
+  const uploadTitle = 'Главная загрузка E2E.txt'
   const content = `Dashboard upload ${target.id}`
-  const upload = await openUpload(
-    page,
-    target.id,
-    `${uploadTitle}.txt`,
-    content
-  )
+  const upload = await openUpload(page, target.id, uploadTitle, content)
   const uploaded = page.waitForResponse(
     (response) =>
       response.url().endsWith(`/spaces/${target.id}/materials`) &&
@@ -540,6 +546,12 @@ test('profile sign out returns to auth and clears access to protected pages', as
   await expect(dialog.getByRole('heading')).toHaveCSS('font-size', '20px')
   await expect(confirm).toHaveCSS('background-color', 'rgb(239, 68, 68)')
   await expect(cancel).toHaveCSS('background-color', 'rgb(30, 30, 36)')
+  const welcome = dialog.getByRole('button', {
+    name: 'Закрыть уведомление «Вы вошли в аккаунт»',
+    exact: true,
+  })
+  if (await welcome.isVisible()) await welcome.click()
+  await cancel.focus()
   await page.keyboard.press('Tab')
   await expect(confirm).toBeFocused()
   await page.keyboard.press('Tab')
@@ -683,9 +695,7 @@ test('space create rename subscription and delete', async ({
       exact: true,
     })
     .click()
-  await page
-    .getByRole('button', { name: 'Удалить пространство', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Удалить пространство?' })
     .getByRole('button', { name: 'Удалить пространство', exact: true })
@@ -735,12 +745,12 @@ test('upload metadata and duplicate reuse in another space', async ({
   )
   const material = await response.json()
   expect(material.authors).toBe('Не указан')
-  expect(material.title).toBe('unique')
+  expect(material.title).toBe('unique.txt')
   expect(material.subject_id).toBe(first.subject_id)
   expect(material.file_size_bytes).toBe(Buffer.byteLength('Unique e2e content'))
   await expect(dialog).toHaveCount(0)
   await expect(
-    page.getByRole('button', { name: 'unique', exact: true })
+    page.getByRole('button', { name: 'unique.txt', exact: true })
   ).toBeVisible()
 
   const repeated = await openUpload(
@@ -767,7 +777,7 @@ test('upload metadata and duplicate reuse in another space', async ({
     await request.get(`${backend}/materials`, { headers })
   ).json()
   expect(
-    all.filter((row: { title: string }) => row.title === 'unique')
+    all.filter((row: { title: string }) => row.title === 'unique.txt')
   ).toHaveLength(1)
   const linked = await (
     await request.get(`${backend}/materials?space_id=${second.id}`, { headers })
@@ -783,7 +793,7 @@ test('upload metadata and duplicate reuse in another space', async ({
   await expect(
     page
       .getByRole('region', { name: 'Материалы пространства' })
-      .getByRole('button', { name: 'unique', exact: true })
+      .getByRole('button', { name: 'unique.txt', exact: true })
   ).toBeVisible()
 })
 
@@ -839,7 +849,7 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
   ).toBeVisible()
   await page
     .getByRole('button', {
-      name: 'По дате загрузки (сначала новые)',
+      name: 'Сортировка: По дате загрузки',
       exact: true,
     })
     .click()
@@ -1006,7 +1016,11 @@ test('shared link keeps its signature and replaces an internal Docker address', 
   )
   await page.reload()
   const row = page.getByRole('row').filter({ hasText: material.title })
-  await row.getByRole('button', { name: /^Поделиться / }).click()
+  await row.getByRole('button', { name: material.title, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Поделиться', exact: true })
+    .click()
   const notice = page
     .getByRole('status')
     .filter({ hasText: 'Скопируйте ссылку. Она действует 5 минут.' })
@@ -1137,9 +1151,7 @@ test('blocked deletion keeps the space card and shows API explanation', async ({
   await page
     .getByRole('button', { name: `Действия для ${space.title}`, exact: true })
     .click()
-  await page
-    .getByRole('button', { name: 'Удалить пространство', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Удалить пространство?' })
     .getByRole('button', { name: 'Удалить пространство', exact: true })
@@ -1185,6 +1197,124 @@ async function uploadForDetails(
   expect(response.status()).toBe(201)
   return response.json()
 }
+
+test('editing moves an original while saved copies and file contents survive', async ({
+  page,
+  request,
+}) => {
+  const auth = await login(page, request)
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const authorSpace = await createSpace(
+    request,
+    auth.access_token,
+    'Перенос — источник',
+    true
+  )
+  const destination = await createSpace(
+    request,
+    auth.access_token,
+    'Перенос — назначение'
+  )
+  const original = await uploadForDetails(
+    request,
+    auth.access_token,
+    authorSpace.id,
+    'Оригинал для переноса'
+  )
+  const other = await (
+    await request.get(`${backend}/__test__/session?other_user=true`)
+  ).json()
+  const savedSpace = await createSpace(
+    request,
+    other.access_token,
+    'Сохранённый чужой материал'
+  )
+  const saved = await request.post(
+    `${backend}/spaces/${savedSpace.id}/materials/${original.id}`,
+    {
+      headers: { Authorization: `Bearer ${other.access_token}` },
+    }
+  )
+  expect(saved.status()).toBe(201)
+
+  await page.goto('/my-materials')
+  await page
+    .getByRole('button', {
+      name: `Редактировать ${original.title}`,
+      exact: true,
+    })
+    .click()
+  const dialog = page.getByRole('dialog', { name: 'Редактирование материала' })
+  await dialog.getByLabel('Целевое пространство').selectOption(destination.id)
+  await dialog.getByLabel('Название материала').fill('Материал после переноса')
+  const result = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/materials/${original.id}`) &&
+      response.request().method() === 'PATCH'
+  )
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  const response = await result
+  expect(response.status()).toBe(200)
+  expect(await response.json()).toMatchObject({
+    id: original.id,
+    space_id: destination.id,
+    user_id: original.user_id,
+    file_url: original.file_url,
+  })
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  const row = page
+    .getByRole('row')
+    .filter({ hasText: 'Материал после переноса' })
+  await expect(row).toContainText(destination.title)
+  const previous = await request.get(
+    `${backend}/materials?space_id=${authorSpace.id}`,
+    { headers }
+  )
+  expect(
+    (await previous.json()).some(
+      (item: { id: string }) => item.id === original.id
+    )
+  ).toBe(false)
+  const retained = await request.get(
+    `${backend}/materials?space_id=${savedSpace.id}`,
+    { headers: { Authorization: `Bearer ${other.access_token}` } }
+  )
+  expect(
+    (await retained.json()).find(
+      (item: { id: string }) => item.id === original.id
+    )
+  ).toMatchObject({ space_id: destination.id })
+  const bytes = await request.get(`${backend}/materials/${original.id}/file`, {
+    headers: { Authorization: `Bearer ${other.access_token}` },
+  })
+  expect(bytes.status()).toBe(200)
+  expect(await bytes.text()).toContain(`Source ${authorSpace.id}`)
+
+  await row
+    .getByRole('button', {
+      name: 'Редактировать Материал после переноса',
+      exact: true,
+    })
+    .click()
+  await dialog
+    .getByRole('switch', { name: 'Публичность материала', exact: true })
+    .click()
+  const privacy = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/materials/${original.id}`) &&
+      response.request().method() === 'PATCH'
+  )
+  await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  expect((await privacy).status()).toBe(200)
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  const denied = await request.get(`${backend}/materials/${original.id}/file`, {
+    headers: { Authorization: `Bearer ${other.access_token}` },
+  })
+  expect(denied.status()).toBe(404)
+})
 
 test('space details persist summary and tests with real API contracts', async ({
   page,
@@ -1948,7 +2078,15 @@ for (const status of [403, 503]) {
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
     await toggle.click()
     await expect(
-      page.getByText(`Проверка ошибки приватности ${status}`, { exact: true })
+      status >= 500
+        ? page
+            .locator('[data-tone="error"]')
+            .getByText('В интерфейсе сохранён прежний статус материала.', {
+              exact: true,
+            })
+        : page.getByText(`Проверка ошибки приватности ${status}`, {
+            exact: true,
+          })
     ).toBeVisible()
     await expect(toggle).toHaveAttribute('aria-checked', 'false')
     await expect(toggle).toBeEnabled()
@@ -1960,7 +2098,12 @@ for (const status of [403, 503]) {
     ).json()
     expect(own.items[0].is_public).toBe(false)
     await page.unroute(path)
-    await toggle.click()
+    if (status >= 500)
+      await page
+        .locator('[data-tone="error"]')
+        .getByRole('button', { name: 'Повторить', exact: true })
+        .click()
+    else await toggle.click()
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
   })
 }
@@ -2017,6 +2160,7 @@ test('my materials API failure shows an error without catalog fallback', async (
     page
       .getByRole('alert')
       .getByText('Личный список недоступен E2E', { exact: true })
+      .first()
   ).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('switch')).toHaveCount(0)
   await expect(

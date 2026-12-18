@@ -235,16 +235,32 @@ for (const viewport of [
       await expectMaterialColumns(table)
       await expectNoHorizontalScroll(table.locator('..'))
       await expectNoHorizontalScroll(root)
-      await page.mouse.move(700, 600)
+      const recentList = page.getByRole('region', {
+        name: 'Список последних учебных материалов',
+      })
+      await recentList.hover()
       await page.mouse.wheel(0, 360)
       await expect
-        .poll(() => page.evaluate(() => window.scrollY))
+        .poll(() => recentList.evaluate((element) => element.scrollTop))
         .toBeGreaterThan(0)
       const material = table.getByRole('button', { name: /^Лекция 5 —/ })
       await material.scrollIntoViewIfNeeded()
       const background = await table.boundingBox()
-      const scrollY = await page.evaluate(() => window.scrollY)
+      // Playwright may scroll again to expose a button under the sticky header.
+      // Capture the position at the actual click, after that automatic scrolling.
+      await material.evaluate((element) => {
+        element.addEventListener(
+          'pointerdown',
+          () => {
+            element.dataset.scrollBeforePreview = String(window.scrollY)
+          },
+          { once: true }
+        )
+      })
       await material.click()
+      const scrollY = Number(
+        await material.getAttribute('data-scroll-before-preview')
+      )
       const preview = page.getByRole('dialog')
       await expectDialogFits(page, preview)
       expect((await table.boundingBox())?.width).toBe(background?.width)

@@ -1,9 +1,12 @@
 import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { getMySpaces, getSubjects, type SpaceDto } from '@/shared/api/spaces'
+import { getSubjects } from '@/shared/api/spaces'
 import { SpaceLabel } from './SpaceLabel'
+import type { SpaceDto } from '@/shared/api/spaces'
+import { ownSpacesQueryOptions } from '@/shared/workspaceQueries'
 import { useSession } from '@/shared/auth/useSession'
+import { useErrorToast } from './errorNoticeEvents'
 import styles from './Preview.module.scss'
 import menuStyles from './SpaceMenu.module.scss'
 
@@ -71,13 +74,16 @@ function CopySpaceMenu({
   const close = useRef(onClose)
   const { session } = useSession()
   const spaces = useQuery({
-    queryKey: ['catalog-own-spaces', session?.user.id],
-    queryFn: ({ signal }) => getMySpaces(signal),
+    ...ownSpacesQueryOptions(session?.user.id),
   })
   const subjects = useQuery({
     queryKey: ['subjects'],
     queryFn: ({ signal }) => getSubjects(signal),
   })
+  useErrorToast(
+    spaces.error,
+    'Не удалось загрузить пространства для копирования'
+  )
   const options = spaces.data?.filter((item) => item.id !== sourceId) ?? []
 
   useLayoutEffect(() => {

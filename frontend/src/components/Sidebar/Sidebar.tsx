@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useNavigate, useLocation, useParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { Home, LayoutGrid, Box, Plus } from 'lucide-react'
 
-import { UploadModal } from '@/shared/ui/UploadModal'
-
-import { DATA_CHANGED_EVENT } from '@/shared/api/materials'
+import { UploadModal } from '@/shared/ui/lazyDialogs'
 
 import styles from './Sidebar.module.scss'
 
@@ -36,38 +33,11 @@ export function Sidebar({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const queryClient = useQueryClient()
 
   // ID открытого пространства из маршрута /spaces/:id
   const { id: currentSpaceId } = useParams<{ id: string }>()
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
-
-  // Обновляем материалы при любом успешном добавлении,
-  // загрузке или прикреплении файла.
-  useEffect(() => {
-    const handleDataChanged = () => {
-      void Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard-additions'] }),
-        queryClient.invalidateQueries({ queryKey: ['space'] }),
-        queryClient.invalidateQueries({ queryKey: ['space-preview'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['space-materials'],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ['space-attach-catalog'],
-        }),
-      ])
-    }
-
-    window.addEventListener(DATA_CHANGED_EVENT, handleDataChanged)
-
-    return () => {
-      window.removeEventListener(DATA_CHANGED_EVENT, handleDataChanged)
-    }
-  }, [queryClient])
 
   // Определяем активный пункт навигации.
   function isActive(path: string) {
@@ -135,16 +105,17 @@ export function Sidebar({
       )}
 
       {/* Модальное окно загрузки */}
-      {!onUpload && (
-        <UploadModal
-          isOpen={isUploadModalOpen}
-          onClose={() => setIsUploadModalOpen(false)}
-          defaultSpaceId={
-            currentSpaceId ??
-            new URLSearchParams(location.search).get('space_id') ??
-            ''
-          }
-        />
+      {isUploadModalOpen && (
+        <Suspense fallback={null}>
+          <UploadModal
+            onClose={() => setIsUploadModalOpen(false)}
+            defaultSpaceId={
+              currentSpaceId ??
+              new URLSearchParams(location.search).get('space_id') ??
+              ''
+            }
+          />
+        </Suspense>
       )}
     </aside>
   )

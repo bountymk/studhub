@@ -16,6 +16,28 @@ from tests.conftest import auth_header, make_token
 CATALOG_URL = "/api/v1/materials"
 
 
+@pytest.mark.parametrize("sort", ["size_asc", "popular_asc"])
+def test_ascending_size_and_popularity_have_stable_order(db_client, db_session, catalog_data, sort):
+    data = catalog_data
+    small, _ = data.create("Small")
+    large, _ = data.create("Large")
+    unknown, _ = data.create("Unknown")
+    small.file_size_bytes = 10
+    large.file_size_bytes = 100
+    db_session.flush()
+    link_space = Space(user_id=data.user_id, subject_id=data.subject.id, title="Saved")
+    db_session.add(link_space)
+    db_session.flush()
+    db_session.add(SpaceMaterial(space_id=link_space.id, material_id=large.id))
+    db_session.commit()
+    page = _page(db_client, data, sort=sort)
+    ids = [row["id"] for row in page["items"]]
+    if sort == "size_asc":
+        assert ids == [str(small.id), str(large.id), str(unknown.id)]
+    else:
+        assert ids == [str(row.id) for row in sorted([small, unknown], key=lambda row: row.id)] + [str(large.id)]
+
+
 @pytest.fixture
 def catalog_data(db_session, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "UPLOAD_DIR", tmp_path)

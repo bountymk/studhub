@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/materials", tags=["catalog"])
 
 
-CatalogSort = Literal["date_desc", "date_asc", "title_asc", "title_desc", "popular", "size"]
+CatalogSort = Literal["date_desc", "date_asc", "title_asc", "title_desc", "popular", "popular_asc", "size", "size_asc"]
 
 
 def _catalog_ordering(columns, sort: CatalogSort):
@@ -39,7 +39,9 @@ def _catalog_ordering(columns, sort: CatalogSort):
         "title_asc": (func.lower(columns.title), columns.id),
         "title_desc": (func.lower(columns.title).desc(), columns.id),
         "popular": (columns.additions_count.desc(), columns.id),
+        "popular_asc": (columns.additions_count, columns.id),
         "size": (columns.file_size_bytes.desc().nulls_last(), columns.id),
+        "size_asc": (columns.file_size_bytes.asc().nulls_last(), columns.id),
     }[sort]
 
 
@@ -56,7 +58,7 @@ def list_catalog_materials(
     response: Response,
     subject_id: uuid.UUID | None = Query(default=None, description="UUID предмета"),
     space_id: uuid.UUID | None = Query(default=None, description="Материалы своего или публичного пространства"),
-    search: str | None = Query(default=None, min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
+    search: str | None = Query(default=None, pattern=r"^[^\x00]+$", min_length=1, max_length=200, description="Поиск по названию, авторам и описанию"),
     sort: CatalogSort = "date_desc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),

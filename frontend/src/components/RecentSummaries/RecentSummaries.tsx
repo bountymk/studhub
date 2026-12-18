@@ -54,7 +54,12 @@ export function RecentSummaries({
 
   const columns = ['date', 'size', 'additions'] as const
   return (
-    <div className={styles.materials}>
+    <div
+      className={styles.materials}
+      role="region"
+      aria-label="Список последних учебных материалов"
+      tabIndex={0}
+    >
       <MaterialsTable
         label="Последние учебные материалы"
         sorts={Object.fromEntries(

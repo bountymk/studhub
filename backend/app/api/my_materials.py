@@ -86,7 +86,7 @@ def _decode_cursor(value, scope):
 )
 def list_my_materials(
     response: Response,
-    search: str | None = Query(default=None, min_length=1, max_length=200),
+    search: str | None = Query(default=None, pattern=r"^[^\x00]+$", min_length=1, max_length=200),
     privacy: Privacy = Query(default="all"),
     subject_id: UUID | None = Query(default=None, description="UUID предмета материала"),
     limit: int = Query(default=20, ge=1, le=100),

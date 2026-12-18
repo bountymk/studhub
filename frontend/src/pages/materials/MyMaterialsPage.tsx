@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Folder, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
-import { toast } from '@/shared/ui/toasts'
+import { dismissToast, toast } from '@/shared/ui/toasts'
+import { ApiError } from '@/shared/api/http'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { Header } from '@/components/Header/Header'
 import {
   MaterialsTable,
@@ -10,23 +12,30 @@ import {
 } from '@/components/MaterialsTable/MaterialsTable'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
-  DATA_CHANGED_EVENT,
   getCatalog,
   notifyDataChanged,
   updateMaterialPrivacy,
   type MaterialDto,
 } from '@/shared/api/materials'
-import { getMySpaces, getSubjects } from '@/shared/api/spaces'
 import { useSession } from '@/shared/auth/useSession'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import { formatSize } from '@/shared/lib/formatSize'
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
+import { MaterialPreview, UploadModal } from '@/shared/ui/lazyDialogs'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
-import { UploadModal } from '@/shared/ui/UploadModal'
 import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
-import { DeleteMaterialDialog } from './DeleteMaterialDialog'
-import { EditMaterialDialog } from './EditMaterialDialog'
+import { ownSpacesQueryOptions, subjectsQuery } from '@/shared/workspaceQueries'
 import styles from './MyMaterialsPage.module.scss'
+
+const DeleteMaterialDialog = lazy(() =>
+  import('./DeleteMaterialDialog').then(({ DeleteMaterialDialog }) => ({
+    default: DeleteMaterialDialog,
+  }))
+)
+const EditMaterialDialog = lazy(() =>
+  import('./EditMaterialDialog').then(({ EditMaterialDialog }) => ({
+    default: EditMaterialDialog,
+  }))
+)
 
 const ROWS_PER_BATCH = 20
 const sizeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
@@ -58,17 +67,8 @@ export function MyMaterialsPage() {
   const userId = session?.user.id
   const queryClient = useQueryClient()
   const materialsQuery = useOwnMaterials(userId)
-  const contextQuery = useQuery({
-    queryKey: ['my-materials-context', userId],
-    enabled: Boolean(userId),
-    queryFn: async ({ signal }) => {
-      const [spaces, subjects] = await Promise.all([
-        getMySpaces(signal),
-        getSubjects(signal),
-      ])
-      return { spaces, subjects }
-    },
-  })
+  const spacesQuery = useQuery(ownSpacesQueryOptions(userId))
+  const subjectList = useQuery(subjectsQuery)
 
   const [search, setSearch] = useState('')
   const [isUploadOpen, setIsUploadOpen] = useState(false)
@@ -76,6 +76,8 @@ export function MyMaterialsPage() {
   const [editing, setEditing] = useState<MaterialDto | null>(null)
   const [deleting, setDeleting] = useState<MaterialDto | null>(null)
   const [privacyPending, setPrivacyPending] = useState<Set<string>>(new Set())
+  const privacyRequests = useRef(new Set<string>())
+  const privacyErrors = useRef(new Map<string, number>())
   const [subjectId, setSubjectId] = useState('')
   const [sort, setSort] = useState<{
     key: MaterialSortColumn
@@ -93,9 +95,9 @@ export function MyMaterialsPage() {
   }, [sort])
 
   const ownMaterials = materialsQuery.data ?? []
-  const subjects = contextQuery.data?.subjects ?? []
+  const subjects = subjectList.data ?? []
   const spacesById = new Map(
-    contextQuery.data?.spaces.map((space) => [space.id, space])
+    spacesQuery.data?.map((space) => [space.id, space])
   )
   const subjectsById = new Map(
     subjects.map((subject) => [subject.id, subject.name])
@@ -122,8 +124,10 @@ export function MyMaterialsPage() {
         ].some((value) => value?.toLocaleLowerCase('ru').includes(needle)))
     )
   })
-  const loading = materialsQuery.isPending || contextQuery.isPending
-  const error = materialsQuery.error ?? contextQuery.error
+  const loading =
+    materialsQuery.isPending || spacesQuery.isPending || subjectList.isPending
+  const error = materialsQuery.error ?? spacesQuery.error ?? subjectList.error
+  useErrorToast(error, 'Не удалось загрузить мои материалы')
   const noMaterials = !loading && !error && ownMaterials.length === 0
   const hasMore = !loading && !error && visible.length > rowLimit
   const publicSpacesInView = [
@@ -171,19 +175,6 @@ export function MyMaterialsPage() {
   ] as const
 
   useEffect(() => {
-    function refresh() {
-      void queryClient.invalidateQueries({
-        queryKey: ['my-materials-context', userId],
-      })
-      void queryClient.invalidateQueries({
-        queryKey: ['my-material-additions', userId],
-      })
-    }
-    window.addEventListener(DATA_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(DATA_CHANGED_EVENT, refresh)
-  }, [queryClient, userId])
-
-  useEffect(() => {
     const end = listEnd.current
     if (!hasMore || !end) return
 
@@ -228,24 +219,57 @@ export function MyMaterialsPage() {
     toast.success('Изменения сохранены')
   }
 
-  async function handlePrivacyChange(material: MaterialDto) {
-    if (privacyPending.has(material.id)) return
-    setPrivacyPending((current) => new Set(current).add(material.id))
+  async function handlePrivacyChange(materialId: string, isPublic: boolean) {
+    const material = queryClient
+      .getQueryData<MaterialDto[]>(ownMaterialsQueryKey(userId))
+      ?.find(({ id }) => id === materialId)
+    if (
+      !material ||
+      material.is_public === isPublic ||
+      privacyRequests.current.has(materialId)
+    )
+      return
+
+    const previousError = privacyErrors.current.get(materialId)
+    if (previousError !== undefined) dismissToast(previousError)
+    privacyErrors.current.delete(materialId)
+    privacyRequests.current.add(materialId)
+    setPrivacyPending((current) => new Set(current).add(materialId))
     try {
-      const updated = await updateMaterialPrivacy(
-        material.id,
-        !material.is_public
-      )
+      const updated = await updateMaterialPrivacy(materialId, isPublic)
       await cacheMaterial(updated)
-      toast.success('Видимость материала изменена')
+      toast.success('Видимость материала изменена', {
+        description: updated.is_public
+          ? `«${updated.title}» теперь виден в общем каталоге.`
+          : `«${updated.title}» скрыт из общего каталога.`,
+      })
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Не удалось изменить видимость'
+      const canRetry =
+        error instanceof ApiError && (error.status === 0 || error.status >= 500)
+      const id = toast.error(
+        error instanceof ApiError && error.status === 0
+          ? 'Ошибка сети: не удалось обновить приватность'
+          : 'Не удалось обновить приватность',
+        {
+          description: canRetry
+            ? 'В интерфейсе сохранён прежний статус материала.'
+            : error instanceof Error
+              ? error.message
+              : undefined,
+          action: canRetry
+            ? {
+                label: 'Повторить',
+                onClick: () => void handlePrivacyChange(materialId, isPublic),
+              }
+            : undefined,
+        }
       )
+      privacyErrors.current.set(materialId, id)
     } finally {
+      privacyRequests.current.delete(materialId)
       setPrivacyPending((current) => {
         const next = new Set(current)
-        next.delete(material.id)
+        next.delete(materialId)
         return next
       })
     }
@@ -399,7 +423,9 @@ export function MyMaterialsPage() {
                             aria-checked={isPublic}
                             disabled={privacyPending.has(material.id)}
                             aria-busy={privacyPending.has(material.id)}
-                            onClick={() => void handlePrivacyChange(material)}
+                            onClick={() =>
+                              void handlePrivacyChange(material.id, !isPublic)
+                            }
                           />
                           <Lock size={13} aria-hidden="true" />
                           <span>{isPublic ? 'Публичный' : 'Приватный'}</span>
@@ -450,8 +476,9 @@ export function MyMaterialsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  void materialsQuery.refetch()
-                  void contextQuery.refetch()
+                  if (materialsQuery.isError) void materialsQuery.refetch()
+                  if (spacesQuery.isError) void spacesQuery.refetch()
+                  if (subjectList.isError) void subjectList.refetch()
                 }}
               >
                 Повторить
@@ -485,45 +512,47 @@ export function MyMaterialsPage() {
             <div ref={listEnd} className={styles.listEnd} aria-hidden="true" />
           )}
         </div>
-        <UploadModal
-          isOpen={isUploadOpen}
-          onClose={() => setIsUploadOpen(false)}
-        />
-        {preview && (
-          <MaterialPreview
-            material={preview}
-            onClose={() => setPreview(null)}
+        <Suspense fallback={null}>
+          <UploadModal
+            isOpen={isUploadOpen}
+            onClose={() => setIsUploadOpen(false)}
           />
-        )}
-        {editing && (
-          <EditMaterialDialog
-            material={editing}
-            subjects={subjects}
-            spaces={contextQuery.data?.spaces ?? []}
-            date={dateLabel.format(new Date(editing.created_at))}
-            size={
-              editing.file_size_bytes == null
-                ? undefined
-                : formatSize(editing.file_size_bytes)
-            }
-            onClose={() => setEditing(null)}
-            onSaved={handleMaterialSaved}
-          />
-        )}
-        {deleting && (
-          <DeleteMaterialDialog
-            material={deleting}
-            subject={subjectsById.get(deleting.subject_id)}
-            additions={additionsById.get(deleting.id)}
-            size={
-              deleting.file_size_bytes == null
-                ? undefined
-                : formatSize(deleting.file_size_bytes)
-            }
-            onClose={() => setDeleting(null)}
-            onDeleted={handleMaterialDeleted}
-          />
-        )}
+          {preview && (
+            <MaterialPreview
+              material={preview}
+              onClose={() => setPreview(null)}
+            />
+          )}
+          {editing && (
+            <EditMaterialDialog
+              material={editing}
+              subjects={subjects}
+              spaces={spacesQuery.data ?? []}
+              date={dateLabel.format(new Date(editing.created_at))}
+              size={
+                editing.file_size_bytes == null
+                  ? undefined
+                  : formatSize(editing.file_size_bytes)
+              }
+              onClose={() => setEditing(null)}
+              onSaved={handleMaterialSaved}
+            />
+          )}
+          {deleting && (
+            <DeleteMaterialDialog
+              material={deleting}
+              subject={subjectsById.get(deleting.subject_id)}
+              additions={additionsById.get(deleting.id)}
+              size={
+                deleting.file_size_bytes == null
+                  ? undefined
+                  : formatSize(deleting.file_size_bytes)
+              }
+              onClose={() => setDeleting(null)}
+              onDeleted={handleMaterialDeleted}
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   )

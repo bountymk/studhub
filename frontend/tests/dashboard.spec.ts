@@ -333,7 +333,7 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   const confirmation = page.getByRole('dialog', {
     name: 'Удалить пространство?',
   })
-  await expect(confirmation.getByText('М', { exact: true })).toBeVisible()
+  await expect(confirmation.locator('[data-subject="math"] svg')).toBeVisible()
   await expect(confirmation).toContainText('12 материалов • 4 теста')
   await expectBounds(confirmation, { x: 675, y: 309, width: 570, height: 400 })
   await page.mouse.move(0, 0)
@@ -465,6 +465,51 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   expect(deleted).toBe(true)
 })
 
+test('recent materials scroll inside the table and keep the columns visible', async ({
+  page,
+}) => {
+  const entries = Array.from({ length: 20 }, (_, index) => ({
+    ...material,
+    id: `notes-${index}`,
+    title: `Конспект ${index + 1}`,
+    is_public: false,
+  }))
+  await page.route(`${backend}/**`, async (route) => {
+    if (route.request().method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers })
+    const url = new URL(route.request().url())
+    if (url.pathname !== '/api/v1/dashboard')
+      return route.fulfill({ headers, json: [] })
+
+    const limit = Number(url.searchParams.get('materials_limit') ?? 5)
+    return route.fulfill({
+      headers,
+      json: { spaces, recent_materials: entries.slice(0, limit) },
+    })
+  })
+
+  await page.goto('/')
+  const list = page.getByRole('region', {
+    name: 'Список последних учебных материалов',
+  })
+  const first = list.getByRole('button', { name: 'Конспект 1', exact: true })
+  const last = list.getByRole('button', { name: 'Конспект 20', exact: true })
+  const column = list.getByRole('columnheader', { name: 'Формат' })
+  const spaceHeading = page.getByRole('heading', {
+    name: 'Ваши предметные пространства',
+  })
+  await expect(first).toBeInViewport()
+  await expect(last).not.toBeInViewport()
+  const initialColumn = await column.boundingBox()
+  const initialSpaceHeading = await spaceHeading.boundingBox()
+  await list.focus()
+  await page.keyboard.press('End')
+  await expect(last).toBeInViewport()
+  await expect(first).not.toBeInViewport()
+  expect((await column.boundingBox())?.y).toBe(initialColumn?.y)
+  expect((await spaceHeading.boundingBox())?.y).toBe(initialSpaceHeading?.y)
+})
+
 test('long material titles stay within their column without author overlap', async ({
   page,
 }) => {
@@ -580,11 +625,15 @@ test('recovers from API errors and shows empty sections with working actions', a
   })
 
   await page.goto('/')
-  await expect(page.getByRole('alert')).toHaveText(
+  const notice = page.locator('[data-tone="error"]').filter({
+    hasText: 'Не удалось загрузить главную страницу',
+  })
+  await expect(notice).toContainText(
     'Не удалось получить данные главного экрана'
   )
   await expect(page.getByText('У вас пока нет пространств')).toHaveCount(0)
   await page.getByRole('button', { name: 'Повторить' }).click()
+  await notice.getByRole('button', { name: /Закрыть уведомление/ }).click()
   await expect(page.getByText('У вас пока нет пространств')).toBeVisible()
   await expect(
     page.getByText('Здесь появятся ваши недавние материалы')

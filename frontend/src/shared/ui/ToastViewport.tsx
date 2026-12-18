@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -20,6 +21,8 @@ const icons = { success: Check, error: X, warning: TriangleAlert, info: Info }
 
 export function ToastViewport() {
   const items = useSyncExternalStore(subscribeToToasts, getToasts)
+  const pointer = useRef<{ x: number; y: number } | null>(null)
+  const [hoveredId, setHoveredId] = useState<number>()
   const [host] = useState(() => {
     const element = document.createElement('div')
     element.className = styles.viewport
@@ -28,6 +31,52 @@ export function ToastViewport() {
     }
     return element
   })
+
+  const updateHover = useCallback(() => {
+    const position = pointer.current
+    const card =
+      position &&
+      Array.from(host.querySelectorAll<HTMLElement>('[data-toast-id]')).find(
+        (element) => {
+          const { left, right, top, bottom } = element.getBoundingClientRect()
+          return (
+            position.x >= left &&
+            position.x <= right &&
+            position.y >= top &&
+            position.y <= bottom
+          )
+        }
+      )
+    setHoveredId(card ? Number(card.dataset.toastId) : undefined)
+  }, [host])
+
+  useEffect(() => {
+    function trackPointer(event: PointerEvent) {
+      if (event.pointerType === 'touch') return
+      pointer.current = { x: event.clientX, y: event.clientY }
+      if (host.childElementCount) updateHover()
+    }
+    function resetPointer() {
+      pointer.current = null
+      setHoveredId(undefined)
+    }
+
+    document.addEventListener('pointermove', trackPointer, { passive: true })
+    document.addEventListener('pointerleave', resetPointer)
+    window.addEventListener('blur', resetPointer)
+    window.addEventListener('resize', updateHover)
+    return () => {
+      document.removeEventListener('pointermove', trackPointer)
+      document.removeEventListener('pointerleave', resetPointer)
+      window.removeEventListener('blur', resetPointer)
+      window.removeEventListener('resize', updateHover)
+    }
+  }, [host, updateHover])
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(updateHover)
+    return () => cancelAnimationFrame(frame)
+  }, [items, updateHover])
 
   useEffect(() => {
     const supportsPopover = host.hasAttribute('popover')
@@ -72,45 +121,32 @@ export function ToastViewport() {
   return createPortal(
     items
       .slice(0, visibleLimit)
-      .map((item) => <ToastCard key={item.id} item={item} />),
+      .map((item) => (
+        <ToastCard
+          key={item.id}
+          item={item}
+          hovered={item.id === hoveredId}
+          onEnterComplete={updateHover}
+        />
+      )),
     host
   )
 }
 
-function ToastCard({ item }: { item: ReturnType<typeof getToasts>[number] }) {
+function ToastCard({
+  item,
+  hovered,
+  onEnterComplete,
+}: {
+  item: ReturnType<typeof getToasts>[number]
+  hovered: boolean
+  onEnterComplete: () => void
+}) {
   const duration = toastDurations[item.tone]
-  const card = useRef<HTMLDivElement>(null)
   const remaining = useRef<number>(duration)
-  const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const paused = hovered || focused
   const Icon = icons[item.tone]
-
-  useEffect(() => {
-    function trackHover(event: PointerEvent) {
-      if (event.pointerType === 'touch') return
-      const bounds = card.current?.getBoundingClientRect()
-      setHovered(
-        Boolean(
-          bounds &&
-          event.clientX >= bounds.left &&
-          event.clientX <= bounds.right &&
-          event.clientY >= bounds.top &&
-          event.clientY <= bounds.bottom
-        )
-      )
-    }
-    const resetHover = () => setHovered(false)
-    // Keep the toast body click-through while pausing its timer under the pointer.
-    document.addEventListener('pointermove', trackHover, { passive: true })
-    document.addEventListener('pointerleave', resetHover)
-    window.addEventListener('blur', resetHover)
-    return () => {
-      document.removeEventListener('pointermove', trackHover)
-      document.removeEventListener('pointerleave', resetHover)
-      window.removeEventListener('blur', resetHover)
-    }
-  }, [])
 
   useEffect(() => {
     if (paused) return
@@ -130,11 +166,14 @@ function ToastCard({ item }: { item: ReturnType<typeof getToasts>[number] }) {
 
   return (
     <div
-      ref={card}
       className={styles.card}
+      data-toast-id={item.id}
       data-tone={item.tone}
       data-paused={paused}
       style={{ '--toast-duration': `${duration}ms` } as CSSProperties}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) onEnterComplete()
+      }}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget))

@@ -1,13 +1,24 @@
-import { useCallback, useMemo, useState, useEffect, useRef } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Suspense,
+  useCallback,
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+} from 'react'
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { ChevronDown, Check, ListFilter } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
-import { MaterialPreview } from '@/shared/ui/MaterialPreview'
-import { SpacePreview } from '@/shared/ui/SpacePreview'
+import { MaterialPreview, SpacePreview } from '@/shared/ui/lazyDialogs'
 import { ApiError } from '@/shared/api/http'
 import { useSession } from '@/shared/auth/useSession'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { notifyMaterialAdded, toast } from '@/shared/ui/toasts'
 import {
@@ -18,28 +29,29 @@ import {
   type CatalogSort,
   type MaterialDto,
   type CatalogMaterialDto,
+  type WorkspaceChange,
 } from '@/shared/api/materials'
-import {
-  getMySpaces,
-  getPublicSpaces,
-  getSubscribedSpaces,
-  getSubjects,
-  type SpaceDto,
-  type SubjectDto,
-} from '@/shared/api/spaces'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import {
   AddMaterialButton,
   MaterialRow,
   MaterialsTable,
 } from '@/components/MaterialsTable/MaterialsTable'
-import { materialSpaceQueryKey } from '@/shared/useMaterialSpaceMembership'
+import type { SpaceDto, SubjectDto } from '@/shared/api/spaces'
+import {
+  ownSpacesQueryOptions,
+  publicSpacesQuery,
+  spaceMaterialsQuery,
+  subjectsQuery,
+  subscribedSpacesQueryOptions,
+} from '@/shared/workspaceQueries'
 import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
 
 type SortType = CatalogSort
 
 const emptySpaces: SpaceDto[] = []
+const emptySubjects: SubjectDto[] = []
 
 const sortGroups = [
   [
@@ -113,13 +125,18 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams()
   const spaceId = params.get('space_id') ?? undefined
   const { session } = useSession()
+  const userId = session?.user.id
   const queryClient = useQueryClient()
-  const ownSpacesQuery = useQuery({
-    queryKey: ['catalog-own-spaces', session?.user.id],
-    queryFn: ({ signal }) => getMySpaces(signal),
-    enabled: Boolean(session),
-  })
+  const ownSpacesQuery = useQuery(ownSpacesQueryOptions(userId))
+  const publicSpaces = useQuery(publicSpacesQuery)
+  const subscribedSpaces = useQuery(subscribedSpacesQueryOptions(userId))
+  const subjectList = useQuery(subjectsQuery)
   const ownSpaces = ownSpacesQuery.data ?? emptySpaces
+  const subjects = subjectList.data ?? emptySubjects
+  useErrorToast(
+    subjectList.error ?? publicSpaces.error ?? subscribedSpaces.error,
+    'Не удалось загрузить предметы и пространства каталога'
+  )
 
   const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')
@@ -143,16 +160,21 @@ export function CatalogPage() {
 
   const [linkMenuId, setLinkMenuId] = useState<string | null>(null)
 
-  const [externalSpaces, setExternalSpaces] = useState<SpaceDto[]>([])
-  const [subscribedIds, setSubscribedIds] = useState<Set<string>>(new Set())
-  const [subjects, setSubjects] = useState<SubjectDto[]>([])
+  const subscribedIds = useMemo(
+    () => new Set(subscribedSpaces.data?.map(({ id }) => id)),
+    [subscribedSpaces.data]
+  )
   const allSpaces = useMemo(
     () => [
       ...new Map(
-        [...externalSpaces, ...ownSpaces].map((space) => [space.id, space])
+        [
+          ...(publicSpaces.data ?? []),
+          ...(subscribedSpaces.data ?? []),
+          ...ownSpaces,
+        ].map((space) => [space.id, space])
       ).values(),
     ],
-    [externalSpaces, ownSpaces]
+    [publicSpaces.data, subscribedSpaces.data, ownSpaces]
   )
 
   const [materials, setMaterials] = useState<CatalogMaterialDto[]>([])
@@ -192,37 +214,8 @@ export function CatalogPage() {
     }
   }
 
-  // Загружаем пространства и предметы.
   useEffect(() => {
-    const controller = new AbortController()
-    const signal = controller.signal
-
-    Promise.all([
-      getPublicSpaces(signal),
-      getSubscribedSpaces(signal),
-      getSubjects(signal),
-    ])
-      .then(([publicSpaces, subscribedSpaces, subjectList]) => {
-        if (signal.aborted) return
-
-        setExternalSpaces([...publicSpaces, ...subscribedSpaces])
-        setSubscribedIds(new Set(subscribedSpaces.map((space) => space.id)))
-        setSubjects(subjectList)
-      })
-      .catch((reason) => {
-        if (!signal.aborted) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Не удалось загрузить каталог'
-          )
-        }
-      })
-
-    return () => controller.abort()
-  }, [revision, spaceId])
-
-  useEffect(() => {
+    if (!userId) return
     const controller = new AbortController()
     const { signal } = controller
     const timer = setTimeout(
@@ -230,23 +223,27 @@ export function CatalogPage() {
         setLoading(true)
         setError('')
         scrollArea.current?.scrollTo({ top: 0 })
-        setMaterials([])
+        // Keep the open row mounted until the new results arrive. Otherwise a
+        // debounced search discards the active add-to-space menu and its choice.
+        if (!linkMenuRef.current) setMaterials([])
         try {
           const collected = new Map<string, CatalogMaterialDto>()
           let offset = 0
           let total = 0
           do {
-            const result = await getCatalog(
-              {
-                space_id: spaceId,
-                subject_id: activeFilter === 'Все' ? undefined : activeFilter,
-                search: search.trim() || undefined,
-                sort: sortType,
-                limit: 30,
-                offset,
-              },
-              signal
-            )
+            const filters = {
+              space_id: spaceId,
+              subject_id: activeFilter === 'Все' ? undefined : activeFilter,
+              search: search.trim() || undefined,
+              sort: sortType,
+              limit: 30,
+              offset,
+            }
+            const result = await queryClient.fetchQuery({
+              queryKey: ['catalog-page', userId, filters],
+              queryFn: ({ signal }) => getCatalog(filters, signal),
+              retry: false,
+            })
             if (signal.aborted) return
             for (const item of result.items) collected.set(item.id, item)
             setMaterials(Array.from(collected.values()))
@@ -265,7 +262,8 @@ export function CatalogPage() {
             }
           } while (offset < total)
         } catch (reason) {
-          if (!signal.aborted) {
+          if (!signal.aborted && !isCancelledError(reason)) {
+            setMaterials([])
             const message =
               reason instanceof Error
                 ? reason.message
@@ -290,16 +288,13 @@ export function CatalogPage() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [spaceId, activeFilter, search, sortType, revision])
+  }, [spaceId, activeFilter, search, sortType, revision, queryClient, userId])
 
   // Автоматическое обновление после добавления материалов.
   useEffect(() => {
-    const refresh = () => {
-      void queryClient.invalidateQueries({ queryKey: ['catalog-own-spaces'] })
-      void queryClient.invalidateQueries({
-        queryKey: ['catalog-space-material-ids'],
-        refetchType: 'none',
-      })
+    const refresh = (event: Event) => {
+      const kind = (event as CustomEvent<WorkspaceChange>).detail
+      if (kind === 'subscriptions' || kind === 'tests') return
       if (linkMenuId) catalogRefreshPending.current = true
       else setRevision((value) => value + 1)
     }
@@ -309,7 +304,7 @@ export function CatalogPage() {
     return () => {
       window.removeEventListener(DATA_CHANGED_EVENT, refresh)
     }
-  }, [linkMenuId, queryClient])
+  }, [linkMenuId])
 
   // Закрытие меню при нажатии вне него.
   useEffect(() => {
@@ -356,10 +351,13 @@ export function CatalogPage() {
         alreadyLinked = true
       }
 
-      const queryKey = materialSpaceQueryKey(space.id)
+      const { queryKey } = spaceMaterialsQuery(space.id)
       await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData<string[]>(queryKey, (ids) =>
-        ids && !ids.includes(materialId) ? [...ids, materialId] : ids
+      const material = materials.find(({ id }) => id === materialId)
+      queryClient.setQueryData(queryKey, (current) =>
+        current && material && !current.some(({ id }) => id === materialId)
+          ? [...current, material]
+          : current
       )
 
       if (alreadyLinked) {
@@ -410,8 +408,11 @@ export function CatalogPage() {
     })
   }, [materials, subjectNames, allSpaces])
 
-  const showEmptyResults = !loading && !error && materials.length === 0
-  const statusText = loading ? 'Загрузка…' : error
+  const listError =
+    error ||
+    (subjectList.error ?? publicSpaces.error ?? subscribedSpaces.error)?.message
+  const showEmptyResults = !loading && !listError && materials.length === 0
+  const statusText = loading ? 'Загрузка…' : listError
 
   const selectedSpace = allSpaces.find((space) => space.id === spaceId)
 
@@ -606,31 +607,34 @@ export function CatalogPage() {
             />
           </div>
         </div>
-        {preview && (
-          <MaterialPreview
-            material={preview}
-            onClose={() => setPreview(null)}
-            onAdd={(space) => handleLink(preview.id, space)}
-            linking={linking}
-          />
-        )}
-        {spacePreview && (
-          <SpacePreview
-            key={spacePreview.id}
-            space={spacePreview}
-            subject={
-              subjects.find((subject) => subject.id === spacePreview.subject_id)
-                ?.name
-            }
-            onClose={() => setSpacePreview(null)}
-            canSubscribe={
-              Boolean(session) &&
-              spacePreview.is_public &&
-              spacePreview.user_id !== session?.user.id &&
-              !subscribedIds.has(spacePreview.id)
-            }
-          />
-        )}
+        <Suspense fallback={null}>
+          {preview && (
+            <MaterialPreview
+              material={preview}
+              onClose={() => setPreview(null)}
+              onAdd={(space) => handleLink(preview.id, space)}
+              linking={linking}
+            />
+          )}
+          {spacePreview && (
+            <SpacePreview
+              key={spacePreview.id}
+              space={spacePreview}
+              subject={
+                subjects.find(
+                  (subject) => subject.id === spacePreview.subject_id
+                )?.name
+              }
+              onClose={() => setSpacePreview(null)}
+              canSubscribe={
+                Boolean(session) &&
+                spacePreview.is_public &&
+                spacePreview.user_id !== session?.user.id &&
+                !subscribedIds.has(spacePreview.id)
+              }
+            />
+          )}
+        </Suspense>
       </main>
     </div>
   )

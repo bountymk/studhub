@@ -55,7 +55,7 @@ def material_upload_options(user: CurrentUser = Depends(get_current_user)):
 
 async def _get_upload_title(
     request: Request,
-    title: str | None = Form(default=None, max_length=200, description="По умолчанию имя файла без расширения"),
+    title: str | None = Form(default=None, max_length=200, description="По умолчанию имя файла с расширением"),
 ):
     # FastAPI заменяет пустое поле формы на None; отличаем его от отсутствующего поля.
     if title is None and "title" in await request.form():
@@ -90,13 +90,15 @@ def _upload_metadata(space, user, file, title=None, authors=None, description=No
     file_type = Path(filename).suffix.lower().lstrip(".")
     if file_type not in FILE_TYPES:
         raise HTTPException(status_code=415, detail="Поддерживаются только PDF, DOCX и TXT")
-    material_title = (title if title is not None else Path(filename).stem).strip()
-    if not 1 <= len(material_title) <= 200:
+    material_title = (title if title is not None else filename).strip()
+    if any(ord(c) < 32 or ord(c) == 127 for c in material_title + (authors or "")) or "\x00" in (description or ""):
+        raise HTTPException(status_code=422, detail="Недопустимый символ в метаданных материала")
+    if not 1 <= len(material_title) <= 200 or (title is None and not Path(filename).stem.strip()):
         raise HTTPException(status_code=422, detail="Название должно содержать от 1 до 200 символов")
     return Material(
         space_id=space.id, subject_id=space.subject_id, user_id=user.id,
         is_public=space.is_public, title=material_title, file_type=file_type,
-        authors=(authors or "").strip() or None,
+        authors=(authors or "").strip() or "Не указан",
         description=(description or "").strip() or None,
     )
 
@@ -159,10 +161,18 @@ def upload_material(
     title: str | None = Depends(_get_upload_title),
     authors: str | None = Form(default=None, max_length=500),
     description: str | None = Form(default=None, max_length=5000),
+    subject_id: uuid.UUID | None = Form(default=None),
+    is_public: bool | None = Form(default=None),
     db: Session = Depends(get_db),
 ):
     space = _get_own_space(space_id, user, db, lock=True)
     material = _upload_metadata(space, user, file, title, authors, description)
+    if subject_id is not None:
+        if db.get(Subject, subject_id) is None:
+            raise HTTPException(status_code=422, detail="Предмет не найден")
+        material.subject_id = subject_id
+    if is_public is not None:
+        material.is_public = is_public
     created_paths = []
     try:
         db.add(material)
@@ -195,7 +205,9 @@ def upload_material(
     summary="Загрузить от 1 до 5 материалов в своё пространство одной пачкой",
     description=(
         "multipart/form-data: один space_id и повторяющееся поле files (PDF, DOCX, TXT). "
-        "Названия берутся из имён файлов без расширения; автор и предмет определяются сервером. "
+        "Названия берутся из имён файлов с расширением; автор определяется сервером. "
+        "Необязательные subject_id и is_public применяются ко всей пачке; "
+        "без них используются предмет и публичность выбранного пространства. "
         "Текущий лимит размера применяется к каждому файлу. Сохраняются либо все материалы, "
         "либо ни один: ошибка любого файла откатывает пачку и удаляет новые файлы. "
         "Дубли по содержимому проверяются внутри пачки и во всём каталоге. "
@@ -217,12 +229,21 @@ def upload_materials(
         json_schema_extra={"items": {"type": "string", "format": "binary"}},
     ),
     user: CurrentUser = Depends(get_current_user),
+    subject_id: uuid.UUID | None = Form(default=None),
+    is_public: bool | None = Form(default=None),
     db: Session = Depends(get_db),
 ):
     created_paths = []
     try:
         space = _get_own_space(space_id, user, db, lock=True)
+        if subject_id is not None and db.get(Subject, subject_id) is None:
+            raise HTTPException(status_code=422, detail="Предмет не найден")
         materials = [_upload_metadata(space, user, file) for file in files]
+        for material in materials:
+            if subject_id is not None:
+                material.subject_id = subject_id
+            if is_public is not None:
+                material.is_public = is_public
         db.add_all(materials)
         db.flush()
         prepared = [
@@ -379,12 +400,14 @@ def remove_material_from_space(
 @router.patch(
     "/api/v1/materials/{material_id}",
     response_model=MaterialRead,
-    summary="Изменить название и предмет своего материала",
+    summary="Изменить метаданные, пространство и публичность своего материала",
     description=(
-        "Автор в своём исходном пространстве передаёт title и/или subject_id. "
+        "Автор в своём исходном пространстве передаёт title, authors, subject_id, space_id и/или is_public. "
         "Пустое тело, null, лишние поля и несуществующий предмет запрещены. "
         "Изменяется оригинал, поэтому новые метаданные видны во всех его привязках. "
-        "Файл, автор, исходное пространство и его предмет не меняются."
+        "space_id переносит оригинал только в своё пространство. Сохранённые другими связи остаются. "
+        "Файл и автор не меняются; предмет материала изменяется только через subject_id. "
+        "Все переданные изменения сохраняются одной транзакцией."
     ),
     responses={
         401: {"description": "Требуется авторизация"},
@@ -401,19 +424,35 @@ def update_material(
     db: Session = Depends(get_db),
 ):
     try:
+        destination = (
+            _get_own_space(payload.space_id, user, db, lock=True)
+            if payload.space_id is not None else None
+        )
         row = db.execute(
             select(Material, Space.user_id).join(Space, Space.id == Material.space_id)
             .where(Material.id == material_id).with_for_update(of=Material)
+            .execution_options(populate_existing=True)
         ).one_or_none()
         if row is None:
             raise HTTPException(status_code=404, detail="Материал не найден")
         material, space_owner = row
         if material.user_id != user.id or space_owner != user.id:
             raise HTTPException(status_code=403, detail="Нет прав на изменение материала")
+        if destination is not None and material.space_id != destination.id:
+            # В новом исходном пространстве отдельная сохранённая связь избыточна.
+            db.execute(delete(SpaceMaterial).where(
+                SpaceMaterial.space_id == destination.id,
+                SpaceMaterial.material_id == material.id,
+            ))
+            material.space_id = destination.id
+        if payload.is_public is not None:
+            material.is_public = payload.is_public
         if payload.subject_id is not None:
             if db.get(Subject, payload.subject_id) is None:
                 raise HTTPException(status_code=422, detail="Предмет не найден")
             material.subject_id = payload.subject_id
+        if payload.authors is not None:
+            material.authors = payload.authors or "Не указан"
         if payload.title is not None:
             material.title = payload.title
         db.flush()
@@ -605,5 +644,5 @@ def _material_file_response(material: Material) -> FileResponse:
     return FileResponse(
         file_path,
         media_type=FILE_TYPES[material.file_type],
-        filename=f"{filename}.{material.file_type}",
+        filename=filename if filename.lower().endswith(f".{material.file_type}") else f"{filename}.{material.file_type}",
     )

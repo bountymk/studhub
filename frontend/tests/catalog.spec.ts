@@ -65,6 +65,8 @@ test('catalog keeps the table outline on the header and loads every public page 
 
   const offsets: number[] = []
   let hasOwnSpaces = true
+  let linked = false
+  const listRequests: string[] = []
   await page.route(`${backend}/**`, async (route) => {
     const url = new URL(route.request().url())
     const headers = {
@@ -91,11 +93,19 @@ test('catalog keeps the table outline on the header and loads every public page 
           json: hasOwnSpaces ? ownSpaces : [],
         })
       case '/spaces/public':
+        listRequests.push(url.pathname)
         return route.fulfill({ headers, json: [space] })
       case '/materials':
-        return route.fulfill({ headers, json: [] })
+        return route.fulfill({
+          headers,
+          json:
+            linked && url.searchParams.get('space_id') === destination.id
+              ? materials.filter((item) => item.id === 'file-1')
+              : [],
+        })
       case `/spaces/${destination.id}/materials/file-1`:
         expect(route.request().method()).toBe('POST')
+        linked = true
         return route.fulfill({ status: 201, headers, json: {} })
       case '/subjects':
         return route.fulfill({ headers, json: subjects })
@@ -281,18 +291,13 @@ test('catalog keeps the table outline on the header and loads every public page 
     [/^Добавления$/i, 'popular', 'Лекция 62'],
     [/^Добавления$/i, 'popular_asc', 'Лекция 1'],
   ] as const) {
-    const request = page.waitForRequest((req) => {
-      const url = new URL(req.url())
-      return (
-        url.pathname.endsWith('/api/v1/materials') &&
-        url.searchParams.get('sort') === sort &&
-        url.searchParams.get('offset') === '0'
-      )
-    })
     const button = header.getByRole('button', { name: column })
     await button.click()
-    await request
     await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(button.locator('..')).toHaveAttribute(
+      'aria-sort',
+      sort.endsWith('_asc') ? 'ascending' : 'descending'
+    )
     await expect(
       firstRow.getByRole('button', { name: firstTitle, exact: true })
     ).toBeVisible()

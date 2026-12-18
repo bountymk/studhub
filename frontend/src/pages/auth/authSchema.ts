@@ -1,8 +1,9 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
 z.config({ jitless: true })
 
-export const loginSchema = z.object({
+const loginSchema = z.object({
   email: z.string().min(1, 'Введите почту').email('Некорректная почта'),
   password: z.string().min(1, 'Введите пароль'),
 })
@@ -22,11 +23,11 @@ const mismatchError = {
   path: ['confirmPassword'],
 }
 
-export const registerSchema = loginSchema
+const registerSchema = loginSchema
   .extend({ password, confirmPassword })
   .refine(passwordsMatch, mismatchError)
 
-export const resetRequestSchema = z.object({
+const resetRequestSchema = z.object({
   email: z
     .string()
     .trim()
@@ -34,7 +35,7 @@ export const resetRequestSchema = z.object({
     .pipe(loginSchema.shape.email),
 })
 
-export const resetPasswordSchema = z
+const resetPasswordSchema = z
   .object({
     password: password
       .max(128, 'Максимум 128 символов')
@@ -48,6 +49,11 @@ export const resetPasswordSchema = z
     confirmPassword,
   })
   .refine(passwordsMatch, mismatchError)
+
+export const resolveLogin = zodResolver(loginSchema)
+export const resolveRegistration = zodResolver(registerSchema)
+export const resolveResetRequest = zodResolver(resetRequestSchema)
+export const resolveResetPassword = zodResolver(resetPasswordSchema)
 
 export type LoginForm = z.infer<typeof loginSchema>
 export type RegisterForm = z.infer<typeof registerSchema>

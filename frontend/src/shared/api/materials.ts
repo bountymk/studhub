@@ -61,8 +61,10 @@ export const getUploadOptions = () =>
 
 export const DATA_CHANGED_EVENT = 'studyhub:data-changed'
 
-export const notifyDataChanged = () =>
-  window.dispatchEvent(new Event(DATA_CHANGED_EVENT))
+export type WorkspaceChange = 'materials' | 'spaces' | 'subscriptions' | 'tests'
+
+export const notifyDataChanged = (kind: WorkspaceChange = 'materials') =>
+  window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: kind }))
 
 export function getMaterials(spaceId?: string, signal?: AbortSignal) {
   const query = spaceId ? `?space_id=${encodeURIComponent(spaceId)}` : ''
