@@ -438,6 +438,7 @@ export function CatalogPage() {
           {/* Фильтры и сортировка */}
           <div className={styles.toolbar}>
             <SubjectFilters
+              fill
               subjects={subjects}
               selected={activeFilter === 'Все' ? '' : activeFilter}
               onChange={(id) => handleFilterChange(id || 'Все')}

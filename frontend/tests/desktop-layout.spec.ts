@@ -212,6 +212,140 @@ async function expectMaterialColumns(table: Locator, inventory = false) {
   ).toBeLessThanOrEqual(1)
 }
 
+test('subject filters scroll horizontally without a scrollbar on both pages and in the public spaces dialog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await mockWorkspace(page)
+
+  async function scrollSubjects(scope: Page | Locator, index = 5) {
+    const filters = scope.getByRole('group', { name: 'Предметы', exact: true })
+    const list = filters.getByRole('group', { name: 'Список предметов' })
+    const fifth = list.getByRole('button', { name: tagNames[4], exact: true })
+    const next = list.getByRole('button', {
+      name: tagNames[index],
+      exact: true,
+    })
+    await expect(fifth).toBeInViewport({ ratio: 0.99 })
+    await expect(next).not.toBeInViewport()
+    await expect(list).toHaveCSS('scrollbar-width', 'none')
+
+    await list.hover()
+    const pageScroll = await page.evaluate(() => window.scrollY)
+    const distance =
+      (await next.boundingBox())!.x - (await list.boundingBox())!.x
+    await page.mouse.wheel(0, Math.ceil(distance))
+    await expect(next).toBeInViewport({ ratio: 0.99 })
+    expect(
+      await list.evaluate((element) => element.scrollLeft)
+    ).toBeGreaterThan(0)
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageScroll)
+    return { filters, list, next }
+  }
+
+  await page.goto('/catalog')
+  const last = tagNames.length - 1
+  const catalog = await scrollSubjects(page, last)
+  const filtersBounds = (await catalog.list.boundingBox())!
+  const sortBounds = (await page
+    .getByRole('button', { name: /^Сортировка:/ })
+    .boundingBox())!
+  expect(sortBounds.x - (filtersBounds.x + filtersBounds.width)).toBeCloseTo(
+    16,
+    0
+  )
+  const filteredRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return (
+      url.pathname === '/api/v1/materials' &&
+      url.searchParams.get('subject_id') === allSubjects[last].id
+    )
+  })
+  await catalog.next.click()
+  await filteredRequest
+  await expect(catalog.next).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    catalog.filters.getByRole('button', { name: 'Все', exact: true })
+  ).toBeInViewport()
+
+  await page.goto('/my-materials')
+  const inventory = await scrollSubjects(page, last)
+  const inventoryFilters = (await inventory.list.boundingBox())!
+  const inventoryList = (await page
+    .getByRole('region', { name: 'Список моих материалов' })
+    .boundingBox())!
+  expect(inventoryFilters.x + inventoryFilters.width).toBeCloseTo(
+    inventoryList.x + inventoryList.width,
+    0
+  )
+  await inventory.next.click()
+  await expect(inventory.next).toHaveAttribute('aria-pressed', 'true')
+
+  await page.goto('/spaces')
+  await page
+    .getByRole('button', { name: 'Добавить публичное пространство' })
+    .click()
+  const dialog = page.getByRole('dialog')
+  const publicSpaces = await scrollSubjects(dialog)
+  await publicSpaces.next.click()
+  await expect(
+    dialog.getByText('По вашему запросу ничего не найдено')
+  ).toBeVisible()
+})
+
+test('only the clicked copy of a carousel card opens its menu and outside clicks dismiss it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkspace(page)
+  const title = 'Конспект по физике'
+  await page.route('**/materials?space_id=' + space.id, (route) =>
+    route.fulfill({
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'authorization',
+      },
+      ...(route.request().method() === 'OPTIONS'
+        ? { status: 204 }
+        : {
+            json: materials
+              .slice(0, 2)
+              .map((material) => ({ ...material, title })),
+          }),
+    })
+  )
+
+  await page.goto(`/spaces/${space.id}`)
+  const carousel = page.getByRole('region', { name: 'Материалы пространства' })
+  const cards = carousel.getByRole('article')
+  await expect(cards).toHaveCount(3)
+  const left = cards.nth(0)
+  const right = cards.nth(2)
+  const leftMenu = left.getByRole('button', { name: `Меню материала ${title}` })
+  const rightMenu = right.getByRole('button', {
+    name: `Меню материала ${title}`,
+  })
+  const remove = { name: 'Удалить материал', exact: true }
+
+  await leftMenu.click()
+  await expect(left.getByRole('button', remove)).toBeVisible()
+  await expect(rightMenu).toHaveAttribute('aria-expanded', 'false')
+  await expect(carousel.getByRole('button', remove)).toHaveCount(1)
+
+  await rightMenu.click()
+  await expect(leftMenu).toHaveAttribute('aria-expanded', 'false')
+  await expect(right.getByRole('button', remove)).toBeVisible()
+  await page.getByRole('heading', { name: space.title, exact: true }).click()
+  await expect(rightMenu).toHaveAttribute('aria-expanded', 'false')
+  await expect(carousel.getByRole('button', remove)).toHaveCount(0)
+
+  await rightMenu.click()
+  await right.getByRole('button', remove).click()
+  await expect(
+    page.getByRole('alertdialog', { name: 'Удалить материал?' })
+  ).toBeVisible()
+})
+
 for (const viewport of [
   { width: 1920, height: 1080 },
   { width: 1440, height: 900 },

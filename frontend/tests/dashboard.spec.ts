@@ -179,6 +179,9 @@ test('aggregates recent data and opens a material or either kind of space', asyn
     if (path === '/spaces') {
       return route.fulfill({ headers, json: [ownSpace] })
     }
+    if (path === '/spaces/subscribed') {
+      return route.fulfill({ headers, json: [spaces[1]] })
+    }
     if (path === '/materials') {
       const source = url.searchParams.get('space_id')
       return route.fulfill({
@@ -424,6 +427,19 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   await expect(
     page.getByRole('button', { name: 'Удалить пространство' })
   ).toHaveCount(0)
+  const publicSpaceUrl = page.url()
+  await page
+    .getByRole('navigation', { name: 'Основная навигация' })
+    .getByRole('button', { name: 'Пространства', exact: true })
+    .click()
+  await page
+    .getByRole('button', { name: 'Открыть пространство: Компьютерные науки' })
+    .click()
+  await expect(page).toHaveURL(publicSpaceUrl)
+  await expect(
+    page.getByRole('heading', { name: 'Компьютерные науки' })
+  ).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Главная', exact: true }).click()
   await expect(

@@ -333,6 +333,7 @@ export function MyMaterialsPage() {
             ))}
           </div>
           <SubjectFilters
+            fill
             subjects={subjects}
             selected={subjectId}
             onChange={(id) => {

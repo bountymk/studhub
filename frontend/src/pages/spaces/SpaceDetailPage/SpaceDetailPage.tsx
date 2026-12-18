@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -88,13 +88,30 @@ export function SpaceDetailPage() {
   const [deletingMaterial, setDeletingMaterial] = useState<MaterialDto | null>(
     null
   )
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
+  const openMenuRef = useRef<HTMLDivElement>(null)
   const [isTestModalOpen, setIsTestModalOpen] = useState(false)
 
   const [slideDirection, setSlideDirection] = useState<'next' | 'previous'>(
     'next'
   )
   const [slideKey, setSlideKey] = useState(0)
+
+  useEffect(() => {
+    if (!openMenuKey) return
+
+    function closeOutside(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !openMenuRef.current?.contains(event.target)
+      ) {
+        setOpenMenuKey(null)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeOutside, true)
+    return () => document.removeEventListener('pointerdown', closeOutside, true)
+  }, [openMenuKey])
 
   const spaceQuery = useQuery({
     queryKey: isPublicView ? ['space', id, 'public'] : ['space', id],
@@ -388,7 +405,7 @@ export function SpaceDetailPage() {
     setSlideDirection(direction === 1 ? 'next' : 'previous')
     setSlideKey((current) => current + 1)
     setActiveMaterialId(allMaterials[nextIndex].id)
-    setOpenMenuId(null)
+    setOpenMenuKey(null)
   }
 
   if (spaceQuery.isLoading || materialsQuery.isLoading) {
@@ -568,6 +585,8 @@ export function SpaceDetailPage() {
                   >
                     {visibleMaterials.map(({ material, position }) => {
                       const format = materialFormat(material.file_type)
+                      const menuKey = `${position}:${material.id}`
+                      const isMenuOpen = openMenuKey === menuKey
                       const isOriginal = material.space_id === id
                       const canDeleteOriginal =
                         isOriginal &&
@@ -589,7 +608,7 @@ export function SpaceDetailPage() {
                                                         `}
                           data-format={format.toLowerCase()}
                           onClick={() => {
-                            setOpenMenuId(null)
+                            setOpenMenuKey(null)
                             setPreview(material)
                           }}
                         >
@@ -609,6 +628,7 @@ export function SpaceDetailPage() {
                                     className={styles.previewTitle}
                                     onClick={(event) => {
                                       event.stopPropagation()
+                                      setOpenMenuKey(null)
                                       setPreview(material)
                                     }}
                                   >
@@ -619,26 +639,27 @@ export function SpaceDetailPage() {
 
                               {!isPublicView &&
                                 (!isOriginal || canDeleteOriginal) && (
-                                  <div className={styles.menuWrapper}>
+                                  <div
+                                    ref={isMenuOpen ? openMenuRef : null}
+                                    className={styles.menuWrapper}
+                                  >
                                     <button
                                       type="button"
                                       className={styles.moreButton}
                                       aria-label={`Меню материала ${material.title}`}
-                                      aria-expanded={openMenuId === material.id}
+                                      aria-expanded={isMenuOpen}
                                       onClick={(event) => {
                                         event.stopPropagation()
 
-                                        setOpenMenuId((current) =>
-                                          current === material.id
-                                            ? null
-                                            : material.id
+                                        setOpenMenuKey((current) =>
+                                          current === menuKey ? null : menuKey
                                         )
                                       }}
                                     >
                                       <MoreVertical size={19} />
                                     </button>
 
-                                    {openMenuId === material.id && (
+                                    {isMenuOpen && (
                                       <div className={styles.contextMenu}>
                                         <button
                                           type="button"
@@ -647,7 +668,7 @@ export function SpaceDetailPage() {
                                           onClick={async (event) => {
                                             event.stopPropagation()
 
-                                            setOpenMenuId(null)
+                                            setOpenMenuKey(null)
 
                                             if (canDeleteOriginal) {
                                               setDeletingMaterial(material)
