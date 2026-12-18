@@ -25,6 +25,7 @@ import { Header } from '@/components/Header/Header'
 import { MaterialPreview, SpacePreview } from '@/shared/ui/lazyDialogs'
 import { ApiError } from '@/shared/api/http'
 import { useSession } from '@/shared/auth/useSession'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { notifyMaterialAdded, toast } from '@/shared/ui/toasts'
 import {
@@ -94,6 +95,10 @@ export function CatalogPage() {
   const subjectList = useQuery(subjectsQuery)
   const ownSpaces = ownSpacesQuery.data ?? emptySpaces
   const subjects = subjectList.data ?? emptySubjects
+  useErrorToast(
+    subjectList.error ?? publicSpaces.error ?? subscribedSpaces.error,
+    'Не удалось загрузить предметы и пространства каталога'
+  )
 
   const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')

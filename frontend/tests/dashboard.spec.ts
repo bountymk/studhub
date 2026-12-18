@@ -592,11 +592,15 @@ test('recovers from API errors and shows empty sections with working actions', a
   })
 
   await page.goto('/')
-  await expect(page.getByRole('alert')).toHaveText(
+  const notice = page.locator('[data-tone="error"]').filter({
+    hasText: 'Не удалось загрузить главную страницу',
+  })
+  await expect(notice).toContainText(
     'Не удалось получить данные главного экрана'
   )
   await expect(page.getByText('У вас пока нет пространств')).toHaveCount(0)
   await page.getByRole('button', { name: 'Повторить' }).click()
+  await notice.getByRole('button', { name: /Закрыть уведомление/ }).click()
   await expect(page.getByText('У вас пока нет пространств')).toBeVisible()
   await expect(
     page.getByText('Здесь появятся ваши недавние материалы')

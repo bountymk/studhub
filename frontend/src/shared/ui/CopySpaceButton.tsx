@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react'
 import type { SpaceDto } from '@/shared/api/spaces'
 import { ownSpacesQueryOptions } from '@/shared/workspaceQueries'
 import { useSession } from '@/shared/auth/useSession'
+import { useErrorToast } from './errorNoticeEvents'
 import styles from './Preview.module.scss'
 import menuStyles from './SpaceMenu.module.scss'
 
@@ -73,6 +74,10 @@ function CopySpaceMenu({
   const spaces = useQuery({
     ...ownSpacesQueryOptions(session?.user.id),
   })
+  useErrorToast(
+    spaces.error,
+    'Не удалось загрузить пространства для копирования'
+  )
   const options = spaces.data?.filter((item) => item.id !== sourceId) ?? []
 
   useLayoutEffect(() => {

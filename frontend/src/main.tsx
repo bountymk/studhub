@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import '@/shared/styles/global.scss'
 import { App } from './App'
-import { supabase } from '@/shared/api/supabase'
+import { supabase, takeAuthFeedback } from '@/shared/api/supabase'
 import {
   DATA_CHANGED_EVENT,
   type WorkspaceChange,
 } from '@/shared/api/materials'
 import { ToastViewport } from '@/shared/ui/ToastViewport'
+import { toast } from '@/shared/ui/toasts'
 import { ActionDialogViewport } from '@/shared/ui/ActionDialogViewport'
 
 import '@fontsource-variable/inter'
@@ -79,6 +80,25 @@ if (import.meta.hot) {
     authListener.subscription.unsubscribe()
     window.removeEventListener(DATA_CHANGED_EVENT, refreshWorkspace)
   })
+}
+
+// Read the sign-out result once after the new document loads.
+if (window.location.pathname === '/auth') {
+  switch (takeAuthFeedback()) {
+    case 'signed-out':
+      toast.success('Вы вышли из аккаунта')
+      break
+    case 'signed-out-locally':
+      toast.warning('Вы вышли из аккаунта на этом устройстве', {
+        description: 'Сервер не подтвердил завершение сессии.',
+      })
+      break
+    case 'password-changed':
+      toast.success('Пароль изменён', {
+        description: 'Войдите с новым паролем.',
+      })
+      break
+  }
 }
 
 createRoot(document.getElementById('root')!).render(

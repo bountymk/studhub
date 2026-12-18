@@ -30,7 +30,7 @@ import { CopySpaceButton } from './CopySpaceButton'
 import { MaterialPreview } from './lazyDialogs'
 import { Modal } from './Modal'
 import styles from './Preview.module.scss'
-import { showError } from './errorNoticeEvents'
+import { showError, useErrorToast } from './errorNoticeEvents'
 
 const filesPerSlide = 3
 
@@ -92,13 +92,20 @@ export function SpacePreview({
     mutationFn: async () => {
       try {
         await subscribe(space.id)
+        return true
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 409) throw error
+        return false
       }
     },
-    onSuccess: () => {
+    onSuccess: (added) => {
       notifyDataChanged('subscriptions')
-      toast.success('Пространство добавлено')
+      if (added)
+        toast.success('Пространство добавлено', { description: space.title })
+      else
+        toast.warning('Пространство уже добавлено', {
+          description: space.title,
+        })
     },
     onError: (error) =>
       showError(error.message, 'Не удалось добавить пространство'),
@@ -169,6 +176,7 @@ export function SpacePreview({
     gcTime: 0,
     retry: false,
   })
+  useErrorToast(preview.error, 'Не удалось загрузить предпросмотр пространства')
   const details = preview.data?.pages[0]
   const summaryStatus =
     details && 'summary_status' in details ? details.summary_status : undefined
@@ -297,7 +305,7 @@ export function SpacePreview({
           {preview.isPending && <p role="status">Загрузка предпросмотра…</p>}
           {preview.isLoadingError && (
             <div className={styles.previewError}>
-              <p role="alert">{preview.error.message}</p>
+              <p>{preview.error.message}</p>
               <button type="button" onClick={() => void preview.refetch()}>
                 Повторить загрузку
               </button>

@@ -17,7 +17,7 @@ import { toast } from '@/shared/ui/toasts'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview } from '@/shared/ui/lazyDialogs'
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import { showError, useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { confirmAction, promptSpaceName } from '@/shared/ui/actionDialogs'
 import {
   exportSpaceSummary,
@@ -194,28 +194,18 @@ export function SpaceDetailPage() {
     ]
   }, [allMaterials, activeIndex])
 
-  useEffect(() => {
-    if (spaceQuery.isError) {
-      showError(
-        spaceQuery.error instanceof Error
-          ? spaceQuery.error.message
-          : 'Не удалось загрузить пространство'
-      )
-    }
-  }, [spaceQuery.isError, spaceQuery.error])
-
-  useEffect(() => {
-    if (materialsQuery.isError) {
-      showError(
-        materialsQuery.error.message || 'Не удалось загрузить материалы'
-      )
-    }
-  }, [materialsQuery.isError, materialsQuery.error])
+  useErrorToast(spaceQuery.error, 'Не удалось загрузить пространство')
+  useErrorToast(
+    materialsQuery.error,
+    'Не удалось загрузить материалы пространства'
+  )
 
   const summaryMutation = useMutation({
     mutationFn: () => generateSpaceSummary(id!),
     onMutate: () => {
-      toast.info('Генерация ИИ-выжимки запущена')
+      toast.info('Генерация ИИ-выжимки запущена', {
+        description: 'Выжимка появится в этом пространстве после обработки.',
+      })
     },
 
     onSuccess: (result) => {
@@ -241,6 +231,11 @@ export function SpaceDetailPage() {
         types: settings.questionTypes,
         difficulty: settings.difficulty,
       }),
+    onMutate: () => {
+      toast.info('Генерация теста запущена', {
+        description: 'Тест появится в списке после обработки.',
+      })
+    },
 
     onSuccess: async () => {
       setIsTestModalOpen(false)
@@ -381,9 +376,11 @@ export function SpaceDetailPage() {
       anchor.click()
 
       setTimeout(() => URL.revokeObjectURL(url), 1000)
+      toast.success('Скачивание выжимки началось')
     } catch (error) {
       showError(
-        error instanceof Error ? error.message : 'Не удалось скачать выжимку'
+        error instanceof Error ? error.message : 'Повторите попытку.',
+        'Не удалось скачать выжимку'
       )
     }
   }

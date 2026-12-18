@@ -8,6 +8,7 @@ import {
 } from '@/shared/workspaceQueries'
 import { subjectLook } from '@/shared/subjects'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { SpacePreview } from '@/shared/ui/lazyDialogs'
 import styles from './AddPublicSpace.module.scss'
 
@@ -36,6 +37,10 @@ export function AddPublicSpace({
     enabled: isOpen,
   })
   const [preview, setPreview] = useState<SpaceDto | null>(null)
+  useErrorToast(
+    isOpen ? error : null,
+    'Не удалось загрузить публичные пространства'
+  )
 
   const filters = useMemo(
     () => ['Все', ...subjects.map((s) => s.name)],

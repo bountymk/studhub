@@ -17,6 +17,7 @@ import { useWorkspaceData } from '@/shared/useWorkspaceData'
 import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { confirmAction } from '@/shared/ui/actionDialogs'
 import { toast } from '@/shared/ui/toasts'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { notifyDataChanged } from '@/shared/api/materials'
 import styles from './SpacesPage.module.scss'
 
@@ -41,6 +42,7 @@ export function SpacesPage() {
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
   const { spaces, subjects, loading, error: loadError } = useWorkspaceData()
+  useErrorToast(loadError, 'Не удалось загрузить пространства')
 
   const subjectNames = useMemo(
     () => new Map(subjects.map((subject) => [subject.id, subject.name])),

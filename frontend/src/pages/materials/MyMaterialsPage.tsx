@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, Folder, Lock, LockOpen, Pencil, Plus, Trash2 } from 'lucide-react'
-import { toast } from '@/shared/ui/toasts'
+import { dismissToast, toast } from '@/shared/ui/toasts'
+import { ApiError } from '@/shared/api/http'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { Header } from '@/components/Header/Header'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import {
@@ -79,6 +81,8 @@ export function MyMaterialsPage() {
   const [editing, setEditing] = useState<MaterialDto | null>(null)
   const [deleting, setDeleting] = useState<MaterialDto | null>(null)
   const [privacyPending, setPrivacyPending] = useState<Set<string>>(new Set())
+  const privacyRequests = useRef(new Set<string>())
+  const privacyErrors = useRef(new Map<string, number>())
   const [subjectId, setSubjectId] = useState('')
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
@@ -121,6 +125,7 @@ export function MyMaterialsPage() {
   const loading =
     materialsQuery.isPending || spacesQuery.isPending || subjectList.isPending
   const error = materialsQuery.error ?? spacesQuery.error ?? subjectList.error
+  useErrorToast(error, 'Не удалось загрузить мои материалы')
   const noMaterials = !loading && !error && ownMaterials.length === 0
   const hasMore = !loading && !error && visible.length > rowLimit
   const publicSpacesInView = [
@@ -190,24 +195,57 @@ export function MyMaterialsPage() {
     toast.success('Изменения сохранены')
   }
 
-  async function handlePrivacyChange(material: MaterialDto) {
-    if (privacyPending.has(material.id)) return
-    setPrivacyPending((current) => new Set(current).add(material.id))
+  async function handlePrivacyChange(materialId: string, isPublic: boolean) {
+    const material = queryClient
+      .getQueryData<MaterialDto[]>(ownMaterialsQueryKey(userId))
+      ?.find(({ id }) => id === materialId)
+    if (
+      !material ||
+      material.is_public === isPublic ||
+      privacyRequests.current.has(materialId)
+    )
+      return
+
+    const previousError = privacyErrors.current.get(materialId)
+    if (previousError !== undefined) dismissToast(previousError)
+    privacyErrors.current.delete(materialId)
+    privacyRequests.current.add(materialId)
+    setPrivacyPending((current) => new Set(current).add(materialId))
     try {
-      const updated = await updateMaterialPrivacy(
-        material.id,
-        !material.is_public
-      )
+      const updated = await updateMaterialPrivacy(materialId, isPublic)
       await cacheMaterial(updated)
-      toast.success('Видимость материала изменена')
+      toast.success('Видимость материала изменена', {
+        description: updated.is_public
+          ? `«${updated.title}» теперь виден в общем каталоге.`
+          : `«${updated.title}» скрыт из общего каталога.`,
+      })
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Не удалось изменить видимость'
+      const canRetry =
+        error instanceof ApiError && (error.status === 0 || error.status >= 500)
+      const id = toast.error(
+        error instanceof ApiError && error.status === 0
+          ? 'Ошибка сети: не удалось обновить приватность'
+          : 'Не удалось обновить приватность',
+        {
+          description: canRetry
+            ? 'В интерфейсе сохранён прежний статус материала.'
+            : error instanceof Error
+              ? error.message
+              : undefined,
+          action: canRetry
+            ? {
+                label: 'Повторить',
+                onClick: () => void handlePrivacyChange(materialId, isPublic),
+              }
+            : undefined,
+        }
       )
+      privacyErrors.current.set(materialId, id)
     } finally {
+      privacyRequests.current.delete(materialId)
       setPrivacyPending((current) => {
         const next = new Set(current)
-        next.delete(material.id)
+        next.delete(materialId)
         return next
       })
     }
@@ -398,7 +436,9 @@ export function MyMaterialsPage() {
                             aria-checked={isPublic}
                             disabled={privacyPending.has(material.id)}
                             aria-busy={privacyPending.has(material.id)}
-                            onClick={() => void handlePrivacyChange(material)}
+                            onClick={() =>
+                              void handlePrivacyChange(material.id, !isPublic)
+                            }
                           />
                           <Lock size={12} aria-hidden="true" />
                         </div>

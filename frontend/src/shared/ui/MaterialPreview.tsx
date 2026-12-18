@@ -27,7 +27,8 @@ import type { SpaceDto } from '@/shared/api/spaces'
 import { Modal } from './Modal'
 import { MaterialPdfPage } from './MaterialPdfPage'
 import { MaterialSpaceMenu } from './MaterialSpaceMenu'
-import { showError } from './errorNoticeEvents'
+import { showError, showMaterialAccessError } from './errorNoticeEvents'
+import { toast } from './toasts'
 import styles from './MaterialPreview.module.scss'
 
 type Preview =
@@ -197,12 +198,9 @@ function MaterialPreviewDialog({
       if (signal.aborted) return
       const error = previewError(reason)
       setPreview(error)
-      showError(
-        error.message,
-        error.status === 403 || error.status === 404
-          ? `Нет доступа к материалу (${error.status})`
-          : 'Не удалось открыть материал'
-      )
+      if (error.status === 403 || error.status === 404)
+        showMaterialAccessError(error.status)
+      else showError(error.message, 'Не удалось открыть материал')
     }
 
     async function load() {
@@ -248,6 +246,7 @@ function MaterialPreviewDialog({
             kind: 'error',
             message: 'Предпросмотр этого файла недоступен.',
           })
+          toast.warning('Предпросмотр этого файла недоступен')
         }
       } catch (reason) {
         reportError(rangeFailure ?? reason)
@@ -317,6 +316,7 @@ function MaterialPreviewDialog({
       kind: 'error',
       message: 'Не удалось отобразить страницу PDF.',
     })
+    toast.error('Не удалось отобразить страницу PDF')
   }, [])
 
   function goToPage(value: number) {
@@ -332,6 +332,8 @@ function MaterialPreviewDialog({
     setDownloading(true)
     try {
       await downloadMaterial(material, controller.signal)
+      if (!controller.signal.aborted)
+        toast.success('Скачивание началось', { description: material.title })
     } catch (reason) {
       if (controller.signal.aborted) return
       if (
@@ -340,6 +342,7 @@ function MaterialPreviewDialog({
       ) {
         setShowSpaces(false)
         setPreview(previewError(reason))
+        showMaterialAccessError(reason.status)
       } else {
         showError(
           reason instanceof Error ? reason.message : 'Повторите попытку',

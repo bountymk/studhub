@@ -1,9 +1,14 @@
-import { showError } from '@/shared/ui/errorNoticeEvents'
+import {
+  showError,
+  showMaterialAccessError,
+  useErrorToast,
+} from '@/shared/ui/errorNoticeEvents'
+import { toast } from '@/shared/ui/toasts'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, Check, X } from 'lucide-react'
-import { apiBlob } from '@/shared/api/http'
+import { apiBlob, ApiError } from '@/shared/api/http'
 import {
   getTest,
   getTestAttempt,
@@ -123,7 +128,9 @@ function AnswerReview({
 async function openSource(source: NonNullable<QuestionReview['source']>) {
   const windowRef = window.open('about:blank', '_blank')
   if (!windowRef) {
-    showError('Разрешите открытие новой вкладки для просмотра материала')
+    toast.warning('Браузер заблокировал новую вкладку', {
+      description: 'Разрешите всплывающие окна, чтобы открыть материал.',
+    })
     return
   }
   windowRef.opener = null
@@ -138,9 +145,19 @@ async function openSource(source: NonNullable<QuestionReview['source']>) {
     const objectUrl = URL.createObjectURL(blob)
     windowRef.location.replace(page ? `${objectUrl}#page=${page}` : objectUrl)
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
-  } catch {
+  } catch (error) {
     windowRef.close()
-    showError('Не удалось открыть материал')
+    if (
+      error instanceof ApiError &&
+      (error.status === 403 || error.status === 404)
+    ) {
+      showMaterialAccessError(error.status)
+    } else {
+      showError(
+        error instanceof Error ? error.message : 'Повторите попытку.',
+        'Не удалось открыть материал'
+      )
+    }
   }
 }
 
@@ -161,6 +178,10 @@ export function TestResultsPage() {
     queryFn: ({ signal }) => getTest(testId!, signal),
     enabled: Boolean(testId),
   })
+  useErrorToast(
+    attempt.error ?? test.error,
+    'Не удалось открыть результаты теста'
+  )
   if (!attempt.data || !test.data) {
     return (
       <TestLayout isResult>

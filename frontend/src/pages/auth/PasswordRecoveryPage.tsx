@@ -4,6 +4,8 @@ import { useForm } from 'react-hook-form'
 import { Button } from '@/shared/ui/Button'
 import { Input } from '@/shared/ui/Input'
 import { ApiError } from '@/shared/api/http'
+import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
+import { toast } from '@/shared/ui/toasts'
 import {
   confirmPasswordReset,
   recovery,
@@ -46,13 +48,14 @@ export function PasswordResetRequestPage() {
     try {
       const result = await requestPasswordReset(email)
       setMessage(result.message)
-    } catch (error) {
-      form.setError('root', {
-        message:
-          error instanceof ApiError
-            ? error.message
-            : 'Не удалось отправить запрос',
+      toast.info('Запрос на восстановление принят', {
+        description: result.message,
       })
+    } catch (error) {
+      const description =
+        error instanceof ApiError ? error.message : 'Повторите попытку.'
+      form.setError('root', { message: description })
+      toast.error('Не удалось отправить запрос', { description })
     }
   }
 
@@ -72,15 +75,11 @@ export function PasswordResetRequestPage() {
           {...form.register('email')}
         />
         {form.formState.errors.root && (
-          <p role="alert" className={styles.formError}>
+          <p className={styles.formError}>
             {form.formState.errors.root.message}
           </p>
         )}
-        {message && (
-          <p className={styles.success} role="status">
-            {message}
-          </p>
-        )}
+        {message && <p className={styles.success}>{message}</p>}
         <Button
           type="submit"
           size="lg"
@@ -96,6 +95,10 @@ export function PasswordResetRequestPage() {
 
 export function PasswordResetConfirmPage() {
   const [state, setState] = useState(use(recovery))
+  useErrorToast(
+    'error' in state ? state.error : null,
+    'Ссылка восстановления недоступна'
+  )
   const form = useForm<ResetPasswordForm>({
     resolver: async (...args) =>
       (await import('./authSchema')).resolveResetPassword(...args),
@@ -114,12 +117,10 @@ export function PasswordResetConfirmPage() {
         })
         return
       }
-      form.setError('root', {
-        message:
-          error instanceof ApiError
-            ? error.message
-            : 'Не удалось изменить пароль',
-      })
+      const description =
+        error instanceof ApiError ? error.message : 'Повторите попытку.'
+      form.setError('root', { message: description })
+      toast.error('Не удалось изменить пароль', { description })
       return
     }
     form.reset()
@@ -130,9 +131,7 @@ export function PasswordResetConfirmPage() {
     <RecoveryLayout title="Новый пароль">
       {'error' in state ? (
         <>
-          <p role="alert" className={styles.formError}>
-            {state.error}
-          </p>
+          <p className={styles.formError}>{state.error}</p>
           <Link className={styles.recoveryLink} to="/auth/forgot-password">
             Запросить новое письмо
           </Link>
@@ -160,7 +159,7 @@ export function PasswordResetConfirmPage() {
             {...form.register('confirmPassword')}
           />
           {form.formState.errors.root && (
-            <p role="alert" className={styles.formError}>
+            <p className={styles.formError}>
               {form.formState.errors.root.message}
             </p>
           )}
