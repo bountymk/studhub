@@ -2637,3 +2637,149 @@ test('password recovery uses real StudyHub API and gateway with only the provide
   expect(after.requests).toBe(before.requests + 1)
   expect(after.updates).toBe(before.updates + 1)
 })
+
+test('QA-94 full learning cycle with material reuse', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000)
+  const auth = await login(page, request)
+  const originalSpace = await createSpace(
+    request,
+    auth.access_token,
+    'QA-94 Источник'
+  )
+  const spaceTitle = 'QA-94 Цикл обучения'
+  const filename = 'qa94-transactions.txt'
+  const content = 'Транзакция выполняется целиком или откатывается. QA-94.'
+
+  await page.getByRole('button', { name: 'Пространства', exact: true }).click()
+  await page.getByRole('button', { name: 'Создать новое пространство' }).click()
+  await page.getByLabel('Название пространства').fill(spaceTitle)
+  const created = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/spaces' &&
+      response.request().method() === 'POST'
+  )
+  await page
+    .getByRole('button', { name: 'Создать пространство', exact: true })
+    .click()
+  const spaceResponse = await created
+  expect(spaceResponse.status()).toBe(201)
+  const space = await spaceResponse.json()
+
+  const upload = await openUpload(page, originalSpace.id, filename, content)
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/spaces/${originalSpace.id}/materials`) &&
+      response.request().method() === 'POST'
+  )
+  await upload
+    .getByRole('button', { name: 'Загрузить материал', exact: true })
+    .click()
+  const uploadResponse = await uploaded
+  expect(uploadResponse.status()).toBe(201)
+  const material = await uploadResponse.json()
+  await expect(upload).toHaveCount(0)
+
+  const reuse = await openUpload(page, space.id, 'qa94-copy.txt', content)
+  await expect(
+    reuse.getByText('Файл с таким содержимым уже загружен.')
+  ).toBeVisible()
+  await reuse
+    .getByRole('button', { name: 'Добавить из каталога', exact: true })
+    .click()
+  await expect(reuse).toHaveCount(0)
+
+  const headers = { Authorization: `Bearer ${auth.access_token}` }
+  const linked = await request.get(
+    `${backend}/materials?space_id=${space.id}`,
+    { headers }
+  )
+  expect(linked.status()).toBe(200)
+  expect(await linked.json()).toMatchObject([
+    { id: material.id, title: filename },
+  ])
+
+  await page.goto(`/spaces/${space.id}`)
+  await expect(
+    page.getByRole('heading', { name: spaceTitle, exact: true })
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Материалы пространства' })
+      .getByRole('button', { name: filename, exact: true })
+  ).toBeVisible()
+
+  const summaryQueued = page.waitForResponse((response) =>
+    response.url().endsWith(`/spaces/${space.id}/summary/jobs`)
+  )
+  await page
+    .getByRole('button', { name: 'Сгенерировать выжимку', exact: true })
+    .click()
+  expect((await summaryQueued).status()).toBe(202)
+  await expect(page.getByText('Важный тезис.', { exact: false })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Важный тезис.', { exact: false })).toBeVisible()
+
+  await page
+    .getByRole('button', { name: '+ Сгенерировать тест', exact: true })
+    .click()
+  const settings = page.getByRole('dialog', { name: 'Генерация теста' })
+  await settings.getByRole('button', { name: '5', exact: true }).click()
+  await settings
+    .getByRole('checkbox', { name: 'Множественный выбор' })
+    .uncheck()
+  await settings
+    .getByRole('checkbox', { name: 'Сопоставление элементов' })
+    .uncheck()
+
+  const testGenerated = page.waitForResponse((response) =>
+    response.url().endsWith(`/spaces/${space.id}/tests/generate`)
+  )
+  await settings
+    .getByRole('button', { name: 'Сгенерировать тест', exact: true })
+    .click()
+  const testResponse = await testGenerated
+  expect(testResponse.status()).toBe(200)
+  expect(testResponse.request().postDataJSON()).toMatchObject({
+    material_ids: [material.id],
+    count: 5,
+    types: ['single'],
+  })
+  await page.getByRole('button', { name: 'Пройти тест', exact: true }).click()
+
+  for (let question = 0; question < 5; question++) {
+    await page
+      .getByRole('radio', { name: question === 4 ? 'b' : 'a', exact: true })
+      .check()
+    if (question < 4) {
+      await page.getByRole('button', { name: 'Следующий вопрос' }).click()
+    }
+  }
+
+  await page
+    .getByRole('button', { name: 'Завершить тест', exact: true })
+    .first()
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Завершить тест?' })
+    .getByRole('button', { name: 'Отправить ответы' })
+    .click()
+  await expect(page).toHaveURL(/\/test-attempts\//)
+  await expect(
+    page.getByRole('heading', { name: 'Результаты тестирования' })
+  ).toBeVisible()
+  await expect(page.getByText('8 из 10 баллов', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('8 из 10 баллов', { exact: true })).toBeVisible()
+
+  await page.goto('/my-materials')
+  await expect(
+    page.getByRole('heading', { name: 'Мои материалы' })
+  ).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: filename })).toHaveCount(
+    1
+  )
+  await expect(page.getByText('qa94-copy.txt', { exact: true })).toHaveCount(0)
+})
