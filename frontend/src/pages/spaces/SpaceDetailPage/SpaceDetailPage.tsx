@@ -82,7 +82,6 @@ export function SpaceDetailPage() {
   const { session } = useSession()
   const userId = session?.user.id
 
-  const [search, setSearch] = useState('')
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null)
   const [preview, setPreview] = useState<MaterialDto | null>(null)
   const [deletingMaterial, setDeletingMaterial] = useState<MaterialDto | null>(
@@ -413,11 +412,7 @@ export function SpaceDetailPage() {
       <div className={styles.dashboard}>
         <Sidebar />
         <main className={styles.main}>
-          <Header
-            search={search}
-            onSearchChange={setSearch}
-            showGreeting={false}
-          />
+          <Header />
           <SpaceSkeleton />
         </main>
       </div>
@@ -429,11 +424,7 @@ export function SpaceDetailPage() {
       <div className={styles.dashboard}>
         <Sidebar />
         <main className={styles.main}>
-          <Header
-            search={search}
-            onSearchChange={setSearch}
-            showGreeting={false}
-          />
+          <Header />
           <div className={styles.errorState}>
             <p>
               {spaceQuery.error instanceof Error
@@ -457,13 +448,7 @@ export function SpaceDetailPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header
-          search={search}
-          onSearchChange={setSearch}
-          showGreeting={false}
-        />
-
-        <div className={styles.content}>
+        <Header>
           <section className={styles.topBar}>
             <div className={styles.titleGroup}>
               <button
@@ -546,7 +531,9 @@ export function SpaceDetailPage() {
               </div>
             )}
           </section>
+        </Header>
 
+        <div className={styles.content}>
           {/* Карусель материалов */}
 
           <section

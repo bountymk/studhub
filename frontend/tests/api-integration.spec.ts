@@ -194,7 +194,7 @@ async function login(page: Page, request: APIRequestContext) {
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(
-    page.getByRole('heading', { name: 'Ваши предметные пространства' })
+    page.getByRole('heading', { name: 'Последние открытые пространства' })
   ).toBeVisible()
   return data
 }
@@ -849,12 +849,9 @@ test('catalog scrolls, searches, previews, links and downloads materials', async
   ).toBeVisible()
   await page
     .getByRole('button', {
-      name: 'Сортировка: По дате загрузки',
+      name: 'Название материала',
       exact: true,
     })
-    .click()
-  await page
-    .getByRole('button', { name: 'По названию (А — Я)', exact: true })
     .click()
   await expect(
     page.getByText('Публичный материал 00', { exact: true })
@@ -2632,7 +2629,7 @@ test('password recovery uses real StudyHub API and gateway with only the provide
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect(
-    page.getByRole('heading', { name: 'Ваши предметные пространства' })
+    page.getByRole('heading', { name: 'Последние открытые пространства' })
   ).toBeVisible()
   const after = await (
     await request.get(`${backend}/__test__/recovery-state`)

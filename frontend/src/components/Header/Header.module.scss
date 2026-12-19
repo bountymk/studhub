@@ -8,6 +8,15 @@
   min-height: 60px;
 }
 
+.header[data-compact] {
+  min-height: 0;
+
+  > .profileMenu {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+  }
+}
+
 .search {
   display: flex;
   flex: 0 0 auto;

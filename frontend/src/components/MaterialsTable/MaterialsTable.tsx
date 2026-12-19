@@ -1,7 +1,19 @@
 import { useRef, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Calendar, Lock, Plus, Users } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowDownUp,
+  ArrowUp,
+  Calendar,
+  Lock,
+  Plus,
+  Users,
+} from 'lucide-react'
 import { materialFormat, type MaterialDto } from '@/shared/api/materials'
 import { formatSize } from '@/shared/lib/formatSize'
+import type {
+  MaterialSortColumn,
+  SortDirection,
+} from '@/shared/lib/materialSort'
 import { subjectLook } from '@/shared/subjects'
 import styles from './MaterialsTable.module.scss'
 
@@ -18,13 +30,20 @@ const columns = [
   ['actions', 'Действия'],
 ] as const
 
-export type MaterialSortColumn = 'date' | 'size' | 'additions'
-
 interface ColumnSort {
-  direction?: 'ascending' | 'descending'
+  direction?: SortDirection
   onClick: () => void
   disabled?: boolean
 }
+
+type ColumnKey = (typeof columns)[number][0]
+
+const sortTitles: Partial<Record<ColumnKey, string>> = {
+  title: 'Сортировать по названию',
+  size: 'Сортировать по размеру файла',
+  access: 'Сортировать по приватности пространства',
+}
+const sortIconsByDirection = { ascending: ArrowUp, descending: ArrowDown }
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
@@ -45,6 +64,8 @@ export function MaterialsTable({
   inventory?: boolean
   busy?: boolean
 }) {
+  const columnSorts: Partial<Record<ColumnKey, ColumnSort>> | undefined = sorts
+
   return (
     <div className={styles.frame} data-inventory={inventory || undefined}>
       <table
@@ -57,12 +78,10 @@ export function MaterialsTable({
           <tr role="row" className={styles.tableHeader}>
             {columns.map(([key, title]) => {
               if (key === 'access' && !inventory) return null
-              const sort =
-                key === 'date' || key === 'size' || key === 'additions'
-                  ? sorts?.[key]
-                  : undefined
-              const SortIcon =
-                sort?.direction === 'ascending' ? ArrowUp : ArrowDown
+              const sort = columnSorts?.[key]
+              const SortIcon = sort?.direction
+                ? sortIconsByDirection[sort.direction]
+                : ArrowDownUp
               return (
                 <th
                   key={key}
@@ -78,11 +97,7 @@ export function MaterialsTable({
                       disabled={sort.disabled}
                       aria-pressed={Boolean(sort.direction)}
                       onClick={sort.onClick}
-                      title={
-                        key === 'size'
-                          ? 'Сортировать по размеру файла'
-                          : undefined
-                      }
+                      title={sortTitles[key]}
                     >
                       {title}
                       <SortIcon size={10} aria-hidden="true" />
@@ -143,12 +158,15 @@ export function MaterialRow({
   const titleButton = useRef<HTMLButtonElement>(null)
   const format = materialFormat(material.file_type)
   const size = file_size_bytes == null ? undefined : formatSize(file_size_bytes)
-  const author = authors?.trim()
-  const initials = author
-    ?.split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
+  const author = authors?.trim() || 'Не указан'
+  const initials =
+    author.toLocaleLowerCase('ru') === 'не указан'
+      ? '-'
+      : author
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => part[0])
+          .join('')
   const { icon: SpaceIcon, theme: spaceTheme } = subjectLook(spaceSubject)
   const { theme: subjectTheme } = subjectLook(subject)
   const spaceContent = (
@@ -209,13 +227,11 @@ export function MaterialRow({
       </td>
       <td role="cell" data-column="author">
         <div className={styles.authorCol}>
-          {initials && (
-            <span className={styles.avatar} aria-hidden="true">
-              {initials}
-            </span>
-          )}
+          <span className={styles.avatar} aria-hidden="true">
+            {initials}
+          </span>
           <span className={styles.authorName} title={author}>
-            {author || '—'}
+            {author}
           </span>
         </div>
       </td>

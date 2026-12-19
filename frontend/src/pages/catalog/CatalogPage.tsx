@@ -12,7 +12,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronDown, Check, ListFilter } from 'lucide-react'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
 import { Header } from '@/components/Header/Header'
 import { MaterialPreview, SpacePreview } from '@/shared/ui/lazyDialogs'
@@ -33,6 +32,13 @@ import {
 } from '@/shared/api/materials'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import {
+  defaultMaterialSort,
+  materialSortColumns,
+  nextMaterialSort,
+  type MaterialSort,
+  type SortDirection,
+} from '@/shared/lib/materialSort'
+import {
   AddMaterialButton,
   MaterialRow,
   MaterialsTable,
@@ -48,56 +54,26 @@ import {
 import { CatalogMaterialLinkMenu } from './CatalogMaterialLinkMenu'
 import styles from './CatalogPage.module.scss'
 
-type SortType = CatalogSort
-
 const emptySpaces: SpaceDto[] = []
 const emptySubjects: SubjectDto[] = []
 
-const sortGroups = [
-  [
-    {
-      value: 'date_desc',
-      label: 'По дате загрузки (сначала новые)',
-      caption: 'По дате загрузки',
-    },
-    {
-      value: 'date_asc',
-      label: 'По дате загрузки (сначала старые)',
-      caption: 'По дате загрузки',
-    },
-  ],
-  [
-    {
-      value: 'title_asc',
-      label: 'По названию (А — Я)',
-      caption: 'По названию',
-    },
-    {
-      value: 'title_desc',
-      label: 'По названию (Я — А)',
-      caption: 'По названию',
-    },
-  ],
-  [
-    { value: 'popular', label: 'По популярности', caption: 'По популярности' },
-    { value: 'size', label: 'По объёму', caption: 'По объёму' },
-  ],
-] as const
-const sortOptions = sortGroups.flat()
+type CatalogSortColumn = (typeof materialSortColumns)[number]
 
-const sortableColumns = [
-  {
-    column: 'date',
+const catalogSorts: Record<
+  CatalogSortColumn,
+  Record<SortDirection, CatalogSort>
+> = {
+  title: { ascending: 'title_asc', descending: 'title_desc' },
+  date: {
     ascending: 'date_asc',
     descending: 'date_desc',
   },
-  { column: 'size', ascending: 'size_asc', descending: 'size' },
-  {
-    column: 'additions',
+  size: { ascending: 'size_asc', descending: 'size' },
+  additions: {
     ascending: 'popular_asc',
     descending: 'popular',
   },
-] as const
+}
 
 function waitForScroll(
   end: HTMLElement,
@@ -140,20 +116,9 @@ export function CatalogPage() {
 
   const [activeFilter, setActiveFilter] = useState('Все')
   const [search, setSearch] = useState('')
-  const [sortType, setSortType] = useState<SortType>('date_desc')
-  const menuSort =
-    sortType === 'popular_asc'
-      ? 'popular'
-      : sortType === 'size_asc'
-        ? 'size'
-        : sortType
-  const sortCaption = sortOptions.find(
-    ({ value }) => value === menuSort
-  )?.caption
-  const sortingBySize = menuSort === 'size'
-  const [isSortOpen, setIsSortOpen] = useState(false)
-
-  const sortRef = useRef<HTMLDivElement>(null)
+  const [sort, setSort] =
+    useState<MaterialSort<CatalogSortColumn>>(defaultMaterialSort)
+  const sortType = catalogSorts[sort.key][sort.direction]
   const linkMenuRef = useRef<HTMLDivElement>(null)
   const scrollArea = useRef<HTMLDivElement>(null)
   const catalogEnd = useRef<HTMLDivElement>(null)
@@ -311,10 +276,6 @@ export function CatalogPage() {
     function handleClickOutside(event: MouseEvent) {
       const target = event.target as Node
 
-      if (sortRef.current && !sortRef.current.contains(target)) {
-        setIsSortOpen(false)
-      }
-
       if (linkMenuRef.current && !linkMenuRef.current.contains(target)) {
         closeLinkMenu()
       }
@@ -435,7 +396,6 @@ export function CatalogPage() {
               : 'Общий каталог'}
           </h1>
 
-          {/* Фильтры и сортировка */}
           <div className={styles.toolbar}>
             <SubjectFilters
               fill
@@ -443,57 +403,6 @@ export function CatalogPage() {
               selected={activeFilter === 'Все' ? '' : activeFilter}
               onChange={(id) => handleFilterChange(id || 'Все')}
             />
-            <div className={styles.sortWrapper} ref={sortRef}>
-              <button
-                type="button"
-                className={styles.sortButton}
-                onClick={() => setIsSortOpen((value) => !value)}
-                aria-expanded={isSortOpen}
-                aria-controls={isSortOpen ? 'catalog-sort-options' : undefined}
-              >
-                <ListFilter size={16} aria-hidden="true" />
-                <span>
-                  Сортировка: <strong>{sortCaption}</strong>
-                </span>
-                <ChevronDown
-                  size={14}
-                  className={styles.sortChevron}
-                  aria-hidden="true"
-                />
-              </button>
-
-              {isSortOpen && (
-                <div className={styles.sortDropdown} id="catalog-sort-options">
-                  {sortGroups.map((group) => (
-                    <div className={styles.sortGroup} key={group[0].value}>
-                      {group.map((option) => (
-                        <button
-                          type="button"
-                          key={option.value}
-                          className={`${styles.sortOption} ${
-                            menuSort === option.value
-                              ? styles.sortOptionActive
-                              : ''
-                          }`}
-                          aria-pressed={menuSort === option.value}
-                          onClick={() => {
-                            setSortType(option.value)
-                            setIsSortOpen(false)
-                          }}
-                        >
-                          <Check
-                            size={16}
-                            className={styles.checkIcon}
-                            aria-hidden="true"
-                          />
-                          <span>{option.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
 
           <div
@@ -508,19 +417,12 @@ export function CatalogPage() {
               label="Материалы общего каталога"
               busy={loading}
               sorts={Object.fromEntries(
-                sortableColumns.map(({ column, ascending, descending }) => [
-                  column,
+                materialSortColumns.map((key) => [
+                  key,
                   {
-                    direction:
-                      sortType === ascending
-                        ? 'ascending'
-                        : sortType === descending
-                          ? 'descending'
-                          : undefined,
+                    direction: sort.key === key ? sort.direction : undefined,
                     onClick: () =>
-                      setSortType(
-                        sortType === descending ? ascending : descending
-                      ),
+                      setSort((current) => nextMaterialSort(current, key)),
                   },
                 ])
               )}
@@ -534,7 +436,7 @@ export function CatalogPage() {
                     spaceTitle={space?.title}
                     spaceSubject={spaceSubject}
                     additions={material.additions_count}
-                    sizeInBytes={sortingBySize}
+                    sizeInBytes={sort.key === 'size'}
                     previewId={{
                       icon: 'catalog-preview-icon',
                       title: 'catalog-preview-title',

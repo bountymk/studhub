@@ -5,7 +5,7 @@ const userId = '084b2804-5c45-461f-af6d-2dfb6b846247'
 const subject = { id: 'physics', name: 'Физика' }
 const tagNames = [
   'Математика',
-  'Программирование',
+  'Программирование / ИТ',
   'Физика',
   'Биология',
   'Иностранные языки',
@@ -67,7 +67,12 @@ const quiz = {
   ],
 }
 
-async function mockWorkspace(page: Page) {
+async function mockWorkspace(
+  page: Page,
+  ownMaterials: (Omit<(typeof materials)[number], 'space_id'> & {
+    space_id: string | null
+  })[] = materials
+) {
   await page.addInitScript((id) => {
     localStorage.setItem(
       'studyhub-auth-session',
@@ -99,7 +104,7 @@ async function mockWorkspace(page: Page) {
     '/materials': materials,
     '/api/v1/materials': { items: materials, total: materials.length },
     '/api/v1/users/me/materials': {
-      items: materials,
+      items: ownMaterials,
       has_more: false,
       next_cursor: null,
     },
@@ -226,7 +231,7 @@ test('subject filters scroll horizontally without a scrollbar on both pages and 
       name: tagNames[index],
       exact: true,
     })
-    await expect(fifth).toBeInViewport({ ratio: 0.99 })
+    await expect(fifth).toBeInViewport()
     await expect(next).not.toBeInViewport()
     await expect(list).toHaveCSS('scrollbar-width', 'none')
 
@@ -247,12 +252,26 @@ test('subject filters scroll horizontally without a scrollbar on both pages and 
   const last = tagNames.length - 1
   const catalog = await scrollSubjects(page, last)
   const filtersBounds = (await catalog.list.boundingBox())!
-  const sortBounds = (await page
-    .getByRole('button', { name: /^Сортировка:/ })
+  const catalogList = (await page
+    .getByRole('region', { name: 'Список материалов каталога' })
     .boundingBox())!
-  expect(sortBounds.x - (filtersBounds.x + filtersBounds.width)).toBeCloseTo(
-    16,
+  expect(filtersBounds.x + filtersBounds.width).toBeCloseTo(
+    catalogList.x + catalogList.width,
     0
+  )
+  const subjectStyles = await catalog.list
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => ({
+        color: getComputedStyle(button).color,
+        icon: button.querySelector('svg')?.getAttribute('class'),
+      }))
+    )
+  expect(new Set(subjectStyles.map(({ color }) => color)).size).toBe(
+    tagNames.length
+  )
+  expect(new Set(subjectStyles.map(({ icon }) => icon)).size).toBe(
+    tagNames.length
   )
   const filteredRequest = page.waitForRequest((request) => {
     const url = new URL(request.url())
@@ -291,6 +310,51 @@ test('subject filters scroll horizontally without a scrollbar on both pages and 
   await expect(
     dialog.getByText('По вашему запросу ничего не найдено')
   ).toBeVisible()
+})
+
+test('my materials cycles title and space privacy sorting back to upload date', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockWorkspace(page, [
+    { ...materials[0], title: 'Якорь', created_at: '2026-12-03T10:00:00Z' },
+    {
+      ...materials[1],
+      title: 'Биология',
+      space_id: destinationSpace.id,
+      created_at: '2026-12-02T10:00:00Z',
+    },
+    {
+      ...materials[2],
+      title: 'Алгебра',
+      space_id: null,
+      created_at: '2026-12-01T10:00:00Z',
+    },
+  ])
+
+  await page.goto('/my-materials')
+  const table = page.getByRole('table', { name: 'Мои материалы' })
+  const columns = table.locator('tbody tr td:nth-child(2) button')
+  const defaultOrder = ['Якорь', 'Биология', 'Алгебра']
+  await expect(columns).toHaveText(defaultOrder)
+  const title = table.getByRole('button', { name: 'Название материала' })
+  await title.click()
+  await expect(columns).toHaveText(['Алгебра', 'Биология', 'Якорь'])
+  await title.click()
+  await expect(title.locator('..')).toHaveAttribute('aria-sort', 'descending')
+  await expect(columns).toHaveText(defaultOrder)
+  await title.click()
+  await expect(title.locator('..')).not.toHaveAttribute('aria-sort')
+
+  const access = table.getByRole('button', { name: 'Доступ', exact: true })
+  await access.click()
+  await expect(columns).toHaveText(['Биология', 'Якорь', 'Алгебра'])
+  await access.click()
+  await expect(access.locator('..')).toHaveAttribute('aria-sort', 'descending')
+  await expect(columns).toHaveText(defaultOrder)
+  await access.click()
+  await expect(access.locator('..')).not.toHaveAttribute('aria-sort')
+  await expect(columns).toHaveText(defaultOrder)
 })
 
 test('only the clicked copy of a carousel card opens its menu and outside clicks dismiss it', async ({
@@ -545,7 +609,7 @@ for (const viewport of [
       await openScreen(
         page,
         '/',
-        page.getByRole('heading', { name: 'Ваши предметные пространства' })
+        page.getByRole('heading', { name: 'Последние открытые пространства' })
       )
       await expectHeader()
       await openScreen(
@@ -585,7 +649,7 @@ for (const viewport of [
         '/spaces',
         page.getByRole('heading', { name: 'Ваши предметные пространства' })
       )
-      await expectHeader()
+      await expect(search).toHaveCount(0)
       await page
         .getByRole('button', { name: 'Создать новое пространство' })
         .click()

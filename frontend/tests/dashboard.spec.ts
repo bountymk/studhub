@@ -286,7 +286,8 @@ test('aggregates recent data and opens a material or either kind of space', asyn
     height: 175,
   })
   await expectBounds(table, { x: 284, y: 395, width: 1612, height: 263 })
-  await expect(table.locator('thead .lucide-arrow-down')).toHaveCount(3)
+  await expect(table.locator('thead .lucide-arrow-down')).toHaveCount(1)
+  await expect(table.locator('thead .lucide-arrow-down-up')).toHaveCount(3)
   // Match the table's column starts to the reference.
   const columnOffsets = await table.evaluate((element) => {
     const header = element.querySelector('thead tr')!
@@ -309,6 +310,28 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   await expect(
     page.getByRole('columnheader', { name: 'Дата загрузки' })
   ).toHaveAttribute('aria-sort', 'descending')
+  const titleSort = table.getByRole('button', { name: 'Название материала' })
+  for (const [direction, firstItem] of [
+    ['ascending', recentMaterials[2]],
+    ['descending', recentMaterials[0]],
+    [null, recentMaterials[0]],
+  ] as const) {
+    await titleSort.click()
+    if (direction === null) {
+      await expect(titleSort.locator('..')).not.toHaveAttribute('aria-sort')
+    } else {
+      await expect(titleSort.locator('..')).toHaveAttribute(
+        'aria-sort',
+        direction
+      )
+    }
+    await expect(
+      table
+        .getByRole('row')
+        .nth(1)
+        .getByRole('button', { name: firstItem.title, exact: true })
+    ).toBeVisible()
+  }
   await page.screenshot({ path: testInfo.outputPath('04-dashboard.png') })
   await page.getByRole('button', { name: 'Действия для Математика' }).click()
   const renameAction = page.getByRole('button', { name: 'Переименовать' })
@@ -512,7 +535,7 @@ test('recent materials scroll inside the table and keep the columns visible', as
   const last = list.getByRole('button', { name: 'Конспект 20', exact: true })
   const column = list.getByRole('columnheader', { name: 'Формат' })
   const spaceHeading = page.getByRole('heading', {
-    name: 'Ваши предметные пространства',
+    name: 'Последние открытые пространства',
   })
   await expect(first).toBeInViewport()
   await expect(last).not.toBeInViewport()

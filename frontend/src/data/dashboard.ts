@@ -9,9 +9,12 @@ export interface Subject {
   theme:
     | 'math'
     | 'computer'
+    | 'computer-science'
+    | 'programming'
     | 'biology'
     | 'physics'
     | 'english'
+    | 'english-language'
     | 'chemistry'
     | 'engineering'
     | 'economics'

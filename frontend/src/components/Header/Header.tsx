@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { signOutToAuth } from '@/shared/api/supabase'
 import { Folder, LogOut, Search } from 'lucide-react'
@@ -9,11 +9,12 @@ import { SignOutDialog } from './SignOutDialog'
 import styles from './Header.module.scss'
 
 interface HeaderProps {
-  search: string
-  onSearchChange: (value: string) => void
+  search?: string
+  onSearchChange?: (value: string) => void
   showGreeting?: boolean
   searchPlaceholder?: string
   materialsCount?: number
+  children?: ReactNode
 }
 
 function getInitials(name: string): string {
@@ -36,19 +37,26 @@ export function Header({
   showGreeting = false,
   searchPlaceholder = 'Поиск',
   materialsCount,
+  children,
 }: HeaderProps) {
   return (
-    <header className={styles.header}>
-      <label className={styles.search}>
-        <Search size={18} aria-hidden="true" />
-        <input
-          type="search"
-          placeholder={searchPlaceholder}
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          aria-label="Поиск по документам и предметам"
-        />
-      </label>
+    <header
+      className={styles.header}
+      data-compact={!onSearchChange || undefined}
+    >
+      {onSearchChange && (
+        <label className={styles.search}>
+          <Search size={18} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder={searchPlaceholder}
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+            aria-label="Поиск по документам и предметам"
+          />
+        </label>
+      )}
+      {children}
       <ProfileButton
         showGreeting={showGreeting}
         showMaterialsLink

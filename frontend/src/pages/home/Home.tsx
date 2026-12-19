@@ -201,7 +201,7 @@ export function Home() {
         <div className={styles.content}>
           <section aria-labelledby="dashboard-spaces" aria-busy={loading}>
             <h1 id="dashboard-spaces" className={styles.sectionTitle}>
-              Ваши предметные пространства
+              Последние открытые пространства
             </h1>
 
             {loading ? (
