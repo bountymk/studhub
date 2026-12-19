@@ -348,7 +348,7 @@ test('spaces search filters cards by title and stays on the spaces list', async 
   await expect(search).toHaveCount(0)
 })
 
-test('my materials sorts by title, space privacy and page count', async ({
+test('my materials sorts by title, material privacy and page count', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -357,6 +357,7 @@ test('my materials sorts by title, space privacy and page count', async ({
       ...materials[0],
       title: 'Якорь',
       created_at: '2026-12-03T10:00:00Z',
+      is_public: false,
       page_count: 2,
       file_size_bytes: 4096,
     },
@@ -373,6 +374,7 @@ test('my materials sorts by title, space privacy and page count', async ({
       title: 'Алгебра',
       space_id: null,
       created_at: '2026-12-01T10:00:00Z',
+      is_public: false,
       page_count: null,
       file_size_bytes: 8192,
     },
@@ -393,13 +395,22 @@ test('my materials sorts by title, space privacy and page count', async ({
   await expect(title.locator('..')).not.toHaveAttribute('aria-sort')
 
   const access = table.getByRole('button', { name: 'Доступ', exact: true })
+  const visibility = table.getByRole('switch', {
+    name: /^Публичность материала/,
+  })
   await access.click()
+  await expect(access.locator('..')).toHaveAttribute('aria-sort', 'ascending')
   await expect(columns).toHaveText(['Биология', 'Якорь', 'Алгебра'])
+  await expect(visibility.first()).toHaveAttribute('aria-checked', 'true')
   await access.click()
   await expect(access.locator('..')).toHaveAttribute('aria-sort', 'descending')
-  await expect(columns).toHaveText(defaultOrder)
+  await expect(columns).toHaveText(['Якорь', 'Алгебра', 'Биология'])
+  await expect(visibility.last()).toHaveAttribute('aria-checked', 'true')
   await access.click()
   await expect(access.locator('..')).not.toHaveAttribute('aria-sort')
+  await expect(
+    table.getByRole('columnheader', { name: 'Дата загрузки' })
+  ).toHaveAttribute('aria-sort', 'descending')
   await expect(columns).toHaveText(defaultOrder)
 
   const volume = table.getByRole('button', { name: 'Объём' })

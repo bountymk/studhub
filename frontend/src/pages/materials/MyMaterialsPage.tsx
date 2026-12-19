@@ -153,12 +153,8 @@ export function MyMaterialsPage() {
         return material.page_count
       case 'additions':
         return material.is_public ? additionsById.get(material.id) : undefined
-      case 'access': {
-        const space = material.space_id
-          ? spacesById.get(material.space_id)
-          : undefined
-        return space && Number(space.is_public)
-      }
+      case 'access':
+        return material.is_public ? 0 : 1
     }
   }
 
