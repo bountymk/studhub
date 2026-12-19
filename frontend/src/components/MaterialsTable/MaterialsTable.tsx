@@ -41,7 +41,7 @@ type ColumnKey = (typeof columns)[number][0]
 const sortTitles: Partial<Record<ColumnKey, string>> = {
   title: 'Сортировать по названию',
   size: 'Сортировать по числу страниц',
-  access: 'Сортировать по приватности пространства',
+  access: 'Сортировать по приватности материала',
 }
 const sortIconsByDirection = { ascending: ArrowUp, descending: ArrowDown }
 
