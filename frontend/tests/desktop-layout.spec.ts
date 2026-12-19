@@ -71,6 +71,8 @@ async function mockWorkspace(
   page: Page,
   ownMaterials: (Omit<(typeof materials)[number], 'space_id'> & {
     space_id: string | null
+    page_count?: number | null
+    file_size_bytes?: number
   })[] = materials
 ) {
   await page.addInitScript((id) => {
@@ -346,23 +348,33 @@ test('spaces search filters cards by title and stays on the spaces list', async 
   await expect(search).toHaveCount(0)
 })
 
-test('my materials cycles title and space privacy sorting back to upload date', async ({
+test('my materials sorts by title, space privacy and page count', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockWorkspace(page, [
-    { ...materials[0], title: 'Якорь', created_at: '2026-12-03T10:00:00Z' },
+    {
+      ...materials[0],
+      title: 'Якорь',
+      created_at: '2026-12-03T10:00:00Z',
+      page_count: 2,
+      file_size_bytes: 4096,
+    },
     {
       ...materials[1],
       title: 'Биология',
       space_id: destinationSpace.id,
       created_at: '2026-12-02T10:00:00Z',
+      page_count: 20,
+      file_size_bytes: 1024,
     },
     {
       ...materials[2],
       title: 'Алгебра',
       space_id: null,
       created_at: '2026-12-01T10:00:00Z',
+      page_count: null,
+      file_size_bytes: 8192,
     },
   ])
 
@@ -389,6 +401,15 @@ test('my materials cycles title and space privacy sorting back to upload date', 
   await access.click()
   await expect(access.locator('..')).not.toHaveAttribute('aria-sort')
   await expect(columns).toHaveText(defaultOrder)
+
+  const volume = table.getByRole('button', { name: 'Объём' })
+  const pageCounts = table.locator('tbody [data-column="size"]')
+  await volume.click()
+  await expect(columns).toHaveText(['Биология', 'Якорь', 'Алгебра'])
+  await expect(pageCounts).toHaveText(['20 стр.', '2 стр.', '—'])
+  await volume.click()
+  await expect(columns).toHaveText(defaultOrder)
+  await expect(pageCounts).toHaveText(['2 стр.', '20 стр.', '—'])
 })
 
 test('only the clicked copy of a carousel card opens its menu and outside clicks dismiss it', async ({

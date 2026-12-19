@@ -26,9 +26,11 @@ const ownSpaces = [
     (title, index) => ({ ...space, id: `my-space-${index}`, title })
   ),
 ]
-const materials = Array.from({ length: 62 }, (_, index) => ({
+const materialCount = 102
+const lastTitle = `Лекция ${materialCount}`
+const materials = Array.from({ length: materialCount }, (_, index) => ({
   id: `file-${index + 1}`,
-  space_id: index === 61 ? 'source-space' : space.id,
+  space_id: index === materialCount - 1 ? 'source-space' : space.id,
   subject_id: subject.id,
   subject_name: subject.name,
   user_id: userId,
@@ -41,7 +43,7 @@ const materials = Array.from({ length: 62 }, (_, index) => ({
   is_public: true,
   created_at: new Date(Date.parse(date) - index * 86_400_000).toISOString(),
   added_at: date,
-  file_size_bytes: (62 - index) * 1024,
+  file_size_bytes: (materialCount - index) * 1024,
   page_count: index + 1,
   additions_count: index,
 }))
@@ -64,6 +66,7 @@ test('catalog keeps the table outline on the header and loads every public page 
   }, userId)
 
   const offsets: number[] = []
+  const pageSortOffsets: number[] = []
   let hasOwnSpaces = true
   let linked = false
   const listRequests: string[] = []
@@ -115,8 +118,11 @@ test('catalog keeps the table outline on the header and loads every public page 
         const offset = Number(url.searchParams.get('offset'))
         const limit = Number(url.searchParams.get('limit'))
         const sort = url.searchParams.get('sort')
-        const reverse =
-          sort === 'date_asc' || sort === 'size_asc' || sort === 'popular'
+        const reverse = sort === 'date_asc' || sort === 'popular'
+        if (spaceId && limit === 100) {
+          expect(sort).toBe('date_desc')
+          pageSortOffsets.push(offset)
+        }
         const catalog = spaceId ? materials : materials.slice(0, 6)
         let ordered = url.searchParams.has('search')
           ? []
@@ -260,7 +266,7 @@ test('catalog keeps the table outline on the header and loads every public page 
   const titleBeforeScroll = await title.boundingBox()
   await expect(async () => {
     await badges.last().scrollIntoViewIfNeeded()
-    await expect(badges).toHaveCount(62, { timeout: 500 })
+    await expect(badges).toHaveCount(materialCount, { timeout: 500 })
   }).toPass({ timeout: 10000 })
   await expect
     .poll(() => list.evaluate((element) => element.scrollTop))
@@ -269,10 +275,10 @@ test('catalog keeps the table outline on the header and loads every public page 
   expect((await title.boundingBox())?.y).toBe(titleBeforeScroll?.y)
   await expect(header).toBeInViewport({ ratio: 1 })
   await expect(
-    page.getByRole('button', { name: 'Лекция 62', exact: true })
+    page.getByRole('button', { name: lastTitle, exact: true })
   ).toBeVisible()
-  expect(offsets).toEqual([0, 30, 60])
-  const lastRow = page.getByRole('row').filter({ hasText: 'Лекция 62' })
+  expect(offsets).toEqual([0, 30, 60, 90])
+  const lastRow = page.getByRole('row').filter({ hasText: lastTitle })
   await lastRow
     .getByRole('button', { name: 'Добавить материал в пространство' })
     .click()
@@ -284,24 +290,27 @@ test('catalog keeps the table outline on the header and loads every public page 
     page.getByRole('form', { name: 'Добавить в пространство' })
   ).toHaveCount(0)
 
-  for (const [column, sort, firstTitle] of [
-    [/^Дата загрузки$/i, 'date_asc', 'Лекция 62'],
-    [/^Дата загрузки$/i, 'date_desc', 'Лекция 1'],
-    [/^Объём$/i, 'size', 'Лекция 1'],
-    [/^Объём$/i, 'size_asc', 'Лекция 62'],
-    [/^Добавления$/i, 'popular', 'Лекция 62'],
-    [/^Добавления$/i, 'popular_asc', 'Лекция 1'],
+  for (const [column, direction, firstTitle] of [
+    ['Дата загрузки', 'ascending', lastTitle],
+    ['Дата загрузки', 'descending', 'Лекция 1'],
+    ['Объём', 'descending', lastTitle],
+    ['Объём', 'ascending', 'Лекция 1'],
+    ['Добавления', 'descending', lastTitle],
+    ['Добавления', 'ascending', 'Лекция 1'],
   ] as const) {
-    const button = header.getByRole('button', { name: column })
+    const button = header.getByRole('button', { name: column, exact: true })
     await button.click()
     await expect(button).toHaveAttribute('aria-pressed', 'true')
-    await expect(button.locator('..')).toHaveAttribute(
-      'aria-sort',
-      sort.endsWith('_asc') ? 'ascending' : 'descending'
-    )
+    await expect(button.locator('..')).toHaveAttribute('aria-sort', direction)
     await expect(
       firstRow.getByRole('button', { name: firstTitle, exact: true })
     ).toBeVisible()
+    if (column === 'Объём') {
+      await expect(firstRow.locator('[data-column="size"]')).toHaveText(
+        direction === 'ascending' ? '1 стр.' : `${materialCount} стр.`
+      )
+      if (direction === 'descending') expect(pageSortOffsets).toEqual([0, 100])
+    }
   }
 
   await page.goto('/catalog')

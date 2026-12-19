@@ -32,6 +32,7 @@ import {
 } from '@/shared/api/materials'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import {
+  compareMaterialValues,
   defaultMaterialSort,
   materialSortColumns,
   nextMaterialSort,
@@ -56,11 +57,13 @@ import styles from './CatalogPage.module.scss'
 
 const emptySpaces: SpaceDto[] = []
 const emptySubjects: SubjectDto[] = []
+const tableBatchSize = 30
+const pageSortRequestLimit = 100
 
 type CatalogSortColumn = (typeof materialSortColumns)[number]
 
 const catalogSorts: Record<
-  CatalogSortColumn,
+  Exclude<CatalogSortColumn, 'size'>,
   Record<SortDirection, CatalogSort>
 > = {
   title: { ascending: 'title_asc', descending: 'title_desc' },
@@ -68,7 +71,6 @@ const catalogSorts: Record<
     ascending: 'date_asc',
     descending: 'date_desc',
   },
-  size: { ascending: 'size_asc', descending: 'size' },
   additions: {
     ascending: 'popular_asc',
     descending: 'popular',
@@ -118,7 +120,11 @@ export function CatalogPage() {
   const [search, setSearch] = useState('')
   const [sort, setSort] =
     useState<MaterialSort<CatalogSortColumn>>(defaultMaterialSort)
-  const sortType = catalogSorts[sort.key][sort.direction]
+  const sortType =
+    sort.key === 'size'
+      ? catalogSorts.date.descending
+      : catalogSorts[sort.key][sort.direction]
+  const pageSortDirection = sort.key === 'size' ? sort.direction : undefined
   const linkMenuRef = useRef<HTMLDivElement>(null)
   const scrollArea = useRef<HTMLDivElement>(null)
   const catalogEnd = useRef<HTMLDivElement>(null)
@@ -201,7 +207,7 @@ export function CatalogPage() {
               subject_id: activeFilter === 'Все' ? undefined : activeFilter,
               search: search.trim() || undefined,
               sort: sortType,
-              limit: 30,
+              limit: pageSortDirection ? pageSortRequestLimit : tableBatchSize,
               offset,
             }
             const result = await queryClient.fetchQuery({
@@ -211,11 +217,16 @@ export function CatalogPage() {
             })
             if (signal.aborted) return
             for (const item of result.items) collected.set(item.id, item)
-            setMaterials(Array.from(collected.values()))
+            if (!pageSortDirection) setMaterials(Array.from(collected.values()))
             offset += result.items.length
             total = result.total
             if (!result.items.length) break
-            if (offset < total && catalogEnd.current && scrollArea.current) {
+            if (
+              !pageSortDirection &&
+              offset < total &&
+              catalogEnd.current &&
+              scrollArea.current
+            ) {
               setLoading(false)
               await waitForScroll(
                 catalogEnd.current,
@@ -226,6 +237,26 @@ export function CatalogPage() {
               setLoading(true)
             }
           } while (offset < total)
+
+          if (pageSortDirection) {
+            // Сортируем весь результат поиска перед показом первой группы строк.
+            const ordered = Array.from(collected.values()).sort((a, b) =>
+              compareMaterialValues(
+                a.page_count,
+                b.page_count,
+                pageSortDirection
+              )
+            )
+            const end = catalogEnd.current
+            const root = scrollArea.current
+            setLoading(false)
+            for (let count = tableBatchSize; ; count += tableBatchSize) {
+              setMaterials(ordered.slice(0, count))
+              if (count >= ordered.length || !end || !root) break
+              await waitForScroll(end, root, signal)
+              if (signal.aborted) return
+            }
+          }
         } catch (reason) {
           if (!signal.aborted && !isCancelledError(reason)) {
             setMaterials([])
@@ -253,7 +284,16 @@ export function CatalogPage() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [spaceId, activeFilter, search, sortType, revision, queryClient, userId])
+  }, [
+    spaceId,
+    activeFilter,
+    search,
+    sortType,
+    pageSortDirection,
+    revision,
+    queryClient,
+    userId,
+  ])
 
   // Автоматическое обновление после добавления материалов.
   useEffect(() => {
@@ -436,7 +476,6 @@ export function CatalogPage() {
                     spaceTitle={space?.title}
                     spaceSubject={spaceSubject}
                     additions={material.additions_count}
-                    sizeInBytes={sort.key === 'size'}
                     previewId={{
                       icon: 'catalog-preview-icon',
                       title: 'catalog-preview-title',

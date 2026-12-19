@@ -44,7 +44,7 @@ export function RecentSummaries({
       case 'date':
         return Date.parse(material.created_at)
       case 'size':
-        return material.file_size_bytes
+        return material.page_count
       case 'additions':
         return additionsById.get(material.id)
     }
@@ -96,7 +96,6 @@ export function RecentSummaries({
             }
             additions={additionsById.get(item.id)}
             addedAt={item.added_at}
-            sizeInBytes={sort.key === 'size'}
             previewOnRowClick
             onPreview={() => onPreview(item)}
             actions={
