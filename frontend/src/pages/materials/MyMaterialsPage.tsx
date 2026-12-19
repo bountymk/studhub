@@ -86,9 +86,6 @@ export function MyMaterialsPage() {
   const privacyErrors = useRef(new Map<string, number>())
   const [subjectId, setSubjectId] = useState('')
   const [sort, setSort] = useState<MaterialSort>(defaultMaterialSort)
-  const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
-    'all'
-  )
   const [rowLimit, setRowLimit] = useState(ROWS_PER_BATCH)
   const scrollArea = useRef<HTMLDivElement>(null)
   const listEnd = useRef<HTMLDivElement>(null)
@@ -105,9 +102,6 @@ export function MyMaterialsPage() {
   const subjectsById = new Map(
     subjects.map((subject) => [subject.id, subject.name])
   )
-  const publicCount = ownMaterials.filter(
-    (material) => material.is_public
-  ).length
   const needle = search.trim().toLocaleLowerCase('ru')
   const visible = ownMaterials.filter((material) => {
     const space = material.space_id
@@ -115,8 +109,6 @@ export function MyMaterialsPage() {
       : undefined
     return (
       (!subjectId || material.subject_id === subjectId) &&
-      (visibility === 'all' ||
-        material.is_public === (visibility === 'public')) &&
       (!needle ||
         [
           material.title,
@@ -176,15 +168,6 @@ export function MyMaterialsPage() {
     )
     .slice(0, rowLimit)
   const columns = [...materialSortColumns, 'access'] as const
-  const visibilityOptions = [
-    { value: 'all', name: 'Все', count: ownMaterials.length },
-    { value: 'public', name: 'Публичные', count: publicCount },
-    {
-      value: 'private',
-      name: 'Приватные',
-      count: ownMaterials.length - publicCount,
-    },
-  ] as const
 
   useEffect(() => {
     const end = listEnd.current
@@ -324,26 +307,6 @@ export function MyMaterialsPage() {
         />
         <h1 className={styles.title}>Мои материалы</h1>
         <div className={styles.filters}>
-          <div
-            className={styles.visibilityFilters}
-            role="group"
-            aria-label="Видимость материалов"
-          >
-            {visibilityOptions.map(({ value, name, count }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={visibility === value}
-                onClick={() => {
-                  setVisibility(value)
-                  resetList()
-                }}
-              >
-                {name}
-                {loading || error ? '' : ' (' + count + ')'}
-              </button>
-            ))}
-          </div>
           <SubjectFilters
             fill
             subjects={subjects}
