@@ -15,7 +15,6 @@ import {
 } from '@/shared/api/spaces'
 import { subjectLook } from '@/shared/subjects'
 import { useWorkspaceData } from '@/shared/useWorkspaceData'
-import { SearchEmptyIcon } from '@/shared/ui/SearchEmptyIcon'
 import { toast } from '@/shared/ui/toasts'
 import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { notifyDataChanged } from '@/shared/api/materials'
@@ -37,7 +36,6 @@ function errorText(error: unknown) {
 export function SpacesPage() {
   const navigate = useNavigate()
 
-  const [search, setSearch] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
@@ -50,15 +48,7 @@ export function SpacesPage() {
   )
 
   const cards = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase('ru')
-
-    const visible = normalizedSearch
-      ? spaces.filter((space) =>
-          space.title.toLocaleLowerCase('ru').includes(normalizedSearch)
-        )
-      : spaces
-
-    const sorted = [...visible].sort((a, b) =>
+    const sorted = [...spaces].sort((a, b) =>
       a.created_at.localeCompare(b.created_at)
     )
 
@@ -74,7 +64,7 @@ export function SpacesPage() {
         isOwn: space.isOwn,
       }
     })
-  }, [search, spaces, subjectNames])
+  }, [spaces, subjectNames])
 
   const statusText = loading
     ? 'Загрузка…'
@@ -156,15 +146,11 @@ export function SpacesPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header
-          search={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Поиск"
-        />
+        <Header>
+          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
+        </Header>
 
         <div className={styles.content}>
-          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
-
           <div className={styles.grid}>
             <button
               type="button"
@@ -208,12 +194,7 @@ export function SpacesPage() {
             ))}
           </div>
 
-          {statusText && (
-            <p className={styles.empty}>
-              {search.trim() && !loading && !loadError && <SearchEmptyIcon />}
-              {statusText}
-            </p>
-          )}
+          {statusText && <p className={styles.empty}>{statusText}</p>}
         </div>
       </main>
 

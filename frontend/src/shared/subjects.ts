@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   Atom,
+  BookA,
+  CodeXml,
   Dna,
   Languages,
   Monitor,
@@ -15,6 +17,7 @@ import {
   Brain,
   Stethoscope,
   Shapes,
+  Terminal,
 } from 'lucide-react'
 import type { Subject } from '@/data/dashboard'
 
@@ -27,10 +30,11 @@ interface SubjectLook {
 const looks: Record<string, SubjectLook> = {
   математика: { icon: Percent, theme: 'math' },
   физика: { icon: Atom, theme: 'physics' },
-  'компьютерные науки': { icon: Monitor, theme: 'computer' },
-  программирование: { icon: Monitor, theme: 'computer' },
+  'программирование / ит': { icon: CodeXml, theme: 'computer' },
+  'компьютерные науки': { icon: Monitor, theme: 'computer-science' },
+  программирование: { icon: Terminal, theme: 'programming' },
   биология: { icon: Dna, theme: 'biology' },
-  'английский язык': { icon: Languages, theme: 'english' },
+  'английский язык': { icon: BookA, theme: 'english-language' },
   'иностранные языки': { icon: Languages, theme: 'english' },
   химия: { icon: FlaskConical, theme: 'chemistry' },
   'инженерия и электроника': { icon: Cpu, theme: 'engineering' },

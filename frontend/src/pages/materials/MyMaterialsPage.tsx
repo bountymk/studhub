@@ -7,7 +7,6 @@ import { useErrorToast } from '@/shared/ui/errorNoticeEvents'
 import { Header } from '@/components/Header/Header'
 import {
   MaterialsTable,
-  type MaterialSortColumn,
   MaterialRow,
 } from '@/components/MaterialsTable/MaterialsTable'
 import { Sidebar } from '@/components/Sidebar/Sidebar'
@@ -20,6 +19,13 @@ import {
 import { useSession } from '@/shared/auth/useSession'
 import { SubjectFilters } from '@/shared/ui/SubjectFilters'
 import { formatSize } from '@/shared/lib/formatSize'
+import {
+  compareMaterialValues,
+  defaultMaterialSort,
+  materialSortColumns,
+  nextMaterialSort,
+  type MaterialSort,
+} from '@/shared/lib/materialSort'
 import { MaterialPreview, UploadModal } from '@/shared/ui/lazyDialogs'
 import { SearchEmptyState } from '@/shared/ui/SearchEmptyState'
 import { ownMaterialsQueryKey, useOwnMaterials } from '@/shared/useOwnMaterials'
@@ -79,10 +85,7 @@ export function MyMaterialsPage() {
   const privacyRequests = useRef(new Set<string>())
   const privacyErrors = useRef(new Map<string, number>())
   const [subjectId, setSubjectId] = useState('')
-  const [sort, setSort] = useState<{
-    key: MaterialSortColumn
-    ascending: boolean
-  }>({ key: 'date', ascending: false })
+  const [sort, setSort] = useState<MaterialSort>(defaultMaterialSort)
   const [visibility, setVisibility] = useState<'all' | 'public' | 'private'>(
     'all'
   )
@@ -91,7 +94,7 @@ export function MyMaterialsPage() {
   const listEnd = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    scrollArea.current?.scrollTo(0, 0)
+    scrollArea.current?.scrollTo({ top: 0 })
   }, [sort])
 
   const ownMaterials = materialsQuery.data ?? []
@@ -149,21 +152,30 @@ export function MyMaterialsPage() {
     additionsQueries.flatMap((query) => (query.data ? [...query.data] : []))
   )
   function sortValue(material: MaterialDto) {
-    if (sort.key === 'date') return Date.parse(material.created_at)
-    if (sort.key === 'size') return material.file_size_bytes
-    return material.is_public ? additionsById.get(material.id) : undefined
+    switch (sort.key) {
+      case 'title':
+        return material.title
+      case 'date':
+        return Date.parse(material.created_at)
+      case 'size':
+        return material.file_size_bytes
+      case 'additions':
+        return material.is_public ? additionsById.get(material.id) : undefined
+      case 'access': {
+        const space = material.space_id
+          ? spacesById.get(material.space_id)
+          : undefined
+        return space && Number(space.is_public)
+      }
+    }
   }
 
   const visibleBatch = [...visible]
-    .sort((a, b) => {
-      const first = sortValue(a)
-      const second = sortValue(b)
-      if (first == null) return second == null ? 0 : 1
-      if (second == null) return -1
-      return sort.ascending ? first - second : second - first
-    })
+    .sort((a, b) =>
+      compareMaterialValues(sortValue(a), sortValue(b), sort.direction)
+    )
     .slice(0, rowLimit)
-  const columns = ['date', 'size', 'additions'] as const
+  const columns = [...materialSortColumns, 'access'] as const
   const visibilityOptions = [
     { value: 'all', name: 'Все', count: ownMaterials.length },
     { value: 'public', name: 'Публичные', count: publicCount },
@@ -358,20 +370,12 @@ export function MyMaterialsPage() {
                 columns.map((key) => [
                   key,
                   {
-                    direction:
-                      sort.key === key
-                        ? sort.ascending
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined,
+                    direction: sort.key === key ? sort.direction : undefined,
                     disabled:
                       key === 'additions' &&
                       additionsQueries.some((query) => query.isPending),
                     onClick: () => {
-                      setSort({
-                        key,
-                        ascending: sort.key === key && !sort.ascending,
-                      })
+                      setSort((current) => nextMaterialSort(current, key))
                       setRowLimit(ROWS_PER_BATCH)
                     },
                   },

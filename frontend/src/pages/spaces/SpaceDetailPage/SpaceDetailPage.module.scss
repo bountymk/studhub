@@ -75,13 +75,15 @@
   gap: 20px;
   width: 100%;
   min-width: 0;
-  padding-top: 24px;
+  padding-top: 16px;
 }
 
 .topBar {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
   gap: 20px;
   flex-wrap: wrap;
 }

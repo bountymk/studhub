@@ -1,11 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { DashboardMaterialDto } from '@/shared/api/dashboard'
 import {
   AddMaterialButton,
   MaterialRow,
   MaterialsTable,
-  type MaterialSortColumn,
 } from '@/components/MaterialsTable/MaterialsTable'
+import {
+  compareMaterialValues,
+  defaultMaterialSort,
+  materialSortColumns,
+  nextMaterialSort,
+  type MaterialSort,
+} from '@/shared/lib/materialSort'
 import styles from './RecentSummaries.module.scss'
 
 interface RecentSummariesProps {
@@ -17,6 +23,8 @@ interface RecentSummariesProps {
   onAdd: (item: DashboardMaterialDto) => void
 }
 
+type DashboardSortColumn = (typeof materialSortColumns)[number]
+
 export function RecentSummaries({
   items,
   spaceTitles,
@@ -25,16 +33,14 @@ export function RecentSummaries({
   onPreview,
   onAdd,
 }: RecentSummariesProps) {
-  const [sort, setSort] = useState<{
-    key: MaterialSortColumn
-    ascending: boolean
-  }>({
-    key: 'date',
-    ascending: false,
-  })
+  const [sort, setSort] =
+    useState<MaterialSort<DashboardSortColumn>>(defaultMaterialSort)
+  const scrollArea = useRef<HTMLDivElement>(null)
 
-  function sortValue(material: DashboardMaterialDto, key: MaterialSortColumn) {
+  function sortValue(material: DashboardMaterialDto, key: DashboardSortColumn) {
     switch (key) {
+      case 'title':
+        return material.title
       case 'date':
         return Date.parse(material.created_at)
       case 'size':
@@ -44,18 +50,18 @@ export function RecentSummaries({
     }
   }
 
-  const orderedItems = [...items].sort((a, b) => {
-    const first = sortValue(a, sort.key)
-    const second = sortValue(b, sort.key)
-    if (first == null) return second == null ? 0 : 1
-    if (second == null) return -1
-    return sort.ascending ? first - second : second - first
-  })
+  const orderedItems = [...items].sort((a, b) =>
+    compareMaterialValues(
+      sortValue(a, sort.key),
+      sortValue(b, sort.key),
+      sort.direction
+    )
+  )
 
-  const columns = ['date', 'size', 'additions'] as const
   return (
     <div
       className={styles.materials}
+      ref={scrollArea}
       role="region"
       aria-label="Список последних учебных материалов"
       tabIndex={0}
@@ -63,21 +69,15 @@ export function RecentSummaries({
       <MaterialsTable
         label="Последние учебные материалы"
         sorts={Object.fromEntries(
-          columns.map((key) => [
+          materialSortColumns.map((key) => [
             key,
             {
-              direction:
-                sort.key === key
-                  ? sort.ascending
-                    ? 'ascending'
-                    : 'descending'
-                  : undefined,
+              direction: sort.key === key ? sort.direction : undefined,
               disabled: !items.some((item) => sortValue(item, key) != null),
-              onClick: () =>
-                setSort({
-                  key,
-                  ascending: sort.key === key && !sort.ascending,
-                }),
+              onClick: () => {
+                setSort((current) => nextMaterialSort(current, key))
+                scrollArea.current?.scrollTo({ top: 0 })
+              },
             },
           ])
         )}

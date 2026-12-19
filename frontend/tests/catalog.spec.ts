@@ -118,11 +118,18 @@ test('catalog keeps the table outline on the header and loads every public page 
         const reverse =
           sort === 'date_asc' || sort === 'size_asc' || sort === 'popular'
         const catalog = spaceId ? materials : materials.slice(0, 6)
-        const ordered = url.searchParams.has('search')
+        let ordered = url.searchParams.has('search')
           ? []
           : reverse
             ? [...catalog].reverse()
             : catalog
+        if (sort === 'title_asc' || sort === 'title_desc') {
+          ordered = [...ordered].sort((first, second) =>
+            sort === 'title_asc'
+              ? first.title.localeCompare(second.title, 'ru')
+              : second.title.localeCompare(first.title, 'ru')
+          )
+        }
         offsets.push(offset)
         return route.fulfill({
           headers,
@@ -171,12 +178,8 @@ test('catalog keeps the table outline on the header and loads every public page 
     .getByRole('table', { name: 'Материалы общего каталога' })
     .getByRole('row')
     .nth(1)
-  const sortToggle = page.locator('button[aria-expanded]').filter({
-    hasText: 'Сортировка:',
-  })
-  await sortToggle.click()
-  const sortOption = page.getByRole('button', {
-    name: 'По популярности',
+  const sortByTitle = header.getByRole('button', {
+    name: 'Название материала',
     exact: true,
   })
   for (const [width, height, visibleColumns] of [
@@ -190,7 +193,7 @@ test('catalog keeps the table outline on the header and loads every public page 
   ]) {
     await test.step(`resize to ${width}×${height}`, async () => {
       await page.setViewportSize({ width, height })
-      await expect(sortOption).toBeInViewport({ ratio: 1 })
+      await expect(sortByTitle).toBeInViewport({ ratio: 1 })
 
       const columns = (element: Element) =>
         Array.from(element.children, (child, index) => {
@@ -252,8 +255,6 @@ test('catalog keeps the table outline on the header and loads every public page 
       ).toBeInViewport({ ratio: 1 })
     })
   }
-  await sortToggle.click()
-
   const list = page.getByRole('region', { name: 'Список материалов каталога' })
   const title = page.getByRole('heading', { level: 1 })
   const titleBeforeScroll = await title.boundingBox()
@@ -313,15 +314,45 @@ test('catalog keeps the table outline on the header and loads every public page 
   expect(Math.abs((tableBounds?.y ?? 0) - 203)).toBeLessThanOrEqual(2)
   await page.screenshot({ path: testInfo.outputPath('catalog-default.png') })
 
-  await sortToggle.click()
-  const sortMenu = page.locator('#catalog-sort-options')
-  await expect(sortMenu.getByRole('button')).toHaveCount(6)
-  await expect(sortMenu.getByRole('button').first()).toHaveAttribute(
-    'aria-pressed',
-    'true'
+  await expect(page.getByRole('button', { name: /^Сортировка:/ })).toHaveCount(
+    0
   )
-  await page.screenshot({ path: testInfo.outputPath('catalog-sort-menu.png') })
-  await sortToggle.click()
+  await expect(
+    firstRow.getByRole('button', { name: 'Лекция 1', exact: true })
+  ).toBeVisible()
+  for (const [serverSort, direction, firstTitle] of [
+    ['title_asc', 'ascending', 'Лекция 1'],
+    ['title_desc', 'descending', 'Лекция 6'],
+    ['date_desc', null, 'Лекция 1'],
+  ] as const) {
+    const request =
+      direction &&
+      page.waitForRequest((request) => {
+        const url = new URL(request.url())
+        return (
+          url.pathname === '/api/v1/materials' &&
+          url.searchParams.get('sort') === serverSort
+        )
+      })
+    await sortByTitle.click()
+    await request
+    const titleHeader = sortByTitle.locator('..')
+    if (direction === null) {
+      await expect(titleHeader).not.toHaveAttribute('aria-sort')
+    } else {
+      await expect(titleHeader).toHaveAttribute('aria-sort', direction)
+    }
+    await expect(
+      firstRow.getByRole('button', { name: firstTitle, exact: true })
+    ).toBeVisible()
+  }
+  const noAuthor = page.getByRole('row').filter({
+    has: page.getByRole('button', { name: 'Лекция 2', exact: true }),
+  })
+  await expect(noAuthor.getByText('Не указан', { exact: true })).toBeVisible()
+  await expect(
+    noAuthor.locator('[data-column="author"] [aria-hidden]')
+  ).toHaveText('-')
 
   const add = firstRow.getByRole('button', {
     name: 'Добавить материал в пространство',
