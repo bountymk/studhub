@@ -74,6 +74,22 @@ def test_space_summary_rejects_invalid_material_list(space_client, provider, dup
     assert not provider.calls
 
 
+def test_space_summary_accepts_windows_1251_txt(space_client, provider):
+    text = "Конспект: транзакция объединяет SQL-операции."
+    raw = text.encode("cp1251")
+    response = space_client.post(
+        f"/v1/spaces/{uuid4()}/summary",
+        files=[("files", ("Конспект.txt", raw, "text/plain"))],
+        data={"material_ids": str(uuid4())},
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    source = result["materials"][0]["source"]
+    assert source["size_bytes"] == len(raw)
+    assert source["text_characters"] == len(text)
+    assert text in provider.calls[0]["text"]
+
+
 def test_space_summary_reports_bad_material_without_a_partial_summary(space_client, provider):
     bad_id = str(uuid4())
     response = space_client.post(

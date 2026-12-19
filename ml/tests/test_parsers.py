@@ -11,7 +11,7 @@ from app.parsers.documents import parse_document
 from tests.conftest import make_docx, make_pdf
 
 
-@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "cp1251"])
 def test_txt_encodings_and_metadata(settings, encoding):
     data = "  Тема\r\n\r\nТекст   материала  ".encode(encoding)
     parsed, source = parse_document(data, "folder\\lesson.TXT", settings)
@@ -57,8 +57,11 @@ def test_mixed_pdf_reports_unreadable_pages(settings):
         (b"  \r\n", "empty.txt", "empty_document", 422),
         (b"text", "notes.exe", "unsupported_format", 415),
         (b"text", "", "invalid_filename", 422),
-        (b"\xff\x80", "bad.txt", "invalid_encoding", 422),
+        (b"\x98", "bad.txt", "invalid_encoding", 422),
+        (b"\xef\xbb\xbf\xff", "bad.txt", "invalid_encoding", 422),
+        (b"\xff\xfe\x00", "bad.txt", "invalid_encoding", 422),
         (b"\x01binary", "bad.txt", "invalid_document", 422),
+        (b"\x00\xff", "bad.txt", "invalid_document", 422),
         (b"fake", "bad.pdf", "invalid_document", 422),
         (b"%PDF-1.7\nbroken", "bad.pdf", "invalid_document", 422),
         (b"broken", "bad.docx", "invalid_document", 422),
