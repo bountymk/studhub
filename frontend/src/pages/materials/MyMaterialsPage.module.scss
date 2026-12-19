@@ -45,43 +45,8 @@
 
 .filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
+  flex-shrink: 0;
   margin-bottom: 12px;
-}
-
-.visibilityFilters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid $input-border;
-  border-radius: 10px;
-  background: $bg-sidebar;
-
-  button {
-    flex: 1 0 auto;
-    min-height: 32px;
-    padding: 6px 16px;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    color: $text-secondary;
-    font: inherit;
-    font-size: 13px;
-    white-space: nowrap;
-
-    &:hover {
-      color: $text-primary;
-    }
-
-    &[aria-pressed='true'] {
-      background: color-mix(in srgb, $subject-physics-icon 11%, $bg-sidebar);
-      color: $text-primary;
-      font-weight: 600;
-    }
-  }
 }
 
 .list {

@@ -13,6 +13,7 @@ interface HeaderProps {
   onSearchChange?: (value: string) => void
   showGreeting?: boolean
   searchPlaceholder?: string
+  searchLabel?: string
   materialsCount?: number
   children?: ReactNode
 }
@@ -36,6 +37,7 @@ export function Header({
   onSearchChange,
   showGreeting = false,
   searchPlaceholder = 'Поиск',
+  searchLabel = 'Поиск по документам и предметам',
   materialsCount,
   children,
 }: HeaderProps) {
@@ -52,7 +54,7 @@ export function Header({
             placeholder={searchPlaceholder}
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            aria-label="Поиск по документам и предметам"
+            aria-label={searchLabel}
           />
         </label>
       )}

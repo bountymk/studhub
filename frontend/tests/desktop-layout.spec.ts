@@ -289,6 +289,9 @@ test('subject filters scroll horizontally without a scrollbar on both pages and 
 
   await page.goto('/my-materials')
   const inventory = await scrollSubjects(page, last)
+  await expect(
+    page.getByRole('group', { name: 'Видимость материалов' })
+  ).toHaveCount(0)
   const inventoryFilters = (await inventory.list.boundingBox())!
   const inventoryList = (await page
     .getByRole('region', { name: 'Список моих материалов' })
@@ -310,6 +313,37 @@ test('subject filters scroll horizontally without a scrollbar on both pages and 
   await expect(
     dialog.getByText('По вашему запросу ничего не найдено')
   ).toBeVisible()
+})
+
+test('spaces search filters cards by title and stays on the spaces list', async ({
+  page,
+}) => {
+  await mockWorkspace(page)
+  await page.goto('/spaces')
+
+  const search = page.getByRole('searchbox', { name: 'Поиск по пространству' })
+  const cards = page.getByRole('button', { name: /^Открыть пространство:/ })
+  const physics = page.getByRole('button', {
+    name: `Открыть пространство: ${space.title}`,
+  })
+  await expect(cards).toHaveCount(2)
+
+  await search.fill('  ФИЗИКА  ')
+  await expect(cards).toHaveCount(1)
+  await expect(physics).toBeVisible()
+
+  await search.fill('нет совпадений')
+  await expect(cards).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText('Пространства не найдены.')
+  await expect(
+    page.getByRole('button', { name: 'Создать новое пространство' })
+  ).toBeVisible()
+
+  await search.clear()
+  await expect(cards).toHaveCount(2)
+  await physics.click()
+  await expect(page).toHaveURL(`/spaces/${space.id}`)
+  await expect(search).toHaveCount(0)
 })
 
 test('my materials cycles title and space privacy sorting back to upload date', async ({

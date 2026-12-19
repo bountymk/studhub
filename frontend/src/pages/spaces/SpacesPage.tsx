@@ -36,6 +36,7 @@ function errorText(error: unknown) {
 export function SpacesPage() {
   const navigate = useNavigate()
 
+  const [search, setSearch] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [isAddPublicModalOpen, setIsAddPublicModalOpen] = useState(false)
 
@@ -66,9 +67,13 @@ export function SpacesPage() {
     })
   }, [spaces, subjectNames])
 
+  const query = search.trim().toLocaleLowerCase('ru')
+  const visibleCards = cards.filter((card) =>
+    card.title.toLocaleLowerCase('ru').includes(query)
+  )
   const statusText = loading
     ? 'Загрузка…'
-    : loadError || (cards.length === 0 ? 'Пространства не найдены.' : '')
+    : loadError || (visibleCards.length === 0 ? 'Пространства не найдены.' : '')
 
   // Не делаем дополнительный GET /spaces/:id перед переходом.
   function handleOpenSubject(subject: Subject) {
@@ -146,11 +151,15 @@ export function SpacesPage() {
       <Sidebar />
 
       <main className={styles.main}>
-        <Header>
-          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
-        </Header>
+        <Header
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Поиск по пространству"
+          searchLabel="Поиск по пространству"
+        />
 
         <div className={styles.content}>
+          <h1 className={styles.sectionTitle}>Ваши предметные пространства</h1>
           <div className={styles.grid}>
             <button
               type="button"
@@ -182,7 +191,7 @@ export function SpacesPage() {
               </span>
             </button>
 
-            {cards.map((subject) => (
+            {visibleCards.map((subject) => (
               <SubjectCard
                 key={subject.id}
                 subject={subject}
@@ -194,7 +203,11 @@ export function SpacesPage() {
             ))}
           </div>
 
-          {statusText && <p className={styles.empty}>{statusText}</p>}
+          {statusText && (
+            <p className={styles.empty} role="status">
+              {statusText}
+            </p>
+          )}
         </div>
       </main>
 
