@@ -40,7 +40,7 @@ type ColumnKey = (typeof columns)[number][0]
 
 const sortTitles: Partial<Record<ColumnKey, string>> = {
   title: 'Сортировать по названию',
-  size: 'Сортировать по размеру файла',
+  size: 'Сортировать по числу страниц',
   access: 'Сортировать по приватности пространства',
 }
 const sortIconsByDirection = { ascending: ArrowUp, descending: ArrowDown }
@@ -125,7 +125,6 @@ export function MaterialRow({
   spaceSubject = subject,
   additions,
   access,
-  sizeInBytes = false,
   addedAt,
   previewId,
   onPreview,
@@ -139,7 +138,6 @@ export function MaterialRow({
   spaceSubject?: string
   additions?: number | string
   access?: ReactNode
-  sizeInBytes?: boolean
   addedAt?: string
   previewId?: { icon: string; title: string }
   onPreview: () => void
@@ -288,9 +286,7 @@ export function MaterialRow({
         </time>
       </td>
       <td role="cell" data-column="size" title={size}>
-        {sizeInBytes || page_count == null
-          ? (size ?? '—')
-          : `${page_count} стр.`}
+        {page_count == null ? '—' : `${page_count} стр.`}
       </td>
       <td role="cell" data-column="additions">
         <span className={styles.metaCol}>

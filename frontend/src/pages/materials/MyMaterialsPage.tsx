@@ -150,7 +150,7 @@ export function MyMaterialsPage() {
       case 'date':
         return Date.parse(material.created_at)
       case 'size':
-        return material.file_size_bytes
+        return material.page_count
       case 'additions':
         return material.is_public ? additionsById.get(material.id) : undefined
       case 'access': {
@@ -371,7 +371,6 @@ export function MyMaterialsPage() {
                           : undefined
                       }
                       onPreview={() => setPreview(material)}
-                      sizeInBytes={sort.key === 'size'}
                       access={
                         <div
                           className={styles.privacy}

@@ -375,6 +375,12 @@ test('aggregates recent data and opens a material or either kind of space', asyn
   await expect(table.getByRole('row').nth(1)).toContainText(
     'Дифференциальные уравнения (лекция 3)'
   )
+  const sortByPages = table.getByRole('button', { name: 'Объём' })
+  const pageCounts = table.locator('tbody [data-column="size"]')
+  await sortByPages.click()
+  await expect(pageCounts).toHaveText(['24 стр.', '18 стр.', '16 стр.'])
+  await sortByPages.click()
+  await expect(pageCounts).toHaveText(['16 стр.', '18 стр.', '24 стр.'])
   await table.getByRole('button', { name: 'Дата загрузки' }).click()
   await addMaterial.click()
   const materialDialog = page.getByRole('dialog', {
