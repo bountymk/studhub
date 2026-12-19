@@ -19,6 +19,7 @@ MESSAGES = {
     "ocr_timeout": (504, "Не удалось распознать скан вовремя. Разделите документ на части."),
     "ocr_busy": (503, "Распознавание сканов занято. Попробуйте позже."),
     "ocr_unavailable": (503, "Распознавание сканов временно недоступно."),
+    "invalid_encoding": (422, "Не удалось прочитать кодировку TXT. Сохраните файл в UTF-8."),
     "invalid_model_response": (502, "ИИ вернул неполную выжимку. Попробуйте сформировать её ещё раз."),
 }
 
@@ -27,7 +28,9 @@ class GenerationUnavailable(HTTPException):
     def __init__(self, code: str):
         status, message = MESSAGES[code]
         self.code = code
-        self.retryable = code not in ("provider_model_unavailable", "ocr_required", "ocr_failed", "ocr_timeout")
+        self.retryable = code not in (
+            "provider_model_unavailable", "ocr_required", "ocr_failed", "ocr_timeout", "invalid_encoding",
+        )
         super().__init__(status_code=status, detail=message)
 
 

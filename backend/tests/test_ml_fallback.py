@@ -64,6 +64,7 @@ def test_untrusted_failure_body_keeps_generic_error(monkeypatch, body):
     ("ocr_required", 422, False),
     ("ocr_timeout", 504, False),
     ("ocr_busy", 503, True),
+    ("invalid_encoding", 422, False),
     ("invalid_model_response", 502, True),
 ])
 def test_summary_failure_has_safe_job_message(monkeypatch, code, status, retryable):
